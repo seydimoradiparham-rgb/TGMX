@@ -345,6 +345,9 @@ class ZxergramNativeHostActivity : Activity() {
             }
             startActivityForResult(picker, MEDIA_REQUEST)
         }, LinearLayout.LayoutParams(dp(64), dp(48)))
+        composer.addView(action("استیکر") {
+            showStickerPicker(conversationId, adapter, messages)
+        }, LinearLayout.LayoutParams(dp(68), dp(48)))
         composer.addView(action("ارسال") {
             val body = input.text.toString().trim()
             if (body.isNotEmpty()) {
@@ -442,7 +445,8 @@ class ZxergramNativeHostActivity : Activity() {
                 setPadding(dp(8), dp(4), dp(8), dp(4))
             }
             val bubble = TextView(this@ZxergramNativeHostActivity).apply {
-                text = buildString {
+                val stickerMatch = STICKER_MESSAGE.matchEntire(message.body)
+                text = if (stickerMatch != null) "🎟 استیکر" else buildString {
                     append(message.body)
                     message.attachments.forEach { append("\\n📎 ").append(it.filename) }
                 }
@@ -460,6 +464,9 @@ class ZxergramNativeHostActivity : Activity() {
                     setOnClickListener {
                         openAttachment(message.conversationId, message.attachments.first())
                     }
+                } else if (stickerMatch != null) {
+                    isClickable = true
+                    setOnClickListener { openSticker(stickerMatch.groupValues[1]) }
                 }
             }
             line.addView(
@@ -744,6 +751,42 @@ class ZxergramNativeHostActivity : Activity() {
             true
         }
         menu.show()
+    }
+
+    private fun showStickerPicker(conversationId: String, adapter: MessageAdapter, list: RecyclerListView) {
+        worker.execute {
+            runCatching {
+                val token = sessions.validAccessToken() ?: error("نشست معتبر نیست")
+                stickerGateway.installedPacks(token).flatMap { pack ->
+                    stickerGateway.pack(token, pack.id).stickers.map { sticker -> pack to sticker }
+                }
+            }.onSuccess { choices ->
+                main.post {
+                    if (choices.isEmpty()) {
+                        showMessage("استیکری پیدا نشد", "ابتدا یک پک عمومی را نصب کنید یا از بخش مدیریت استیکرها پک بسازید.")
+                        return@post
+                    }
+                    val labels = choices.map { (pack, sticker) -> "${pack.title} · ${sticker.filename}" }.toTypedArray()
+                    android.app.AlertDialog.Builder(this).setTitle("انتخاب استیکر")
+                        .setItems(labels) { _, index ->
+                            val selected = choices[index].second
+                            worker.execute {
+                                runCatching { gateway.sendSticker(sessions.validAccessToken() ?: error("نشست معتبر نیست"), conversationId, selected.id) }
+                                    .onSuccess { main.post { if (activeConversationId == conversationId) renderMessages(conversationId, adapter, list) } }
+                                    .onFailure { error -> main.post { showMessage("ارسال استیکر ناموفق", error.message ?: "خطا") } }
+                            }
+                        }.setNegativeButton("بستن", null).show()
+                }
+            }.onFailure { error -> main.post { showMessage("دریافت استیکرها ناموفق", error.message ?: "خطا") } }
+        }
+    }
+
+    private fun openSticker(stickerId: String) {
+        worker.execute {
+            runCatching { stickerGateway.stickerDownloadUrl(sessions.validAccessToken() ?: error("نشست معتبر نیست"), stickerId) }
+                .onSuccess { url -> main.post { runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }.onFailure { showMessage("بازکردن استیکر ناموفق", "نمایشگر TGS روی این دستگاه در دسترس نیست.") } } }
+                .onFailure { error -> main.post { showMessage("دریافت استیکر ناموفق", error.message ?: "خطا") } }
+        }
     }
 
     /** Native management surface for ZXERGRAM-owned sticker packs. */
@@ -1052,6 +1095,7 @@ worker.execute {
     }
 
     companion object {
+        private val STICKER_MESSAGE = Regex("^\\[\\[ZXERGRAM_STICKER:([0-9a-fA-F-]{36})]]$")
         private const val LOGIN_REQUEST = 701
         private const val MEDIA_REQUEST = 702
         private const val STICKER_REQUEST = 703
