@@ -223,6 +223,10 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     var selected by remember { mutableStateOf<TgmConversation?>(null) }
     var messages by remember { mutableStateOf<List<TgmMessage>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
+    var editingMessage by remember { mutableStateOf<TgmMessage?>(null) }
+    var editDraft by remember { mutableStateOf("") }
+    var deletingMessage by remember { mutableStateOf<TgmMessage?>(null) }
+    var reactionsByMessage by remember { mutableStateOf<Map<String, List<TgmReaction>>>(emptyMap()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var showNewChat by remember { mutableStateOf(false) }
@@ -270,6 +274,42 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
         onDispose { socket.close(1000, "screen closed") }
     }
 
+    if (editingMessage != null) {
+        AlertDialog(onDismissRequest = { editingMessage = null },
+            title = { Text("ویرایش پیام") },
+            text = { OutlinedTextField(editDraft, { editDraft = it.take(4096) }, Modifier.fillMaxWidth(), minLines = 2) },
+            confirmButton = {
+                TextButton(enabled = editDraft.isNotBlank(), onClick = {
+                    val item = editingMessage!!
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { api.editMessage(token, selected!!.id, item.id, editDraft) }
+                            messages = withContext(Dispatchers.IO) { api.messages(token, selected!!.id) }
+                            editingMessage = null
+                        } catch (e: Exception) { error = e.message ?: "ویرایش پیام ناموفق بود." }
+                    }
+                }) { Text("ذخیره") }
+            },
+            dismissButton = { TextButton(onClick = { editingMessage = null }) { Text("انصراف") } })
+    }
+    if (deletingMessage != null) {
+        AlertDialog(onDismissRequest = { deletingMessage = null },
+            title = { Text("حذف پیام؟") }, text = { Text("این پیام برای همه حذف می‌شود.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val item = deletingMessage!!
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { api.deleteMessage(token, selected!!.id, item.id) }
+                            messages = withContext(Dispatchers.IO) { api.messages(token, selected!!.id) }
+                            deletingMessage = null
+                        } catch (e: Exception) { error = e.message ?: "حذف پیام ناموفق بود." }
+                    }
+                }) { Text("حذف") }
+            },
+            dismissButton = { TextButton(onClick = { deletingMessage = null }) { Text("انصراف") } })
+    }
+
     if (selected != null) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -280,13 +320,40 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = false) {
                 items(messages, key = { it.id }) { message ->
                     val mine = message.senderId == me.id
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.Start else Alignment.End) {
                         Surface(
                             color = if (mine) Color(0xFF174B49) else Color(0xFF202C3B),
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.padding(vertical = 4.dp).widthIn(max = 300.dp)
                         ) {
-                            Text(message.body, color = Color.White, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                Text(message.body, color = Color.White)
+                                if (message.editedAt != null) Text("ویرایش‌شده", color = Color(0xFF9BA9BA), fontSize = 10.sp)
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            listOf("👍", "❤️", "😂", "🔥").forEach { emoji ->
+                                val count = reactionsByMessage[message.id]?.firstOrNull { it.emoji == emoji }?.count ?: 0
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) { api.addReaction(token, message.id, emoji) }
+                                            val updated = withContext(Dispatchers.IO) { api.reactions(token, message.id) }
+                                            reactionsByMessage = reactionsByMessage + (message.id to updated)
+                                        } catch (e: Exception) { error = e.message ?: "ثبت واکنش ناموفق بود." }
+                                    }
+                                }, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)) {
+                                    Text(if (count > 0) "$emoji $count" else emoji, fontSize = 12.sp)
+                                }
+                            }
+                            if (mine) {
+                                TextButton(onClick = { editingMessage = message; editDraft = message.body }) {
+                                    Text("ویرایش", fontSize = 11.sp)
+                                }
+                                TextButton(onClick = { deletingMessage = message }) {
+                                    Text("حذف", color = Color(0xFFFF8D8D), fontSize = 11.sp)
+                                }
+                            }
                         }
                     }
                 }
