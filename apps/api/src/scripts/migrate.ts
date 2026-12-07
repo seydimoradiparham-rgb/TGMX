@@ -1,0 +1,45 @@
+import "dotenv/config";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { Pool } from "pg";
+
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) throw new Error("DATABASE_URL must be configured");
+
+const pool = new Pool({ connectionString: databaseUrl });
+const migrations = [
+  { id: "001_initial", file: new URL("../../db/migrations/001_initial.sql", import.meta.url) },
+  { id: "002_auth_hardening", file: new URL("../../db/migrations/002_auth_hardening.sql", import.meta.url) }
+];
+
+try {
+  await pool.query(\`CREATE TABLE IF NOT EXISTS schema_migrations (
+    id TEXT PRIMARY KEY,
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+  )\`);
+  for (const migration of migrations) {
+    const alreadyApplied = await pool.query(
+      "SELECT 1 FROM schema_migrations WHERE id = $1", [migration.id]
+    );
+    if (alreadyApplied.rowCount) {
+      console.log(\`Skipped \${migration.id} (already applied)\`);
+      continue;
+    }
+    const sql = await readFile(fileURLToPath(migration.file), "utf8");
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query(sql);
+      await client.query("INSERT INTO schema_migrations (id) VALUES ($1)", [migration.id]);
+      await client.query("COMMIT");
+      console.log(\`Applied \${migration.id}\`);
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+} finally {
+  await pool.end();
+}
