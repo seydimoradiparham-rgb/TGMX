@@ -20,7 +20,11 @@ data class TgmContact(val id: String, val displayName: String, val username: Str
 data class TgmConversation(val id: String, val kind: String, val title: String?, val members: List<TgmContact>, val lastMessage: String?, val canPost: Boolean = true) {
     val displayTitle: String get() = title?.takeIf { it.isNotBlank() } ?: members.joinToString(", ") { it.displayName.ifBlank { "کاربر TGMX" } }.ifBlank { "گفت‌وگو" }
 }
-data class TgmMessage(val id: String, val senderId: String, val body: String, val createdAt: String, val editedAt: String? = null)
+data class TgmAttachment(val id: String, val filename: String, val contentType: String, val sizeBytes: Long)
+data class TgmMessage(
+    val id: String, val senderId: String, val body: String, val createdAt: String,
+    val editedAt: String? = null, val attachments: List<TgmAttachment> = emptyList()
+)
 data class TgmReaction(val emoji: String, val count: Int, val reactedByMe: Boolean)
 data class TgmChannel(val id: String, val title: String, val slug: String, val description: String, val memberCount: Int)
 data class TgmProfile(val id: String, val phone: String, val displayName: String, val username: String?, val bio: String)
@@ -96,13 +100,57 @@ class TgmApi(baseUrl: String) {
         return (0 until array.length()).mapNotNull { i ->
             array.optJSONObject(i)?.let {
                 TgmMessage(it.optString("id"), it.optString("sender_id"), it.optString("body"), it.optString("created_at"),
-                    it.optString("edited_at").takeIf(String::isNotBlank))
+                    it.optString("edited_at").takeIf(String::isNotBlank),
+                    it.optJSONArray("attachments")?.let { a -> (0 until a.length()).mapNotNull { n -> a.optJSONObject(n)?.let { x ->
+                        TgmAttachment(x.optString("id"), x.optString("filename"), x.optString("contentType"), x.optLong("sizeBytes"))
+                    } } } ?: emptyList())
             }
         }
     }
 
-    fun sendMessage(token: String, conversationId: String, body: String) {
-        post("v1/conversations/" + conversationId + "/messages", JSONObject().put("body", body), token)
+    fun sendMessage(token: String, conversationId: String, body: String): String {
+        val message = post("v1/conversations/" + conversationId + "/messages", JSONObject().put("body", body), token)
+            .optJSONObject("message") ?: throw IOException("پیام ارسال نشد")
+        return message.optString("id").takeIf(String::isNotBlank) ?: throw IOException("شناسه پیام دریافت نشد")
+    }
+
+    fun createMediaUploadIntent(token: String, conversationId: String, filename: String, contentType: String, sizeBytes: Long): Pair<String, String> {
+        val result = post("v1/media/upload-intents", JSONObject()
+            .put("conversationId", conversationId).put("filename", filename)
+            .put("contentType", contentType).put("sizeBytes", sizeBytes), token)
+        val mediaId = result.optString("mediaId")
+        val uploadUrl = result.optString("uploadUrl")
+        if (mediaId.isBlank() || uploadUrl.isBlank()) throw IOException("لینک آپلود دریافت نشد")
+        return mediaId to uploadUrl
+    }
+
+    fun uploadPresigned(url: String, bytes: ByteArray, contentType: String) {
+        val request = Request.Builder().url(url)
+            .put(bytes.toRequestBody(contentType.toMediaType()))
+            .header("Content-Type", contentType).build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("آپلود فایل ناموفق بود (${response.code})")
+        }
+    }
+
+    fun completeMediaUpload(token: String, mediaId: String) {
+        val request = Request.Builder().url(base + "v1/media/" + mediaId + "/complete")
+            .post("{}".toRequestBody(jsonType))
+            .header("Accept", "application/json").header("Authorization", "Bearer $token").build()
+        execute(request)
+    }
+
+    fun attachMedia(token: String, conversationId: String, messageId: String, mediaId: String) {
+        post("v1/conversations/" + conversationId + "/messages/" + messageId + "/attachments",
+            JSONObject().put("mediaId", mediaId), token)
+    }
+
+    fun mediaDownloadUrl(token: String, conversationId: String, mediaId: String): String {
+        val request = Request.Builder().url(base + "v1/conversations/" + conversationId + "/media/" + mediaId + "/url")
+            .get().header("Accept", "application/json")
+            .header("Authorization", "Bearer $token").build()
+        return execute(request).optString("downloadUrl").takeIf(String::isNotBlank)
+            ?: throw IOException("لینک دانلود دریافت نشد")
     }
 
     fun editMessage(token: String, conversationId: String, messageId: String, body: String) {
