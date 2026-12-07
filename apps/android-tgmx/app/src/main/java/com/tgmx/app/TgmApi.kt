@@ -26,6 +26,21 @@ class TgmApi(baseUrl: String) {
         .callTimeout(25, TimeUnit.SECONDS).build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
+    fun requestCode(phone: String) {
+        post("v1/auth/request-code", JSONObject().put("phone", phone.trim()))
+    }
+
+    fun verifyCode(phone: String, code: String, displayName: String): Pair<String, TgmUser> {
+        val result = post("v1/auth/verify-code", JSONObject()
+            .put("phone", phone.trim())
+            .put("code", code.trim())
+            .put("displayName", displayName.trim()))
+        val token = result.optString("accessToken")
+        if (token.isBlank()) throw IOException("پاسخ تأیید کد معتبر نیست")
+        val user = result.optJSONObject("user") ?: throw IOException("اطلاعات حساب دریافت نشد")
+        return token to user.toTgmUser()
+    }
+
     fun login(phone: String, password: String): Pair<String, TgmUser> {
         val payload = JSONObject().put("phone", phone.trim()).put("password", password)
         val result = post("v1/auth/login", payload)
