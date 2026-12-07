@@ -148,6 +148,7 @@ export const stickerRoutes: FastifyPluginAsync<Options> = async (app, { pool, au
       if (ids.length !== rows.rowCount || new Set(ids).size !== ids.length || ids.some(id => !rows.rows.some(row => row.id === id))) {
         await client.query("ROLLBACK"); return reply.code(400).send({ error: "invalid_sticker_order" });
       }
+      await client.query("UPDATE stickers SET position=position+1000 WHERE pack_id=$1", [request.params.packId]);
       for (let i=0;i<ids.length;i++) await client.query("UPDATE stickers SET position=$2 WHERE id=$1", [ids[i], i]);
       await client.query("COMMIT");
       return { ordered: true };
