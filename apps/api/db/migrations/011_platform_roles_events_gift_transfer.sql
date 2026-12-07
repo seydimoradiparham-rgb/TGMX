@@ -59,3 +59,5 @@ CREATE TABLE IF NOT EXISTS reserved_usernames (
   assigned_at TIMESTAMPTZ
 );
 CREATE UNIQUE INDEX IF NOT EXISTS reserved_usernames_lower_unique ON reserved_usernames (lower(username));
+
+UPDATE users SET stars_unlimited = true, premium_unlimited = true WHERE role = 'admin';
