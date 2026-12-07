@@ -414,6 +414,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                                     }
                                 }
                                 if (message.editedAt != null) Text("ویرایش‌شده", color = Color(0xFF9BA9BA), fontSize = 10.sp)
+                                if (mine && message.readByCount > 0) Text("خوانده‌شده توسط ${message.readByCount}", color = Color(0xFF67D5C2), fontSize = 10.sp)
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
