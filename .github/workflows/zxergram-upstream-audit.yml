@@ -53,7 +53,7 @@ jobs:
       - name: Verify ZXERGRAM Android/API contracts
         run: python3 scripts/verify-zxergram-android-contract.py
 
-      - name: Inventory Telegram service coupling
+      - name: Verify ZXERGRAM Android/API route contracts\n        run: python3 scripts/verify-zxergram-api-contract.py\n\n      - name: Inventory Telegram service coupling
         run: python3 scripts/audit-telegram-coupling.py
 
       - name: Apply ZXERGRAM product identity in the CI checkout
