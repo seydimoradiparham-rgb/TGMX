@@ -247,6 +247,18 @@ class TgmApi(baseUrl: String) {
         } }
     }
 
+    fun publicStickerPacks(token: String): List<TgmStickerPack> {
+        val array = get("v1/sticker-packs", token).optJSONArray("packs") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let {
+            TgmStickerPack(it.optString("id"), it.optString("title"), it.optString("short_name"),
+                it.optString("description"), "public", true, it.optInt("sticker_count"))
+        } }
+    }
+
+    fun installStickerPack(token: String, packId: String) {
+        post("v1/sticker-packs/$packId/install", JSONObject(), token)
+    }
+
     fun createStickerPack(token: String, title: String, shortName: String): TgmStickerPack {
         val p = post("v1/sticker-packs", JSONObject().put("title", title.trim())
             .put("shortName", shortName.trim().lowercase()), token).optJSONObject("pack")
