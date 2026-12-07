@@ -51,7 +51,9 @@ The Android migration plan is documented in [ADR-0001](docs/architecture/ADR-000
 ## Repository map
 
 - `apps/api` — authentication, conversations, messaging, service endpoints.
+- `apps/admin-panel` — lightweight TGMX administrator panel for account provisioning and one-time code relay.
 - `apps/android-tgmx` — standalone Kotlin/Compose TGMX client foundation with native Persian RTL authentication and encrypted sessions.
+- `apps/admin-panel` — TGMX account and activation-code administration UI.
 - `vendor/telegram-android` — pinned official upstream source, kept isolated until its Telegram-specific layers can be replaced safely.
 - `docs/architecture` — system boundaries and migration decisions.
 - `docs/product` — product behavior and economy rules.
@@ -61,9 +63,10 @@ The Android migration plan is documented in [ADR-0001](docs/architecture/ADR-000
 ## Account model
 
 - A phone number identifies a TGMX account; it is not used to sign into Telegram.
-- An authorized TGMX administrator provisions an account and issues a short-lived, single-use activation code.
-- The activation code is stored only as a hash, expires, is rate-limited, and is recorded in the audit trail.
-- The account holder sets their own password after activation.
+- An authorized TGMX administrator provisions/allowlists an account by phone number.
+- The user requests a TGMX one-time code from the app; the code appears once in the administrator's activation queue for manual relay to that phone owner.
+- Codes expire after ten minutes, are single-use, HMAC-hashed for verification, temporarily AES-GCM encrypted for one-time admin display, and rate-limited.
+- The Android app uses phone + TGMX code sign-in; it does not request Telegram SMS/login codes.
 - Phone numbers and private account details must never be exposed in public user search.
 
 ## Gifts and digital economy
@@ -85,7 +88,8 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [x] Native TGMX gift catalog, user ownership, admin grants, selectable upgrade options, separate upgrade prices, and transactional Stars ledger deductions.
 - [x] Gift acquisition and upgrade idempotency; preview returns exact model/backdrop/symbol before confirmation.
 - [x] Message editing and sender-only soft deletion with realtime update events.
-- [x] Standalone Android app foundation with Persian RTL login/account activation and Android Keystore-protected access-token storage.
+- [x] Standalone Android app with Persian RTL phone + admin-relayed TGMX one-time-code sign-in and Android Keystore-protected access-token storage.
+- [x] Admin panel for provisioning allowed phone numbers and one-time retrieval of requested TGMX login codes.
 - [x] Member-scoped conversation inbox endpoint and initial Android direct-chat UI (conversation list, contact search, message history, send).
 - [x] Android debug-build workflow added; build result pending CI.
 - [ ] Replace Telegram-specific authentication, MTProto/API networking, synchronization, media, and push with TGMX-owned modules.
