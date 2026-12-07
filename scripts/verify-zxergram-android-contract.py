@@ -22,6 +22,8 @@ STICKERS = ADAPTER / "messaging/ZxergramStickerGateway.kt"
 MEDIA = ADAPTER / "messaging/ZxergramMediaGateway.kt"
 MANIFEST = ROOT / "apps/telegram-android-adapter/src/main/AndroidManifest.xml"
 MODULE_GRADLE = ROOT / "apps/telegram-android-adapter/build.gradle.kts"
+UPSTREAM_RLOTTIE = ROOT / "vendor/telegram-android/TMessagesProj/src/main/java/org/telegram/ui/Components/RLottieDrawable.java"
+UPSTREAM_RLOTTIE_VIEW = ROOT / "vendor/telegram-android/TMessagesProj/src/main/java/org/telegram/ui/Components/RLottieImageView.java"
 
 
 def require(condition: bool, message: str) -> None:
@@ -41,6 +43,8 @@ def main() -> int:
         "private media gateway": MEDIA,
         "adapter manifest": MANIFEST,
         "adapter Gradle module": MODULE_GRADLE,
+        "pinned Telegram RLottie drawable": UPSTREAM_RLOTTIE,
+        "pinned Telegram RLottie image view": UPSTREAM_RLOTTIE_VIEW,
     }
     missing = [f"{name}: {path}" for name, path in sources.items() if not path.is_file()]
     require(not missing, "Missing source files:\n" + "\n".join(missing))
@@ -55,6 +59,8 @@ def main() -> int:
     media = MEDIA.read_text(encoding="utf-8")
     manifest = MANIFEST.read_text(encoding="utf-8")
     module_gradle = MODULE_GRADLE.read_text(encoding="utf-8")
+    upstream_rlottie = UPSTREAM_RLOTTIE.read_text(encoding="utf-8")
+    upstream_rlottie_view = UPSTREAM_RLOTTIE_VIEW.read_text(encoding="utf-8")
 
     auth_routes = [
         "/v1/auth/verify-code",
@@ -218,6 +224,13 @@ def main() -> int:
     require("fun downloadTgs(downloadUrl: String): ByteArray" in stickers and
             "response.code" in stickers and "maxStickerBytes" in stickers,
             "Sticker gateway must download signed TGS files over HTTPS with a strict size cap")
+    require("public RLottieDrawable(File file, String json, int w, int h, BitmapsCache.CacheOptions options, boolean limitFps, int[] colorReplacement, int fitzModifier, boolean isSingleChannel)" in upstream_rlottie and
+            "public void recycle(boolean uiThread)" in upstream_rlottie,
+            "Pinned Telegram RLottieDrawable constructor/lifecycle API has changed")
+    require("public void setAutoRepeat(boolean repeat)" in upstream_rlottie_view and
+            "public void setAnimation(RLottieDrawable lottieDrawable)" in upstream_rlottie_view and
+            "public void playAnimation()" in upstream_rlottie_view,
+            "Pinned Telegram RLottieImageView playback API has changed")
     require("application/x-tgsticker" in stickers and
             "stickerGateway.publish(" in host and "stickerGateway.myPacks(" in host,
             "TGS sticker upload, listing and publishing must be wired")
