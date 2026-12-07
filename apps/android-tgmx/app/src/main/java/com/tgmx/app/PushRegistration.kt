@@ -12,7 +12,6 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 object ZxergramFirebase {
-    private const val APP_NAME = "zxergram"
     private const val PREFS = "zxergram_push"
 
     fun app(context: Context): FirebaseApp? {
@@ -20,14 +19,14 @@ object ZxergramFirebase {
             BuildConfig.FIREBASE_APP_ID.isBlank() ||
             BuildConfig.FIREBASE_PROJECT_ID.isBlank() ||
             BuildConfig.FIREBASE_SENDER_ID.isBlank()) return null
-        return runCatching { FirebaseApp.getInstance(APP_NAME) }.getOrElse {
+        return runCatching { FirebaseApp.getInstance() }.getOrElse {
             runCatching {
                 FirebaseApp.initializeApp(context, FirebaseOptions.Builder()
                     .setApiKey(BuildConfig.FIREBASE_API_KEY)
                     .setApplicationId(BuildConfig.FIREBASE_APP_ID)
                     .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
                     .setGcmSenderId(BuildConfig.FIREBASE_SENDER_ID)
-                    .build(), APP_NAME)
+                    .build())
             }.getOrNull()
         }
     }
