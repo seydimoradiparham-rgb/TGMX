@@ -249,11 +249,11 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
             if (loading && conversations.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else if (conversations.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text("هنوز گفت‌وگویی نداری. یک گفت‌وگوی جدید بساز.", color = Color(0xFF9BA9BA))
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                     items(conversations, key = { it.id }) { conversation ->
                         Surface(
                             onClick = { selected = conversation },
