@@ -32,9 +32,9 @@ export const callRoutes: FastifyPluginAsync<CallOptions> = async (app, { pool, a
           "SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2",
           [request.params.conversationId, request.user.sub]
         );
-        if (!recipients.rowCount) {
+        if (recipients.rowCount !== 1) {
           await client.query("ROLLBACK");
-          return reply.code(409).send({ error: "call_requires_another_participant" });
+          return reply.code(409).send({ error: "one_to_one_calls_only" });
         }
         const created = await client.query<{ id: string }>(
           "INSERT INTO call_sessions(conversation_id, caller_id, call_type) VALUES ($1, $2, $3) RETURNING id",
@@ -104,7 +104,7 @@ export const callRoutes: FastifyPluginAsync<CallOptions> = async (app, { pool, a
     preHandler: authenticate,
     schema: { body: { type: "object", additionalProperties: false, properties: { reason: { type: "string", enum: ["rejected", "ended"] } } } }
   }, async (request, reply) => {
-    const reason = request.body.reason ?? "ended";
+    const reason = request.body?.reason ?? "ended";
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
