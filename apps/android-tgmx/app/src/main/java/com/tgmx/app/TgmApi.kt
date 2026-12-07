@@ -118,6 +118,16 @@ class TgmApi(baseUrl: String) {
         return message.optString("id").takeIf(String::isNotBlank) ?: throw IOException("شناسه پیام دریافت نشد")
     }
 
+    fun uploadVoiceMessage(token: String, conversationId: String, bytes: ByteArray) {
+        val (mediaId, uploadUrl) = createMediaUploadIntent(
+            token, conversationId, "voice-note.m4a", "audio/mp4", bytes.size.toLong()
+        )
+        uploadPresigned(uploadUrl, bytes, "audio/mp4")
+        completeMediaUpload(token, mediaId)
+        val messageId = sendMessage(token, conversationId, "🎙️ پیام صوتی")
+        attachMedia(token, conversationId, messageId, mediaId)
+    }
+
     fun createMediaUploadIntent(token: String, conversationId: String, filename: String, contentType: String, sizeBytes: Long): Pair<String, String> {
         val result = post("v1/media/upload-intents", JSONObject()
             .put("conversationId", conversationId).put("filename", filename)
