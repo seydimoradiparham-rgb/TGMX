@@ -52,13 +52,27 @@ function safeHashEqual(left: string, right: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 async function authenticate(request: FastifyRequest, reply: FastifyReply): Promise<void> {
-  try { await request.jwtVerify(); }
-  catch { await reply.code(401).send({ error: "unauthorized" }); }
+  try {
+    await request.jwtVerify();
+    const account = await pool.query<{ status: string }>(
+      "SELECT status FROM users WHERE id = $1", [request.user.sub]
+    );
+    if (!account.rowCount || account.rows[0]!.status !== "active") {
+      await reply.code(401).send({ error: "unauthorized" });
+    }
+  } catch {
+    if (!reply.sent) await reply.code(401).send({ error: "unauthorized" });
+  }
 }
 async function requireAdmin(request: FastifyRequest, reply: FastifyReply): Promise<void> {
   await authenticate(request, reply);
   if (reply.sent) return;
-  if (request.user.role !== "admin") await reply.code(403).send({ error: "forbidden" });
+  const account = await pool.query<{ role: Role }>(
+    "SELECT role FROM users WHERE id = $1 AND status = 'active'", [request.user.sub]
+  );
+  if (!account.rowCount || account.rows[0]!.role !== "admin") {
+    await reply.code(403).send({ error: "forbidden" });
+  }
 }
 
 app.get("/health", async () => ({
