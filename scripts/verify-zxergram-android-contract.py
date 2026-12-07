@@ -216,6 +216,8 @@ def main() -> int:
             "image.playAnimation()" in host and "GZIPInputStream" in host and
             "MAX_TGS_JSON_BYTES = 2 * 1024 * 1024" in host,
             "Native chat must render bounded TGS animations inline using Telegram RLottie")
+    require("private fun openSticker(" not in host and "Intent.ACTION_VIEW" not in host,
+            "Sticker messages must render inline instead of opening an external TGS viewer")
     require("stickerCacheDirectory(accountId)" in host and
             "stickerCacheDirectory(previousAccountId).deleteRecursively()" in host and
             "MAX_STICKER_CACHE_BYTES = 64L * 1024 * 1024" in host and
