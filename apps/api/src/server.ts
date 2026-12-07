@@ -438,7 +438,7 @@ app.post<{ Body: { phone: string; displayName?: string } }>(
 );
 
 
-type MessageRow = { id: string; conversation_id: string; sender_id: string; body: string; created_at: string; edited_at: string | null };
+type MessageRow = { id: string; conversation_id: string; sender_id: string; body: string; created_at: string; edited_at: string | null; attachments?: Array<{ id: string; filename: string; contentType: string; sizeBytes: string }> };
 const liveSockets = new Map<string, Set<{ send: (data: string) => void; readyState: number }>>();
 function publishToUser(userId: string, event: unknown): void {
   const sockets = liveSockets.get(userId);
@@ -559,7 +559,19 @@ app.get<{ Params: { id: string }; Querystring: { before?: string; limit?: string
   const before = request.query.before;
   if (before && Number.isNaN(Date.parse(before))) return reply.code(400).send({ error: "invalid_cursor" });
   const result = await pool.query<MessageRow>(
-    "SELECT id, conversation_id, sender_id, body, created_at, edited_at FROM messages WHERE conversation_id = $1 AND deleted_at IS NULL AND ($2::timestamptz IS NULL OR created_at < $2::timestamptz) ORDER BY created_at DESC, id DESC LIMIT $3",
+    `SELECT m.id, m.conversation_id, m.sender_id, m.body, m.created_at, m.edited_at,
+            COALESCE((
+              SELECT json_agg(json_build_object(
+                'id', ma.id, 'filename', ma.original_name,
+                'contentType', ma.content_type, 'sizeBytes', ma.size_bytes
+              ) ORDER BY ma.created_at)
+              FROM message_attachments att JOIN media_assets ma ON ma.id = att.media_id
+              WHERE att.message_id = m.id AND ma.status = 'ready'
+            ), '[]'::json) AS attachments
+     FROM messages m
+     WHERE m.conversation_id = $1 AND m.deleted_at IS NULL
+       AND ($2::timestamptz IS NULL OR m.created_at < $2::timestamptz)
+     ORDER BY m.created_at DESC, m.id DESC LIMIT $3`,
     [request.params.id, before ?? null, limit]
   );
   return { messages: result.rows.reverse(), hasMore: result.rowCount === limit };
