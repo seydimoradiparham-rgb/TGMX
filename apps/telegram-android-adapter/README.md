@@ -19,6 +19,18 @@ The host must declare Internet permission. The API URL must be a real HTTPS depl
 
 **Important integration boundary:** successful login deliberately does not launch Telegram `LoginActivity` or `LaunchActivity`. Those paths create Telegram account state and MTProto connections. The next host integration step is a ZXERGRAM-owned native activity/navigation shell that consumes the stored session and routes to screens backed by `ZxergramMessagingGateway`. Until that shell replaces the upstream launcher, this login Activity is an isolated entry point and is not the app's default launcher.
 
+## ZXERGRAM native host milestone
+
+`ZxergramNativeHostActivity` is registered in the adapter manifest and provides an independent native host flow:
+- Restores the encrypted ZXERGRAM session and opens the inbox.
+- Opens the administrator-issued phone/code login when no session exists.
+- Loads the signed-in user's conversations from the ZXERGRAM API.
+- Searches users and creates direct conversations.
+- Opens message history, sends messages, and marks conversations read.
+- Logs out through the ZXERGRAM auth gateway.
+
+This host deliberately does not launch Telegram's `LoginActivity` or `LaunchActivity`. It is currently a separately launchable, non-exported Activity, **not the application launcher**. It uses a minimal native Android view implementation as an integration harness; it does not claim to reproduce the full Telegram UI. The preserved Telegram screens still need a proper account/data-source bridge, and the host has not yet been device-tested or build-verified.
+
 ## Authentication gateway
 
 `ZxergramAuthGateway.kt` implements ZXERGRAM-owned HTTP calls:
