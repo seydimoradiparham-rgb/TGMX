@@ -11,6 +11,7 @@ import { communityRoutes } from "./routes/community.js";
 import { platformRoutes } from "./routes/platform.js";
 import { mediaRoutes } from "./routes/media.js";
 import { callRoutes } from "./routes/calls.js";
+import { stickerRoutes } from "./routes/stickers.js";
 
 type Role = "user" | "admin" | "owner";
 type JwtUser = { sub: string; role: Role };
@@ -138,6 +139,7 @@ await app.register(giftRoutes, { pool, authenticate, requireAdmin });
 await app.register(communityRoutes, { pool, authenticate });
 await app.register(platformRoutes, { pool, authenticate, requireAdmin, requireOwner });
 await app.register(mediaRoutes, { pool, authenticate });
+await app.register(stickerRoutes, { pool, authenticate });
 
 app.get("/health", async () => ({
   status: "ok", service: "zxergram-api", timestamp: new Date().toISOString()
