@@ -817,6 +817,24 @@ class ZxergramNativeHostActivity : Activity() {
         }
     }
 
+    private fun stickerCacheDirectory(ownerId: String): File {
+        val accountDigest = MessageDigest.getInstance("SHA-256")
+            .digest(ownerId.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        return File(File(cacheDir, "zxergram-stickers"), accountDigest)
+    }
+
+    private fun pruneStickerCache(directory: File, keep: File) {
+        val files = directory.listFiles()?.filter { it.isFile && it != keep }
+            ?.sortedBy { it.lastModified() } ?: return
+        var total = (directory.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L)
+        for (file in files) {
+            if (total <= MAX_STICKER_CACHE_BYTES) break
+            val length = file.length()
+            if (file.delete()) total -= length
+        }
+    }
+
     /**
      * Renders TGS stickers with Telegram Android's native RLottie engine.
      * The API validates the uploaded document; the client still bounds gzip
@@ -826,7 +844,7 @@ class ZxergramNativeHostActivity : Activity() {
         if (!stickerLoadsInFlight.add(stickerId)) return
         worker.execute {
             runCatching {
-                val cacheDir = File(cacheDir, "zxergram-stickers").apply { mkdirs() }
+                val cacheDir = stickerCacheDirectory(accountId).apply { mkdirs() }
                 val digest = MessageDigest.getInstance("SHA-256")
                     .digest(stickerId.toByteArray(Charsets.UTF_8))
                     .joinToString("") { "%02x".format(it) }
@@ -867,6 +885,7 @@ class ZxergramNativeHostActivity : Activity() {
                         temporary.delete()
                         throw IOException("Could not cache the sticker animation")
                     }
+                    pruneStickerCache(cacheDir, jsonFile)
                 }
                 runCatching {
                     RLottieDrawable(jsonFile, null, dp(160), dp(160), null, false, null, 0, false)
@@ -1227,8 +1246,12 @@ worker.execute {
         realtimeSocket?.close(1000, "logout")
         realtimeSocket = null
         realtimeConnecting = false
+        val previousAccountId = accountId
         worker.execute {
             runCatching { sessions.logout() }
+            if (previousAccountId.isNotBlank()) {
+                runCatching { stickerCacheDirectory(previousAccountId).deleteRecursively() }
+            }
             main.post { accountId = ""; openLogin() }
         }
     }
@@ -1285,6 +1308,7 @@ worker.execute {
         private const val MEDIA_REQUEST = 702
         private const val STICKER_REQUEST = 703
         private const val MAX_TGS_JSON_BYTES = 2 * 1024 * 1024
+        private const val MAX_STICKER_CACHE_BYTES = 64L * 1024 * 1024
         private const val CONFIG_PREFS = "zxergram_connection"
         private const val CONFIG_API_URL = "api_base_url"
         private const val CHAT_LIST_ID = 0x5A455801
