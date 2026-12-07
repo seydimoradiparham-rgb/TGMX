@@ -152,7 +152,8 @@ data class AuthSession(
     val accessToken: String,
     val refreshToken: String,
     val accessTokenExpiresInSeconds: Long,
-    val account: ZxergramAccount
+    val account: ZxergramAccount,
+    val issuedAtEpochMs: Long = System.currentTimeMillis()
 )
 
 interface SessionStore {
