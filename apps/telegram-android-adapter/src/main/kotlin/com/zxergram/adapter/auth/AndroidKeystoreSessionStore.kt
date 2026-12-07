@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import org.json.JSONObject
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -28,34 +29,47 @@ class AndroidKeystoreSessionStore(
         require(session.accessToken.isNotBlank())
         require(session.refreshToken.isNotBlank())
         require(session.accessTokenExpiresInSeconds > 0)
+        require(session.account.id.isNotBlank() && session.account.phoneE164.isNotBlank())
 
-        val access = encrypt(session.accessToken)
-        val refresh = encrypt(session.refreshToken)
+        val account = JSONObject()
+            .put("id", session.account.id)
+            .put("phoneE164", session.account.phoneE164)
+            .put("displayName", session.account.displayName)
+            .put("role", session.account.role)
+        val payload = JSONObject()
+            .put("accessToken", session.accessToken)
+            .put("refreshToken", session.refreshToken)
+            .put("accessTokenExpiresInSeconds", session.accessTokenExpiresInSeconds)
+            .put("account", account)
+        val encrypted = encrypt(payload.toString())
         val committed = preferences.edit()
-            .putString("access_iv", encode(access.first))
-            .putString("access_data", encode(access.second))
-            .putString("refresh_iv", encode(refresh.first))
-            .putString("refresh_data", encode(refresh.second))
-            .putLong("access_expires_in", session.accessTokenExpiresInSeconds)
+            .clear()
+            .putString("session_iv", encode(encrypted.first))
+            .putString("session_data", encode(encrypted.second))
             .commit()
         check(committed) { "Could not persist encrypted ZXERGRAM session" }
     }
 
     override fun load(): AuthSession? {
-        val accessIv = preferences.getString("access_iv", null)
-        val accessData = preferences.getString("access_data", null)
-        val refreshIv = preferences.getString("refresh_iv", null)
-        val refreshData = preferences.getString("refresh_data", null)
-        if (accessIv == null || accessData == null || refreshIv == null || refreshData == null) {
+        val iv = preferences.getString("session_iv", null)
+        val data = preferences.getString("session_data", null)
+        if (iv == null || data == null) {
             if (preferences.all.isNotEmpty()) clear()
             return null
         }
-
         return runCatching {
+            val payload = JSONObject(decrypt(decode(iv), decode(data)))
+            val accountJson = payload.getJSONObject("account")
             AuthSession(
-                accessToken = decrypt(decode(accessIv), decode(accessData)),
-                refreshToken = decrypt(decode(refreshIv), decode(refreshData)),
-                accessTokenExpiresInSeconds = preferences.getLong("access_expires_in", 900L)
+                accessToken = payload.getString("accessToken"),
+                refreshToken = payload.getString("refreshToken"),
+                accessTokenExpiresInSeconds = payload.getLong("accessTokenExpiresInSeconds"),
+                account = ZxergramAccount(
+                    id = accountJson.getString("id"),
+                    phoneE164 = accountJson.getString("phoneE164"),
+                    displayName = accountJson.getString("displayName"),
+                    role = accountJson.getString("role")
+                )
             )
         }.getOrElse {
             clear()
