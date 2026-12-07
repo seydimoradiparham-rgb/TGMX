@@ -17,7 +17,7 @@ startActivityForResult(
 
 The host must declare Internet permission. On first launch, the native host asks for the deployed HTTPS API base URL and stores it in private app preferences; no insecure HTTP fallback exists. The URL can be supplied in application metadata or an explicit launch intent to preconfigure managed builds. The activity is non-exported. It does not offer a request-code button, send SMS, or contact Telegram for verification.
 
-**Important integration boundary:** successful login deliberately does not launch Telegram `LoginActivity` or `LaunchActivity`. Those paths create Telegram account state and MTProto connections. The next host integration step is a ZXERGRAM-owned native activity/navigation shell that consumes the stored session and routes to screens backed by `ZxergramMessagingGateway`. Until that shell replaces the upstream launcher, this login Activity is an isolated entry point and is not the app's default launcher.
+**Important integration boundary:** successful login deliberately does not launch Telegram `LoginActivity` or `LaunchActivity`. Those paths create Telegram account state and MTProto connections. The ZXERGRAM native host consumes the stored session and routes to screens backed by `ZxergramMessagingGateway`.
 
 ## ZXERGRAM native host milestone
 
@@ -30,7 +30,7 @@ The host must declare Internet permission. On first launch, the native host asks
 - Long-presses messages to add a heart reaction, edit your own message, or confirm deletion of your own message.
 - Logs out through the ZXERGRAM auth gateway.
 
-This host deliberately does not launch Telegram's `LoginActivity` or `LaunchActivity`. It is currently a separately launchable, non-exported Activity, **not the application launcher**. It uses Telegram Android's real `ActionBar` widget for native screen headers. The inbox rows now use a ZXERGRAM-owned row view built with Telegram's `AvatarDrawable` and pressed-state selector, while consuming only ZXERGRAM conversation data. It does not claim to reproduce the full Telegram UI. The preserved Telegram screens still need a proper account/data-source bridge, and the host has not yet been device-tested or build-verified.
+This host deliberately does not launch Telegram's `LoginActivity` or `LaunchActivity`. The CI branding overlay redirects the upstream enabled launcher alias to this ZXERGRAM host rather than opening Telegram's `LaunchActivity`. The host is exported only to support that same-app launcher alias; the login Activity remains non-exported. This launcher routing has not yet been verified in a built APK or on a device. It uses Telegram Android's real `ActionBar` widget for native screen headers. The inbox rows now use a ZXERGRAM-owned row view built with Telegram's `AvatarDrawable` and pressed-state selector, while consuming only ZXERGRAM conversation data. It does not claim to reproduce the full Telegram UI. The preserved Telegram screens still need a proper account/data-source bridge, and the host has not yet been device-tested or build-verified.
 
 ## Authentication gateway
 
