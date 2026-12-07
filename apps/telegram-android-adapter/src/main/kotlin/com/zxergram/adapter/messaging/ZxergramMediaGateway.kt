@@ -45,7 +45,7 @@ class ZxergramMediaGateway(
         }
     }
 
-    fun uploadAndAttach(
+    fun upload(
         accessToken: String,
         conversationId: String,
         resolver: ContentResolver,
@@ -66,6 +66,9 @@ class ZxergramMediaGateway(
         val uploadUrl = intent.optString("uploadUrl")
         if (mediaId.isBlank() || uploadUrl.isBlank()) {
             throw IOException("ZXERGRAM API returned an incomplete upload intent")
+        }
+        if (!uploadUrl.startsWith("https://", ignoreCase = true)) {
+            throw IOException("Private media upload URL must use HTTPS")
         }
         val requiredHeaders = intent.optJSONObject("requiredHeaders")
         val uploadBody = object : RequestBody() {
@@ -127,7 +130,9 @@ class ZxergramMediaGateway(
             accessToken
         )
         val url = result.optString("downloadUrl")
-        if (url.isBlank()) throw IOException("ZXERGRAM API omitted the private download URL")
+        if (!url.startsWith("https://", ignoreCase = true)) {
+            throw IOException("Private media download URL must use HTTPS")
+        }
         return ZxergramMediaDownload(
             url = url,
             filename = result.optString("filename"),
