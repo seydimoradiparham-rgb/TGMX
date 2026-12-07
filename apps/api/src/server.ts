@@ -720,6 +720,121 @@ app.delete<{ Params: { id: string; messageId: string } }>(
   }
 );
 
+
+app.post<{ Params: { id: string } }>("/v1/conversations/:id/read", { preHandler: authenticate }, async (request, reply) => {
+  if (!await assertConversationMember(request.params.id, request.user.sub)) return reply.code(404).send({ error: "conversation_not_found" });
+  const result = await pool.query<{ sender_id: string; count: string }>(
+    `WITH unread AS (
+       SELECT id, sender_id FROM messages
+       WHERE conversation_id = $1 AND sender_id <> $2 AND deleted_at IS NULL
+     ), receipts AS (
+       INSERT INTO message_read_receipts(message_id, user_id, read_at)
+       SELECT id, $2, now() FROM unread
+       ON CONFLICT(message_id, user_id) DO UPDATE SET read_at = EXCLUDED.read_at
+       RETURNING message_id
+     )
+     SELECT u.sender_id, count(*)::text AS count
+     FROM unread u JOIN receipts r ON r.message_id = u.id
+     GROUP BY u.sender_id`,
+    [request.params.id, request.user.sub]
+  );
+  for (const row of result.rows) publishToUser(row.sender_id, {
+    type: "conversation.read", conversationId: request.params.id, readerId: request.user.sub
+  });
+  return { markedRead: result.rows.reduce((n, row) => n + Number(row.count), 0) };
+});
+
+app.get<{ Params: { id: string } }>("/v1/conversations/:id/pin", { preHandler: authenticate }, async (request, reply) => {
+  if (!await assertConversationMember(request.params.id, request.user.sub)) return reply.code(404).send({ error: "conversation_not_found" });
+  const result = await pool.query(
+    `SELECT p.message_id AS "messageId", p.pinned_at AS "pinnedAt",
+            m.sender_id AS "senderId", m.body
+     FROM conversation_pins p JOIN messages m ON m.id = p.message_id
+     WHERE p.conversation_id = $1 AND m.deleted_at IS NULL`,
+    [request.params.id]
+  );
+  return { pin: result.rows[0] ?? null };
+});
+
+app.put<{ Params: { id: string; messageId: string } }>("/v1/conversations/:id/pin/:messageId", { preHandler: authenticate }, async (request, reply) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const member = await client.query("SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2 FOR SHARE", [request.params.id, request.user.sub]);
+    if (!member.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "conversation_not_found" }); }
+    const message = await client.query("SELECT 1 FROM messages WHERE id = $1 AND conversation_id = $2 AND deleted_at IS NULL", [request.params.messageId, request.params.id]);
+    if (!message.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "message_not_found" }); }
+    await client.query(
+      `INSERT INTO conversation_pins(conversation_id, message_id, pinned_by)
+       VALUES ($1, $2, $3)
+       ON CONFLICT(conversation_id) DO UPDATE SET message_id = EXCLUDED.message_id, pinned_by = EXCLUDED.pinned_by, pinned_at = now()`,
+      [request.params.id, request.params.messageId, request.user.sub]
+    );
+    await client.query("COMMIT");
+    const recipients = await pool.query<{ user_id: string }>("SELECT user_id FROM conversation_members WHERE conversation_id = $1", [request.params.id]);
+    for (const row of recipients.rows) publishToUser(row.user_id, { type: "message.pinned", conversationId: request.params.id, messageId: request.params.messageId });
+    return { pinned: true };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    request.log.error({ err: error }, "Pin message failed");
+    return reply.code(500).send({ error: "internal_error" });
+  } finally { client.release(); }
+});
+
+app.delete<{ Params: { id: string } }>("/v1/conversations/:id/pin", { preHandler: authenticate }, async (request, reply) => {
+  if (!await assertConversationMember(request.params.id, request.user.sub)) return reply.code(404).send({ error: "conversation_not_found" });
+  await pool.query("DELETE FROM conversation_pins WHERE conversation_id = $1", [request.params.id]);
+  const recipients = await pool.query<{ user_id: string }>("SELECT user_id FROM conversation_members WHERE conversation_id = $1", [request.params.id]);
+  for (const row of recipients.rows) publishToUser(row.user_id, { type: "message.unpinned", conversationId: request.params.id });
+  return { unpinned: true };
+});
+
+app.post<{ Params: { id: string }; Body: { messageId: string; destinationConversationId: string } }>("/v1/conversations/:id/forward", {
+  preHandler: authenticate,
+  schema: { body: { type: "object", additionalProperties: false, required: ["messageId", "destinationConversationId"], properties: {
+    messageId: { type: "string", format: "uuid" }, destinationConversationId: { type: "string", format: "uuid" }
+  } } }
+}, async (request, reply) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const access = await client.query(
+      `SELECT m.body, m.sender_id, m.id
+       FROM messages m
+       JOIN conversation_members src ON src.conversation_id = m.conversation_id AND src.user_id = $3
+       JOIN conversation_members dst ON dst.conversation_id = $2 AND dst.user_id = $3
+       WHERE m.id = $1 AND m.conversation_id = $4 AND m.deleted_at IS NULL`,
+      [request.body.messageId, request.body.destinationConversationId, request.user.sub, request.params.id]
+    );
+    const source = access.rows[0];
+    if (!source) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "message_not_found_or_destination_unavailable" }); }
+    const inserted = await client.query<MessageRow>(
+      `INSERT INTO messages(conversation_id, sender_id, body, forwarded_from_message_id)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, conversation_id, sender_id, body, created_at, edited_at`,
+      [request.body.destinationConversationId, request.user.sub, source.body, source.id]
+    );
+    const recipients = await client.query<{ user_id: string }>("SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2", [request.body.destinationConversationId, request.user.sub]);
+    await client.query("COMMIT");
+    for (const row of recipients.rows) publishToUser(row.user_id, { type: "message.new", message: inserted.rows[0] });
+    return reply.code(201).send({ message: inserted.rows[0] });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    request.log.error({ err: error }, "Forward message failed");
+    return reply.code(500).send({ error: "internal_error" });
+  } finally { client.release(); }
+});
+
+app.post("/v1/presence/heartbeat", { preHandler: authenticate }, async (request) => {
+  await pool.query(
+    `INSERT INTO user_presence(user_id, last_seen_at, is_online, updated_at)
+     VALUES ($1, now(), true, now())
+     ON CONFLICT(user_id) DO UPDATE SET last_seen_at = now(), is_online = true, updated_at = now()`,
+    [request.user.sub]
+  );
+  return { online: true };
+});
+
 app.get("/v1/realtime", { preHandler: authenticate, websocket: true }, (socket, request) => {
   const userId = request.user.sub;
   const sockets = liveSockets.get(userId) ?? new Set();
