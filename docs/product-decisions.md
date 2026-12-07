@@ -22,3 +22,12 @@
 ## Important product distinction
 
 Visual familiarity is acceptable, but TGMX must use its own name, identity, assets, servers, account system, and service infrastructure. It must not impersonate Telegram or imply official affiliation.
+
+
+## New product direction
+
+- Use familiar messenger interaction patterns, but preserve an original TGMX visual identity and assets.
+- Premium, TGMX gifts, short usernames (minimum four characters), and vanity-number inventory are first-party product features.
+- Marketplace orders must retain immutable purchase and ownership events. Do not mark an asset sold based only on a client request.
+- Real-money checkout requires a supported provider or a documented manual-review process. The schema currently records pending reviews; it does not process payments.
+- Admin console access is server-authorized and every administrative mutation must be audited.

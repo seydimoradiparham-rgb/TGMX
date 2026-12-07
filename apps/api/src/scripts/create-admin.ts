@@ -21,11 +21,11 @@ try {
     type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1
   });
   const result = await pool.query(
-    \`INSERT INTO users (phone_e164, display_name, password_hash, role, status)
+    `INSERT INTO users (phone_e164, display_name, password_hash, role, status)
      VALUES ($1, $2, $3, 'admin', 'active')
-     ON CONFLICT (phone_e164) DO NOTHING RETURNING id, phone_e164\`,
+     ON CONFLICT (phone_e164) DO NOTHING RETURNING id, phone_e164`,
     [phone, displayName, passwordHash]
   );
   if (result.rowCount !== 1) throw new Error("Account exists; no changes were made");
-  console.log(\`Created TGMX admin account: \${result.rows[0].phone_e164}\`);
+  console.log(`Created TGMX admin account: ${result.rows[0].phone_e164}`);
 } finally { await pool.end(); }

@@ -37,3 +37,8 @@ TGMX is its own service. It does not use Telegram accounts, Telegram APIs, or Te
 6. Operations: deployment, backups, observability, rate limits, security review.
 
 Each milestone should include tests and documented migration/rollback considerations.
+
+
+## Messaging API milestone
+
+Authenticated endpoints now cover direct/group conversation creation, the current user's conversation list, member-only message history, and message sending. A WebSocket connection emits new-message notifications to online recipients. The current fan-out map is process-local and suitable only for a single API instance; multi-instance production requires a shared broker. The service currently supports text messages only.
