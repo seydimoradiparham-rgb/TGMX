@@ -1,11 +1,13 @@
 package com.zxergram.adapter.host
 
 import android.app.Activity
+import android.app.DownloadManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -525,11 +527,29 @@ class ZxergramNativeHostActivity : Activity() {
             }.onSuccess { download ->
                 main.post {
                     runCatching {
-                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(download.url)))
+                        val filename = download.filename
+                            .replace(Regex("[\\\\/\\u0000-\\u001f]"), "_")
+                            .take(180)
+                            .ifBlank { attachment.filename }
+                        val request = DownloadManager.Request(android.net.Uri.parse(download.url))
+                            .setTitle(filename)
+                            .setDescription("دریافت فایل از ZXERGRAM")
+                            .setMimeType(download.contentType.ifBlank { attachment.contentType })
+                            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
+                            .setAllowedOverMetered(true)
+                            .setAllowedOverRoaming(false)
+                        val manager = getSystemService(DOWNLOAD_SERVICE) as DownloadManager
+                        manager.enqueue(request)
+                        android.widget.Toast.makeText(
+                            this@ZxergramNativeHostActivity,
+                            "دریافت فایل آغاز شد",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
                     }.onFailure { error ->
                         android.widget.Toast.makeText(
                             this@ZxergramNativeHostActivity,
-                            error.message ?: "بازکردن فایل ناموفق بود",
+                            error.message ?: "دریافت فایل ناموفق بود",
                             android.widget.Toast.LENGTH_LONG
                         ).show()
                     }
