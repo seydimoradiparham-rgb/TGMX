@@ -13,7 +13,8 @@
     "db:migrate": "tsx src/scripts/migrate.ts",
     "events:dispatch": "tsx src/scripts/dispatch-reminders.ts",
     "push:dispatch": "tsx src/scripts/dispatch-push.ts",
-    "media:cleanup": "tsx src/scripts/cleanup-media.ts"
+    "media:cleanup": "tsx src/scripts/cleanup-media.ts",
+    "admin:bootstrap": "tsx src/scripts/bootstrap-admin.ts"
   },
   "engines": {
     "node": ">=22"
