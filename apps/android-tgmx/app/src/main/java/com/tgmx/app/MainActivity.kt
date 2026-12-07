@@ -385,6 +385,9 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                 Text(selected!!.displayTitle, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             }
             if (error != null) Text(error!!, color = Color(0xFFFF8D8D), fontSize = 12.sp)
+            if (typingUserId != null && typingUserId != me.id) {
+                Text("در حال نوشتن…", color = Color(0xFF67D5C2), fontSize = 11.sp)
+            }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = false) {
                 items(messages, key = { it.id }) { message ->
                     val mine = message.senderId == me.id
@@ -428,6 +431,12 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                                     Text(if (count > 0) "$emoji $count" else emoji, fontSize = 12.sp)
                                 }
                             }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    try { withContext(Dispatchers.IO) { api.pinMessage(token, selected!!.id, message.id) }; error = "پیام سنجاق شد." }
+                                    catch (e: Exception) { error = e.message ?: "سنجاق پیام ناموفق بود." }
+                                }
+                            }) { Text("سنجاق", fontSize = 11.sp) }
                             if (mine) {
                                 TextButton(onClick = { editingMessage = message; editDraft = message.body }) {
                                     Text("ویرایش", fontSize = 11.sp)
