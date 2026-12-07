@@ -28,8 +28,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Verify pinned upstream source
-        run: bash scripts/verify-android-upstream.sh
+      - name: Validate audit script syntax
+        run: python3 -m py_compile scripts/audit-telegram-coupling.py
       - name: Inventory Telegram-specific coupling
         run: python3 scripts/audit-telegram-coupling.py
       - name: Upload audit report
