@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -182,6 +183,15 @@ class ZxergramNativeHostActivity : Activity() {
         root.addView(label("گفتگوی جدید", 20f, true), matchWrap(bottom = 10))
         val query = EditText(this).apply { hint = "نام کاربری یا نام شخص"; setTextColor(Color.WHITE); setHintTextColor(MUTED); background = rounded(CARD, 14); setPadding(dp(12), 0, dp(12), 0) }
         root.addView(query, matchWrap(height = 50, bottom = 8))
+        val groupTitle = EditText(this).apply {
+            hint = "نام گروه (اختیاری)"
+            setTextColor(Color.WHITE)
+            setHintTextColor(MUTED)
+            background = rounded(CARD, 14)
+            setPadding(dp(12), 0, dp(12), 0)
+        }
+        root.addView(groupTitle, matchWrap(height = 48, bottom = 8))
+        val selectedIds = linkedSetOf<String>()
         val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(results, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(action("جست‌وجو") {
@@ -190,18 +200,44 @@ class ZxergramNativeHostActivity : Activity() {
                 runCatching { gateway.searchUsers(sessions.validAccessToken() ?: error("نشست معتبر نیست"), value) }
                     .onSuccess { users -> main.post {
                         results.removeAllViews()
+                        selectedIds.clear()
                         users.filter { it.id != accountId }.forEach { user ->
-                            results.addView(action(user.displayName + (user.username?.let { "  @$it" } ?: "")) {
-                                worker.execute {
-                                    runCatching { gateway.createConversation(sessions.validAccessToken() ?: error("نشست معتبر نیست"), listOf(user.id), "direct") }
-                                        .onSuccess { created -> main.post { openChat(created.id, user.displayName) } }
-                                        .onFailure { e -> main.post { results.addView(label(e.message ?: "ساخت گفتگو ناموفق بود", 12f, false, ERROR), matchWrap()) } }
+                            val check = CheckBox(this).apply {
+                                text = user.displayName + (user.username?.let { "  @$it" } ?: "")
+                                setTextColor(Color.WHITE)
+                                buttonTintList = android.content.res.ColorStateList.valueOf(BLUE)
+                                setPadding(dp(8), dp(6), dp(8), dp(6))
+                                setOnCheckedChangeListener { _, checked ->
+                                    if (checked) selectedIds.add(user.id) else selectedIds.remove(user.id)
                                 }
-                            }, matchWrap(bottom = 8, height = 58))
+                            }
+                            results.addView(check, matchWrap(bottom = 4, height = 54))
                         }
                         if (users.isEmpty()) results.addView(label("کاربری پیدا نشد.", 13f, false, MUTED), matchWrap())
                     } }
                     .onFailure { e -> main.post { results.addView(label(e.message ?: "جست‌وجو ناموفق بود", 13f, false, ERROR), matchWrap()) } }
+            }
+        }, matchWrap(height = 48, bottom = 8))
+        root.addView(action("ساخت گروه با افراد انتخاب‌شده") {
+            val members = selectedIds.toList()
+            if (members.isEmpty()) {
+                results.addView(label("حداقل یک عضو انتخاب کنید.", 12f, false, ERROR), matchWrap())
+            } else {
+                val title = groupTitle.text.toString().trim().takeIf { it.isNotBlank() }
+                worker.execute {
+                    runCatching {
+                        gateway.createConversation(
+                            sessions.validAccessToken() ?: error("نشست معتبر نیست"),
+                            members,
+                            "group",
+                            title
+                        )
+                    }.onSuccess { created ->
+                        main.post { openChat(created.id, title ?: "گروه جدید") }
+                    }.onFailure { error ->
+                        main.post { results.addView(label(error.message ?: "ساخت گروه ناموفق بود", 12f, false, ERROR), matchWrap()) }
+                    }
+                }
             }
         }, matchWrap(height = 48))
         setContentView(root)
