@@ -915,14 +915,6 @@ class ZxergramNativeHostActivity : Activity() {
         }
     }
 
-    private fun openSticker(stickerId: String) {
-        worker.execute {
-            runCatching { stickerGateway.stickerDownloadUrl(sessions.validAccessToken() ?: error("نشست معتبر نیست"), stickerId) }
-                .onSuccess { url -> main.post { runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) }.onFailure { showMessage("بازکردن استیکر ناموفق", "نمایشگر TGS روی این دستگاه در دسترس نیست.") } } }
-                .onFailure { error -> main.post { showMessage("دریافت استیکر ناموفق", error.message ?: "خطا") } }
-        }
-    }
-
     /** Native management surface for ZXERGRAM-owned sticker packs. */
     private fun showStickerPacks() {
         root = baseRoot()
