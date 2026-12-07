@@ -25,7 +25,7 @@ data class TgmConversation(val id: String, val kind: String, val title: String?,
 data class TgmAttachment(val id: String, val filename: String, val contentType: String, val sizeBytes: Long)
 data class TgmMessage(
     val id: String, val senderId: String, val body: String, val createdAt: String,
-    val editedAt: String? = null, val attachments: List<TgmAttachment> = emptyList()
+    val editedAt: String? = null, val attachments: List<TgmAttachment> = emptyList(), val readByCount: Int = 0, val replyToMessageId: String? = null, val forwardedFromMessageId: String? = null
 )
 data class TgmReaction(val emoji: String, val count: Int, val reactedByMe: Boolean)
 data class TgmChannel(val id: String, val title: String, val slug: String, val description: String, val memberCount: Int)
@@ -105,7 +105,9 @@ class TgmApi(baseUrl: String) {
                     it.optString("edited_at").takeIf(String::isNotBlank),
                     it.optJSONArray("attachments")?.let { a -> (0 until a.length()).mapNotNull { n -> a.optJSONObject(n)?.let { x ->
                         TgmAttachment(x.optString("id"), x.optString("filename"), x.optString("contentType"), x.optLong("sizeBytes"))
-                    } } } ?: emptyList())
+                    } } } ?: emptyList(),
+                    it.optInt("read_by_count"), it.optString("reply_to_message_id").takeIf(String::isNotBlank),
+                    it.optString("forwarded_from_message_id").takeIf(String::isNotBlank))
             }
         }
     }
