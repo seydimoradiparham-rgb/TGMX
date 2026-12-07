@@ -547,6 +547,91 @@ app.post<{ Params: { id: string }; Body: { body: string; replyToMessageId?: stri
     return reply.code(500).send({ error: "internal_error" });
   } finally { client.release(); }
 });
+app.post<{ Params: { id: string }; Body: { stickerId: string } }>(
+  "/v1/conversations/:id/stickers",
+  {
+    preHandler: authenticate,
+    config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+    schema: {
+      params: {
+        type: "object", additionalProperties: false, required: ["id"],
+        properties: { id: { type: "string", format: "uuid" } }
+      },
+      body: {
+        type: "object", additionalProperties: false, required: ["stickerId"],
+        properties: { stickerId: { type: "string", format: "uuid" } }
+      }
+    }
+  },
+  async (request, reply) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const membership = await client.query(
+        "SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2 FOR SHARE",
+        [request.params.id, request.user.sub]
+      );
+      if (!membership.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({ error: "conversation_not_found" });
+      }
+      const sticker = await client.query<{ id: string; title: string; short_name: string }>(
+        `SELECT s.id, p.title, p.short_name
+         FROM stickers s
+         JOIN sticker_packs p ON p.id = s.pack_id
+         WHERE s.id = $1 AND s.status = 'ready'
+           AND (
+             p.owner_user_id = $2
+             OR (p.is_published = true AND p.visibility = 'public')
+             OR EXISTS (
+               SELECT 1 FROM sticker_pack_installs i
+               WHERE i.pack_id = p.id AND i.user_id = $2
+             )
+           )`,
+        [request.body.stickerId, request.user.sub]
+      );
+      if (!sticker.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({ error: "sticker_not_available" });
+      }
+      const channelPermission = await client.query<{ role: string }>(
+        "SELECT cm.role FROM channel_members cm JOIN channel_details cd ON cd.conversation_id = cm.conversation_id WHERE cm.conversation_id = $1 AND cm.user_id = $2",
+        [request.params.id, request.user.sub]
+      );
+      if (channelPermission.rowCount && !["owner", "moderator"].includes(channelPermission.rows[0]!.role)) {
+        await client.query("ROLLBACK");
+        return reply.code(403).send({ error: "channel_post_permission_required" });
+      }
+      const body = `[[ZXERGRAM_STICKER:${sticker.rows[0]!.id}]]`;
+      const inserted = await client.query<MessageRow>(
+        `INSERT INTO messages (conversation_id, sender_id, body)
+         VALUES ($1, $2, $3)
+         RETURNING id, conversation_id, sender_id, body, created_at, edited_at`,
+        [request.params.id, request.user.sub, body]
+      );
+      const recipients = await client.query<{ user_id: string }>(
+        "SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2",
+        [request.params.id, request.user.sub]
+      );
+      await client.query("COMMIT");
+      const message = inserted.rows[0]!;
+      for (const recipient of recipients.rows) {
+        publishToUser(recipient.user_id, { type: "message.new", message });
+      }
+      return reply.code(201).send({
+        message,
+        sticker: { id: sticker.rows[0]!.id, title: sticker.rows[0]!.title, shortName: sticker.rows[0]!.short_name }
+      });
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "Sticker message send failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally {
+      client.release();
+    }
+  }
+);
+
 app.patch<{ Params: { id: string; messageId: string }; Body: { body: string } }>(
   "/v1/conversations/:id/messages/:messageId",
   {
