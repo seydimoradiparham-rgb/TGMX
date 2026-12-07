@@ -77,3 +77,10 @@ The current API README and Android `TgmApi` prototype establish these initial co
 ## Current implementation boundary
 
 The migration branch now contains reproducible groundwork and an explicit ZXERGRAM endpoint map. It still does **not** make the official Telegram app use the ZXERGRAM API. The Compose client already calls several of these ZXERGRAM endpoints, but its screens are not the requested preserved Telegram UI. The next engineering task is the service/domain adapter layer inside the upstream application, starting with authentication and account/session state, then conversations/messages, then media and realtime. Each adapter must be tested against the existing API before the corresponding Telegram-bound path is removed.
+
+
+## First adapter implementation added
+
+The migration branch now includes `apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/auth/ZxergramAuthGateway.kt`. It implements the initial ZXERGRAM HTTP authentication calls (request code, verify code, refresh, logout), enforces HTTPS and input validation, and delegates encrypted token persistence to a `SessionStore` abstraction. Its API field-name assumptions and integration gates are documented in `apps/telegram-android-adapter/README.md`.
+
+This is a service-layer implementation only. It is not yet a Gradle-integrated module, is not wired to upstream `LoginActivity` or `UserConfig`, and does not establish that Telegram networking has been removed. The next required steps are to verify the exact Fastify request/response schemas, add Android Keystore-backed `SessionStore` and tests, then integrate the gateway into the upstream account/session lifecycle without changing the existing UI.
