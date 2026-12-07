@@ -53,4 +53,8 @@ object TGMXApi {
     suspend fun getStarHistory(token: String, userId: String): JSONObject = withContext(Dispatchers.IO) {
         request("GET", "/v1/admin/users/" + userId + "/stars?limit=30", token = token)
     }
+    suspend fun createUser(token: String, phone: String, displayName: String): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/v1/admin/users", token = token,
+            body = JSONObject().put("phone", phone).put("displayName", displayName).put("activationTtlHours", 24))
+    }
 }

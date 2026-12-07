@@ -363,6 +363,9 @@ private fun ProfilePage(onAdmin: () -> Unit, isAdmin: Boolean, token: String) {
 private fun AdminDashboard(token: String, onBack: () -> Unit) {
     var overview by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var query by remember { mutableStateOf("") }
+    var newPhone by remember { mutableStateOf("+") }
+    var newDisplayName by remember { mutableStateOf("") }
+    var newActivationCode by remember { mutableStateOf<String?>(null) }
     var users by remember { mutableStateOf<org.json.JSONArray?>(null) }
     var selectedUserId by remember { mutableStateOf<String?>(null) }
     var selectedUserLabel by remember { mutableStateOf("") }
@@ -407,6 +410,31 @@ private fun AdminDashboard(token: String, onBack: () -> Unit) {
         AdminAction("گزارش‌ها و نظارت", "رسیدگی به گزارش‌ها و رویدادهای امنیتی", Icons.Filled.Gavel)
         AdminAction("سلامت و تنظیمات", "وضعیت API، دیتابیس و تنظیمات سرویس", Icons.Filled.Settings)
         Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(20.dp))
+        Text("ساخت حساب جدید", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        OutlinedTextField(value = newPhone, onValueChange = { newPhone = it.filter { ch -> ch.isDigit() || ch.code == 43 }.take(16) }, label = { Text("شماره بین‌المللی") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = newDisplayName, onValueChange = { newDisplayName = it.take(60) }, label = { Text("نام نمایشی") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Button(onClick = {
+            busy = true
+            scope.launch {
+                try {
+                    val created = TGMXApi.createUser(token, newPhone.trim(), newDisplayName.trim())
+                    newActivationCode = created.optString("activationCode")
+                    actionMessage = "حساب ساخته شد؛ کد فعال‌سازی فقط همین بار نمایش داده می‌شود."
+                    users = TGMXApi.searchUsers(token, newPhone.trim())
+                } catch (e: Exception) { actionMessage = e.message ?: "ساخت حساب ناموفق بود" }
+                finally { busy = false }
+            }
+        }, enabled = !busy && newPhone.startsWith("+") && newPhone.length in 9..16 && newPhone.drop(1).all { it.isDigit() }, modifier = Modifier.fillMaxWidth()) { Text("ساخت حساب و تولید کد فعال‌سازی") }
+        newActivationCode?.let { code ->
+            Surface(color = SurfaceTwo, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("کد فعال‌سازی یک‌بارنمایش", color = Mint, fontWeight = FontWeight.Bold)
+                    Text(code, color = MainText, fontSize = 13.sp)
+                    Text("اعتبار: ۲۴ ساعت • این کد را امن به صاحب حساب بده.", color = MutedText, fontSize = 10.sp)
+                }
+            }
+        }
         Spacer(Modifier.height(22.dp))
         Text("مدیریت TGMX Stars", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text("موجودی کل کاربران: " + (overview?.optJSONObject("stars")?.optString("outstanding", "—") ?: "—") + " Stars", color = Cyan, fontSize = 12.sp)
