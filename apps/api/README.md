@@ -49,9 +49,13 @@ Phone numbers use E.164 format (for example `+491234567890`). Passwords must be 
 - `GET /v1/conversations` — list the authenticated user's conversations.
 - `GET /v1/conversations/:id/messages` — retrieve member-only message history.
 - `POST /v1/conversations/:id/messages` — send a text message.
-- `GET /v1/realtime` — authenticated WebSocket notifications (`message.new`).
+- `PATCH /v1/messages/:id` — edit the sender's message within 15 minutes.
+- `DELETE /v1/messages/:id` — soft-delete the sender's message for the conversation.
+- `PUT /v1/messages/:id/reaction` and `DELETE /v1/messages/:id/reaction?emoji=...` — add/remove one of the supported reactions.
+- `POST /v1/conversations/:id/read` — advance the authenticated member's read cursor.
+- `GET /v1/realtime` — authenticated WebSocket notifications for new/updated/deleted messages, reactions, and read cursors.
 
-Run migrations with `npm run db:migrate`; the runner tracks applied migrations in `schema_migrations`.
+Run migrations with `npm run db:migrate`; the runner tracks applied migrations in `schema_migrations` and applies migrations 001 through 006, including the TGMX Stars ledger and message lifecycle tables.
 
 ## Marketplace and Premium endpoints
 - `GET /v1/marketplace/assets` — list available assets.
