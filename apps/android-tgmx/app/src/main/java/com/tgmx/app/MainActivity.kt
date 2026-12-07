@@ -245,6 +245,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     var deletingMessage by remember { mutableStateOf<TgmMessage?>(null) }
     var forwardingMessage by remember { mutableStateOf<TgmMessage?>(null) }
     var replyingToMessage by remember { mutableStateOf<TgmMessage?>(null) }
+    var showStickerPicker by remember { mutableStateOf(false) }
     var isRecordingVoice by remember { mutableStateOf(false) }
     var voiceRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var voiceFile by remember { mutableStateOf<File?>(null) }
@@ -414,6 +415,36 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
         onDispose { realtimeSocket = null; socket.close(1000, "screen closed") }
     }
 
+    if (showStickerPicker) {
+        val stickers = listOf("😀","😂","🥹","😍","😎","🤔","😭","😴","🤯","🥳","❤️","🔥","👏","🎉","👍","👀","✨","💯")
+        AlertDialog(
+            onDismissRequest = { showStickerPicker = false },
+            title = { Text("استیکرهای ZXERGRAM") },
+            text = {
+                Column(Modifier.fillMaxWidth()) {
+                    stickers.chunked(6).forEach { group ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            group.forEach { sticker ->
+                                TextButton(onClick = {
+                                    val conversationId = selected!!.id
+                                    showStickerPicker = false
+                                    scope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) { api.sendMessage(token, conversationId, "sticker:" + sticker) }
+                                            messages = withContext(Dispatchers.IO) { api.messages(token, conversationId) }
+                                            refreshInbox()
+                                        } catch (e: Exception) { error = e.message ?: "ارسال استیکر ناموفق بود." }
+                                    }
+                                }) { Text(sticker, fontSize = 27.sp) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showStickerPicker = false }) { Text("بستن") } }
+        )
+    }
+
     if (forwardingMessage != null) {
         AlertDialog(
             onDismissRequest = { forwardingMessage = null },
@@ -501,7 +532,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                             modifier = Modifier.padding(vertical = 4.dp).widthIn(max = 300.dp)
                         ) {
                             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                Text(message.body, color = Color.White)
+                                if (message.body.startsWith("sticker:")) Text(message.body.removePrefix("sticker:"), color = Color.White, fontSize = 42.sp) else Text(message.body, color = Color.White)
                                 message.attachments.forEach { attachment ->
                                     TextButton(onClick = {
                                         scope.launch {
@@ -572,6 +603,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                         if (isRecordingVoice) stopVoiceRecording()
                         else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }) { Text(if (isRecordingVoice) "پایان ضبط" else "ضبط صدا") }
+                    TextButton(onClick = { showStickerPicker = true }) { Text("استیکر") }
                     TextButton(onClick = { attachmentPicker.launch("*/*") }) { Text("پیوست") }
                     OutlinedTextField(draft, { value ->
                         draft = value
