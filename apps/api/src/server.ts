@@ -3,6 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import jwt from "@fastify/jwt";
 import rateLimit from "@fastify/rate-limit";
+import websocket from "@fastify/websocket";
 import argon2 from "argon2";
 import { Pool } from "pg";
 
@@ -35,7 +36,7 @@ const app = Fastify({
   bodyLimit: 16 * 1024
 });
 
-await app.register(import("@fastify/websocket"));
+await app.register(websocket);
 await app.register(jwt, { secret: jwtSecret, sign: { expiresIn: "15m" } });
 await app.register(rateLimit, { global: true, max: 120, timeWindow: "1 minute" });
 

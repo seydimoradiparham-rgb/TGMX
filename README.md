@@ -1,53 +1,69 @@
+<div align="center">
+
 # TGMX
 
-**TGMX** is an independent messaging platform for Android. It is not affiliated with, powered by, or connected to Telegram.
+### Your space. Your conversations. Your identity.
 
-The project is planned as a self-hosted service with its own accounts, conversations, media, administration tools, and virtual-gift economy.
+**An independent, Android-first messaging platform.**
 
-## Product principles
+![API](https://img.shields.io/badge/API-Fastify%20%2B%20TypeScript-38BDF8?style=for-the-badge)
+![Database](https://img.shields.io/badge/Database-PostgreSQL-8B9CF6?style=for-the-badge)
+![Client](https://img.shields.io/badge/Client-Android%20%2F%20Kotlin-34D399?style=for-the-badge)
 
-- Android-first client with a Persian (RTL) interface as the initial localization target.
-- Independent identity and authentication; phone numbers are identifiers for TGMX accounts, not Telegram accounts.
-- Accounts are provisioned by an authorized administrator using one-time activation codes. Users set their own password after activation.
-- Private conversations and real-time delivery through the TGMX backend.
-- An in-app administration area protected by server-side roles and authorization.
-- A virtual-gift catalog and ledger whose prices, availability, expiry, and restoration rules are controlled by TGMX administrators.
-- Security, privacy, auditability, and clear separation between client and server responsibilities.
+</div>
 
-## Planned stack
+---
 
-| Area | Technology |
-| --- | --- |
-| Android app | Kotlin |
-| Backend API | Node.js + TypeScript |
-| Database | PostgreSQL |
-| Real-time transport | WebSocket |
-| Cache / ephemeral state | Redis (when needed) |
-| Media | S3-compatible object storage |
+## ✦ About
 
-## Repository layout
+TGMX is being built as its own messaging ecosystem: independent accounts, private conversations, groups, premium features, digital gifts, and a carefully managed username marketplace. It does not use Telegram accounts, Telegram APIs, or Telegram infrastructure.
 
-The implementation will be added incrementally:
+## Product pillars
 
-- `apps/android` — Android application.
-- `apps/api` — backend API and WebSocket service.
-- `packages/contracts` — shared API contracts and validation schemas.
-- `infra` — local development and deployment configuration.
-- `docs` — architecture, security, and product decisions.
+| Conversations | Identity | Digital goods |
+|---|---|---|
+| Private and group chats | Admin-provisioned accounts | Premium plans |
+| Message history | Unique usernames | Native TGMX gifts |
+| Real-time delivery | Privacy controls | Vanity-number inventory |
 
-## Development status
+## Technology
 
-This repository is at the foundation stage. The first milestone is a documented, testable backend foundation and API contract. Android screens and production infrastructure will follow in separate milestones.
+- **Android:** Kotlin + Jetpack Compose (planned client)
+- **Backend:** Node.js, TypeScript, Fastify
+- **Data:** PostgreSQL
+- **Realtime:** WebSocket
+- **Media:** S3-compatible object storage (planned)
 
-## Security notes
+## Repository map
 
-- Never commit credentials, private keys, activation codes, access tokens, or production environment files.
-- Store password hashes, never plaintext passwords.
-- Activation codes must be short-lived, single-use, rate-limited, and stored as hashes.
-- Enforce authorization on the server for every administrative operation.
-- Keep an audit trail for account provisioning and gift/ledger changes.
-- Do not use real user data in local development fixtures.
+- apps/api — authentication, conversations, messaging, service endpoints
+- apps/android — Android client (planned)
+- docs — architecture, product direction, visual system
+- infra — deployment and operations (planned)
 
-## License
+## Current milestone
 
-No license has been selected yet. All rights remain with the repository owner until a license is added.
+- [x] API foundation and PostgreSQL model
+- [x] Administrator-provisioned activation and password setup
+- [x] Authenticated conversation and message endpoints
+- [x] Initial WebSocket message notifications
+- [x] Username and marketplace data model
+- [ ] Android chat client and in-app admin console
+- [ ] Premium and gift purchase workflow
+- [ ] Media delivery, push notifications, production hardening
+
+## Design direction
+
+Midnight surfaces, crisp cyan actions, violet premium accents, refined Persian RTL typography, and a focused chat experience. See [the TGMX visual system](docs/design-system.md).
+
+## Security
+
+TGMX is an early-stage project. Do not deploy it publicly yet. Production readiness requires automated tests, refresh-token rotation, durable realtime fan-out, media authorization, abuse prevention, backups, and a security review.
+
+---
+
+<div align="center">
+
+**Built independently. Designed for conversations.**
+
+</div>
