@@ -492,7 +492,10 @@ app.post<{ Params: { id: string }; Body: { lastReadMessageId: string } }>("/v1/c
     `INSERT INTO conversation_reads (conversation_id, user_id, last_read_message_id, read_at)
      VALUES ($1, $2, $3, now())
      ON CONFLICT (conversation_id, user_id) DO UPDATE
-       SET last_read_message_id = EXCLUDED.last_read_message_id, read_at = now()`,
+       SET last_read_message_id = EXCLUDED.last_read_message_id, read_at = now()
+     WHERE conversation_reads.last_read_message_id IS NULL
+        OR (SELECT created_at FROM messages WHERE id = EXCLUDED.last_read_message_id)
+           >= (SELECT created_at FROM messages WHERE id = conversation_reads.last_read_message_id)`,
     [request.params.id, request.user.sub, request.body.lastReadMessageId]
   );
   const recipients = await pool.query<{ user_id: string }>(
