@@ -337,20 +337,33 @@ private fun ChatScreen(chat: ChatItem, token: String, realtimeSignal: Int, onBac
     var error by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
+    var editingMessageId by remember { mutableStateOf<String?>(null) }
+    var editDraft by remember { mutableStateOf("") }
+    var deletingMessageId by remember { mutableStateOf<String?>(null) }
+    var actionBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
     LaunchedEffect(token, chat.id, refresh, realtimeSignal) {
         try {
             userId = TGMXApi.me(token).optString("id")
-            messages = TGMXApi.messages(token, chat.id ?: "")
+            val loaded = TGMXApi.messages(token, chat.id ?: "")
+            messages = loaded
+            if (loaded.length() > 0) {
+                val lastMessageId = loaded.optJSONObject(loaded.length() - 1)?.optString("id").orEmpty()
+                if (lastMessageId.isNotBlank()) runCatching {
+                    TGMXApi.markConversationRead(token, chat.id ?: "", lastMessageId)
+                }
+            }
             error = null
         } catch (e: Exception) { error = e.message ?: "دریافت پیام‌ها ناموفق بود" }
     }
+
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(SurfaceOne).padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowForward, "بازگشت", tint = MainText) }
             Column(Modifier.weight(1f)) {
                 Text(chat.name, color = MainText, fontWeight = FontWeight.Bold)
-                Text("گفتگوی ذخیره‌شده روی سرور TGMX", color = MutedText, fontSize = 11.sp)
+                Text("گفتگوی ذخیره‌شده روی سرور ZXERGRAM", color = MutedText, fontSize = 11.sp)
             }
             IconButton(onClick = { refresh++ }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = Cyan) }
         }
@@ -360,7 +373,44 @@ private fun ChatScreen(chat: ChatItem, token: String, realtimeSignal: Int, onBac
             if (rows == null || rows.length() == 0) Text("شروع گفتگو", color = MutedText, modifier = Modifier.align(Alignment.CenterHorizontally))
             else for (i in 0 until rows.length()) {
                 val row = rows.optJSONObject(i) ?: continue
-                MessageBubble(row.optString("body"), row.optString("sender_id") == userId)
+                val messageId = row.optString("id")
+                val mine = row.optString("sender_id") == userId
+                val body = row.optString("body")
+                Column(Modifier.fillMaxWidth()) {
+                    MessageBubble(body + if (row.optString("edited_at").isNotBlank()) "  · ویرایش‌شده" else "", mine)
+                    val reactions = row.optJSONArray("reactions")
+                    if (reactions != null && reactions.length() > 0) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
+                            for (r in 0 until reactions.length()) {
+                                val reaction = reactions.optJSONObject(r) ?: continue
+                                Text(reaction.optString("emoji") + " " + reaction.optInt("count"), color = Cyan, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
+                        listOf("👍", "❤️", "😂", "🔥").forEach { emoji ->
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        try { TGMXApi.addReaction(token, messageId, emoji); refresh++ }
+                                        catch (e: Exception) { error = e.message ?: "ثبت واکنش ناموفق بود" }
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                            ) { Text(emoji, fontSize = 13.sp) }
+                        }
+                        if (mine) {
+                            TextButton(
+                                onClick = { editingMessageId = messageId; editDraft = body },
+                                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                            ) { Text("ویرایش", fontSize = 11.sp, color = MutedText) }
+                            TextButton(
+                                onClick = { deletingMessageId = messageId },
+                                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                            ) { Text("حذف", fontSize = 11.sp, color = Color(0xFFFF8B8B)) }
+                        }
+                    }
+                }
             }
         }
         Row(Modifier.fillMaxWidth().background(SurfaceOne).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -380,6 +430,46 @@ private fun ChatScreen(chat: ChatItem, token: String, realtimeSignal: Int, onBac
                 }
             }) { Icon(Icons.Filled.Send, "ارسال", tint = if (draft.isNotBlank()) Cyan else MutedText) }
         }
+    }
+
+    editingMessageId?.let { messageId ->
+        AlertDialog(
+            onDismissRequest = { if (!actionBusy) editingMessageId = null },
+            title = { Text("ویرایش پیام") },
+            text = {
+                OutlinedTextField(value = editDraft, onValueChange = { editDraft = it.take(4096) }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+            },
+            confirmButton = {
+                TextButton(enabled = editDraft.isNotBlank() && !actionBusy, onClick = {
+                    actionBusy = true
+                    scope.launch {
+                        try { TGMXApi.editMessage(token, messageId, editDraft.trim()); editingMessageId = null; refresh++ }
+                        catch (e: Exception) { error = e.message ?: "ویرایش پیام ناموفق بود" }
+                        finally { actionBusy = false }
+                    }
+                }) { Text("ذخیره") }
+            },
+            dismissButton = { TextButton(onClick = { editingMessageId = null }, enabled = !actionBusy) { Text("انصراف") } }
+        )
+    }
+
+    deletingMessageId?.let { messageId ->
+        AlertDialog(
+            onDismissRequest = { if (!actionBusy) deletingMessageId = null },
+            title = { Text("حذف پیام؟") },
+            text = { Text("این پیام از گفتگو حذف می‌شود.") },
+            confirmButton = {
+                TextButton(enabled = !actionBusy, onClick = {
+                    actionBusy = true
+                    scope.launch {
+                        try { TGMXApi.deleteMessage(token, messageId); deletingMessageId = null; refresh++ }
+                        catch (e: Exception) { error = e.message ?: "حذف پیام ناموفق بود" }
+                        finally { actionBusy = false }
+                    }
+                }) { Text("حذف", color = Color(0xFFFF8B8B)) }
+            },
+            dismissButton = { TextButton(onClick = { deletingMessageId = null }, enabled = !actionBusy) { Text("انصراف") } }
+        )
     }
 }
 
