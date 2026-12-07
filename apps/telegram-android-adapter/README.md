@@ -27,6 +27,7 @@ The host must declare Internet permission. The API URL must be a real HTTPS depl
 - Loads the signed-in user's conversations from the ZXERGRAM API.
 - Searches users and creates direct conversations.
 - Opens message history, sends messages, and marks conversations read.
+- Long-presses messages to add a heart reaction, edit your own message, or confirm deletion of your own message.
 - Logs out through the ZXERGRAM auth gateway.
 
 This host deliberately does not launch Telegram's `LoginActivity` or `LaunchActivity`. It is currently a separately launchable, non-exported Activity, **not the application launcher**. It uses Telegram Android's real `ActionBar` widget for native screen headers. The inbox rows now use a ZXERGRAM-owned row view built with Telegram's `AvatarDrawable` and pressed-state selector, while consuming only ZXERGRAM conversation data. It does not claim to reproduce the full Telegram UI. The preserved Telegram screens still need a proper account/data-source bridge, and the host has not yet been device-tested or build-verified.
