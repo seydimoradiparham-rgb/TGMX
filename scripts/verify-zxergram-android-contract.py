@@ -18,6 +18,7 @@ AUTH = ADAPTER / "auth/ZxergramAuthGateway.kt"
 MESSAGING = ADAPTER / "messaging/ZxergramMessagingGateway.kt"
 REALTIME = ADAPTER / "messaging/ZxergramRealtimeGateway.kt"
 MANIFEST = ROOT / "apps/telegram-android-adapter/src/main/AndroidManifest.xml"
+MODULE_GRADLE = ROOT / "apps/telegram-android-adapter/build.gradle.kts"
 
 
 def require(condition: bool, message: str) -> None:
@@ -33,6 +34,7 @@ def main() -> int:
         "messaging gateway": MESSAGING,
         "realtime gateway": REALTIME,
         "adapter manifest": MANIFEST,
+        "adapter Gradle module": MODULE_GRADLE,
     }
     missing = [f"{name}: {path}" for name, path in sources.items() if not path.is_file()]
     require(not missing, "Missing source files:\n" + "\n".join(missing))
@@ -43,6 +45,7 @@ def main() -> int:
     messaging = MESSAGING.read_text(encoding="utf-8")
     realtime = REALTIME.read_text(encoding="utf-8")
     manifest = MANIFEST.read_text(encoding="utf-8")
+    module_gradle = MODULE_GRADLE.read_text(encoding="utf-8")
 
     auth_routes = [
         "/v1/auth/verify-code",
@@ -90,6 +93,12 @@ def main() -> int:
     require('"/v1/realtime"' in realtime, "Realtime gateway endpoint is missing")
     require("ZxergramLoginActivity" in manifest and "ZxergramNativeHostActivity" in manifest,
             "Login and native host Activities must be registered")
+    require("org.telegram.ui.ActionBar.ActionBar" in host and "telegramActionBar(" in host,
+            "Native host must reuse Telegram Android ActionBar")
+    require('implementation(project(":TMessagesProj"))' in module_gradle,
+            "Adapter must compile against the pinned Telegram Android UI module")
+    require("TLRPC." not in host and "ConnectionsManager" not in host,
+            "ZXERGRAM host must not create Telegram account or protocol objects")
     require("return@execute" not in host, "Ambiguous nested execute return label in native host")
     imports = re.findall(r"^import ([\w.]+)$", host, flags=re.MULTILINE)
     require(len(imports) == len(set(imports)), "Duplicate import in native host")
