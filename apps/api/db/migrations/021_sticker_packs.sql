@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS stickers (
   pack_id UUID NOT NULL REFERENCES sticker_packs(id) ON DELETE CASCADE,
   object_key TEXT NOT NULL UNIQUE,
   original_name TEXT NOT NULL,
-  content_type TEXT NOT NULL CHECK (content_type IN ('image/png', 'image/webp', 'application/x-tgsticker')),
+  content_type TEXT NOT NULL CHECK (content_type IN ('image/png', 'image/jpeg', 'image/webp', 'application/x-tgsticker')),
   size_bytes BIGINT NOT NULL CHECK (size_bytes BETWEEN 1 AND 5242880),
   position INTEGER NOT NULL CHECK (position >= 0),
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'ready')),
