@@ -36,7 +36,7 @@ The native Telegram UI migration remains incomplete until the adapter is wired, 
 
 This directory is now an Android library module and is included by `apps/android-tgmx/settings.gradle.kts`; the Compose prototype depends on it so CI can compile-check the gateway and the Keystore implementation together. This dependency is build integration only: the Compose app still uses its existing `TgmApi` authentication path, and the native Telegram UI has not yet been wired to this module.
 
-`AndroidKeystoreSessionStore` implements `SessionStore` using AES/GCM/NoPadding and a non-exportable Android Keystore AES key. The entire session payload—including tokens and account identity—is encrypted before storage in private SharedPreferences; logout/corruption clears encrypted values and deletes the key alias. A production integration must still review backup/restore behavior and verify on supported Android devices.
+`AndroidKeystoreSessionStore` implements `SessionStore` using AES/GCM/NoPadding and a non-exportable Android Keystore AES key. The entire session payload—including tokens, account identity, token lifetime, and issue time—is encrypted before storage in private SharedPreferences; logout/corruption clears encrypted values and deletes the key alias. `ZxergramSessionCoordinator` exposes the verified account, obtains a valid access token, and proactively rotates it shortly before expiry. A production integration must still review backup/restore behavior and verify on supported Android devices.
 
 The Android CI workflow now watches both the prototype and adapter paths and assembles the prototype with this library on the classpath. This is a compile gate, not a native Telegram UI integration or runtime network-isolation test.
 
@@ -51,4 +51,4 @@ The upstream branding overlay also stages this module into the pinned Telegram A
 - Read receipts.
 - Fetching, adding, and removing the platform's allowed message reactions.
 
-It maps ZXERGRAM JSON into dedicated `ZxergramConversation`, `ZxergramMessage`, and related models. It deliberately does not convert them into Telegram TL objects or write Telegram's local account database. The gateway is compiled as a module, but native Telegram screens/controllers have not yet been switched to consume these models.
+It maps ZXERGRAM JSON into dedicated `ZxergramConversation`, `ZxergramMessage`, and related models. It deliberately does not convert them into Telegram TL objects or write Telegram's local account database. The gateway is compiled as a module, but native Telegram screens/controllers have not yet been switched to consume these models. `ZxergramSessionCoordinator` keeps session refresh independent from Telegram account state.
