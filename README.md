@@ -4,64 +4,92 @@
 
 ### Your space. Your conversations. Your identity.
 
-**An independent, Android-first messaging platform.**
+**An independent messaging platform with its own accounts, backend, and infrastructure.**
 
 ![API](https://img.shields.io/badge/API-Fastify%20%2B%20TypeScript-38BDF8?style=for-the-badge)
 ![Database](https://img.shields.io/badge/Database-PostgreSQL-8B9CF6?style=for-the-badge)
-![Client](https://img.shields.io/badge/Client-Android%20%2F%20Kotlin-34D399?style=for-the-badge)
+![Android](https://img.shields.io/badge/Android-Telegram--derived%20UI%20foundation-34D399?style=for-the-badge)
 
 </div>
 
 ---
 
-## ✦ About
+## ✦ Product vision
 
-TGMX is being built as its own messaging ecosystem: independent accounts, private conversations, groups, premium features, digital gifts, and a carefully managed username marketplace. It does not use Telegram accounts, Telegram APIs, or Telegram infrastructure.
+TGMX is a standalone messenger—not a Telegram client and not an unofficial client connected to Telegram accounts. TGMX owns its identity system, API, database, media storage, realtime delivery, administration, and digital-goods ledger.
+
+The product aims to reproduce the familiar depth and usability of a modern Telegram-like messenger while using TGMX branding, TGMX accounts, and TGMX-operated infrastructure.
+
+**No Telegram account, Telegram API, MTProto session, or Telegram server is part of the target production architecture.**
+
+## Android client foundation
+
+The intended Android starting point is the official [Telegram Android source](https://github.com/TelegramMessenger/Telegram-Android), used as a codebase reference/fork for its mature messaging UI and interaction patterns—not as a ready-made independent messenger.
+
+That source is tightly coupled to Telegram's own API, MTProto networking, account/session model, and Telegram-specific data services. TGMX therefore needs a deliberate replacement of those layers with its own client networking, authentication, synchronization, media, push, and domain models. Changing a host URL or API key is not sufficient.
+
+The Android migration plan is documented in [ADR-0001](docs/architecture/ADR-0001-independent-android-client.md). Telegram Android is published under GPL-2.0-or-later; any distributed derivative must preserve required notices and comply with the applicable source-distribution obligations. TGMX must also use its own name, icon, package identity, and visual branding.
 
 ## Product pillars
 
 | Conversations | Identity | Digital goods |
 |---|---|---|
-| Private and group chats | Admin-provisioned accounts | Premium plans |
-| Message history | Unique usernames | Native TGMX gifts |
-| Real-time delivery | Privacy controls | Vanity-number inventory |
+| Private and group chats | Admin-provisioned accounts | TGMX Premium |
+| Message history and search | Unique usernames | TGMX Stars/credits |
+| Realtime delivery | Privacy controls | Native TGMX gifts |
+| Media and voice features | Account security | Collectible gift upgrades |
 
-## Technology
+## Technology direction
 
-- **Android:** Kotlin + Jetpack Compose (API-connected client prototype)
-- **Backend:** Node.js, TypeScript, Fastify
-- **Data:** PostgreSQL
-- **Realtime:** WebSocket
-- **Media:** S3-compatible object storage (planned)
+- **Android:** Java/Kotlin Telegram-Android-derived application, with Telegram-bound networking/domain code replaced by TGMX modules.
+- **Backend:** Node.js, TypeScript, Fastify.
+- **Data:** PostgreSQL.
+- **Realtime:** WebSocket initially; durable, horizontally scalable delivery is required before production.
+- **Media:** Private S3-compatible object storage with authorization and expiring access.
+- **Operations:** Separate deployment, secrets, backups, monitoring, and admin controls owned by TGMX.
 
 ## Repository map
 
-- apps/api — authentication, conversations, messaging, service endpoints
-- apps/android — Jetpack Compose Android prototype
-- docs — architecture, product direction, visual system
-- infra — deployment and operations (planned)
+- `apps/api` — authentication, conversations, messaging, service endpoints.
+- `apps/android` — current Android prototype; migration target is described in the architecture ADR.
+- `docs/architecture` — system boundaries and migration decisions.
+- `docs/product` — product behavior and economy rules.
+- `docs` — design system, roadmap, security notes.
+- `infra` — deployment and operations (planned).
 
-## Current milestone
+## Account model
 
-- [x] API foundation and PostgreSQL model
-- [x] Administrator-provisioned activation and password setup
-- [x] Authenticated conversation and message endpoints
-- [x] Initial WebSocket message notifications
-- [x] Username/vanity-number inventory and marketplace ownership ledger
-- [x] Android activation/login, live profile, Stars wallet, Premium and gift ownership views
-- [x] Server-backed conversations, direct-chat discovery, message history/sending, and WebSocket notifications
-- [x] Admin console for account provisioning/status, Stars ledger adjustments, gift catalog, Premium plans, marketplace inventory and order review
-- [x] Manual-review marketplace orders and TGMX Premium plan/grant endpoints
-- [ ] Payment-provider integration and user-facing gift transfers/purchases
-- [ ] Attachments/media delivery, push notifications, refresh-token rotation, durable realtime and production hardening
+- A phone number identifies a TGMX account; it is not used to sign into Telegram.
+- An authorized TGMX administrator provisions an account and issues a short-lived, single-use activation code.
+- The activation code is stored only as a hash, expires, is rate-limited, and is recorded in the audit trail.
+- The account holder sets their own password after activation.
+- Phone numbers and private account details must never be exposed in public user search.
 
-## Design direction
+## Gifts and digital economy
 
-Midnight surfaces, crisp cyan actions, violet premium accents, refined Persian RTL typography, and a focused chat experience. See [the TGMX visual system](docs/design-system.md).
+TGMX gifts are native TGMX digital items. Purchase, upgrade, ownership, and balance operations are separate server-authorized transactions with an auditable ledger. The upgrade product direction is specified in [the gift economy brief](docs/product/gifts-and-economy.md).
+
+Paid random-reward/loot-box mechanics are explicitly out of scope. Users must see the exact result or selectable attributes before confirming an upgrade; rarity must not be used to disguise a paid chance outcome. Real-money payments remain disabled until a suitable provider, legal requirements, and age-appropriate safeguards are reviewed.
+
+## Current implementation status
+
+- [x] API foundation and PostgreSQL model.
+- [x] Administrator-provisioned activation and password setup foundation.
+- [x] Authenticated conversation and message endpoints.
+- [x] Initial WebSocket message notifications.
+- [x] Username/vanity-number inventory and marketplace ownership ledger foundation.
+- [x] Initial Android Compose prototype for activation, conversations, profile, Stars, Premium, and gift ownership.
+- [x] Admin endpoints for account provisioning/status, Stars ledger adjustments, gift catalog, Premium plans, marketplace inventory, and order review.
+- [ ] Telegram-Android-derived TGMX client migration and independent transport/domain layer.
+- [ ] Media upload/download authorization, push notifications, refresh-token rotation, durable realtime, and production hardening.
+- [ ] Gift purchase/upgrade UX and server-side transaction workflows.
+- [ ] Payment-provider integration (disabled pending review).
+
+The checked items describe the current prototype/foundation, not production readiness. Do not deploy publicly until the outstanding security, reliability, privacy, and operational work is completed.
 
 ## Security
 
-TGMX is an early-stage project. Do not deploy it publicly yet. Production readiness requires automated tests, refresh-token rotation, durable realtime fan-out, media authorization, abuse prevention, backups, and a security review.
+Never commit credentials, private keys, activation codes, access tokens, production environment files, or signing secrets. Enforce authorization on every server operation, store password hashes, use short-lived activation codes, audit sensitive transactions, and avoid real personal data in fixtures.
 
 ---
 
