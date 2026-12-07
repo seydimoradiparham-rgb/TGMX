@@ -367,6 +367,134 @@ app.post<{ Params: { id: string }; Body: { body: string } }>("/v1/conversations/
     return reply.code(500).send({ error: "internal_error" });
   } finally { client.release(); }
 });
+
+app.patch<{ Params: { id: string }; Body: { body: string } }>("/v1/messages/:id", {
+  preHandler: authenticate,
+  config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+  schema: { body: { type: "object", additionalProperties: false, required: ["body"], properties: {
+    body: { type: "string", minLength: 1, maxLength: 4096 }
+  } } }
+}, async (request, reply) => {
+  const result = await pool.query<{ id: string; conversation_id: string; sender_id: string; body: string; edited_at: string }>(
+    `UPDATE messages SET body = $3, edited_at = now()
+     WHERE id = $1 AND sender_id = $2 AND deleted_at IS NULL
+       AND created_at > now() - interval '15 minutes'
+     RETURNING id, conversation_id, sender_id, body, edited_at`,
+    [request.params.id, request.user.sub, request.body.body.trim()]
+  );
+  if (!result.rowCount) return reply.code(404).send({ error: "message_not_found_or_edit_window_expired" });
+  const message = result.rows[0]!;
+  const members = await pool.query<{ user_id: string }>(
+    "SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2",
+    [message.conversation_id, request.user.sub]
+  );
+  for (const member of members.rows) publishToUser(member.user_id, { type: "message.updated", message });
+  return { message };
+});
+
+app.delete<{ Params: { id: string } }>("/v1/messages/:id", {
+  preHandler: authenticate,
+  config: { rateLimit: { max: 30, timeWindow: "1 minute" } }
+}, async (request, reply) => {
+  const result = await pool.query<{ id: string; conversation_id: string; sender_id: string }>(
+    `UPDATE messages SET deleted_at = now(), body = ''
+     WHERE id = $1 AND sender_id = $2 AND deleted_at IS NULL
+     RETURNING id, conversation_id, sender_id`,
+    [request.params.id, request.user.sub]
+  );
+  if (!result.rowCount) return reply.code(404).send({ error: "message_not_found" });
+  const message = result.rows[0]!;
+  const members = await pool.query<{ user_id: string }>(
+    "SELECT user_id FROM conversation_members WHERE conversation_id = $1",
+    [message.conversation_id]
+  );
+  for (const member of members.rows) publishToUser(member.user_id, { type: "message.deleted", messageId: message.id, conversationId: message.conversation_id });
+  return { deleted: true, messageId: message.id };
+});
+
+const allowedReactions = ["👍", "❤️", "😂", "😮", "😢", "🔥"] as const;
+app.put<{ Params: { id: string }; Body: { emoji: typeof allowedReactions[number] } }>("/v1/messages/:id/reaction", {
+  preHandler: authenticate,
+  schema: { body: { type: "object", additionalProperties: false, required: ["emoji"], properties: {
+    emoji: { type: "string", enum: [...allowedReactions] }
+  } } }
+}, async (request, reply) => {
+  const message = await pool.query<{ conversation_id: string }>(
+    "SELECT m.conversation_id FROM messages m JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = $2 WHERE m.id = $1 AND m.deleted_at IS NULL",
+    [request.params.id, request.user.sub]
+  );
+  if (!message.rowCount) return reply.code(404).send({ error: "message_not_found" });
+  await pool.query(
+    "INSERT INTO message_reactions (message_id, user_id, emoji) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+    [request.params.id, request.user.sub, request.body.emoji]
+  );
+  const summary = await pool.query(
+    "SELECT emoji, count(*)::int AS count FROM message_reactions WHERE message_id = $1 GROUP BY emoji ORDER BY emoji",
+    [request.params.id]
+  );
+  const members = await pool.query<{ user_id: string }>(
+    "SELECT user_id FROM conversation_members WHERE conversation_id = $1",
+    [message.rows[0]!.conversation_id]
+  );
+  for (const member of members.rows) publishToUser(member.user_id, { type: "message.reactions", messageId: request.params.id, reactions: summary.rows });
+  return { messageId: request.params.id, reactions: summary.rows };
+});
+
+app.delete<{ Params: { id: string }; Querystring: { emoji: string } }>("/v1/messages/:id/reaction", {
+  preHandler: authenticate,
+  schema: { querystring: { type: "object", additionalProperties: false, required: ["emoji"], properties: {
+    emoji: { type: "string", enum: [...allowedReactions] }
+  } } }
+}, async (request, reply) => {
+  const message = await pool.query<{ conversation_id: string }>(
+    "SELECT m.conversation_id FROM messages m JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = $2 WHERE m.id = $1 AND m.deleted_at IS NULL",
+    [request.params.id, request.user.sub]
+  );
+  if (!message.rowCount) return reply.code(404).send({ error: "message_not_found" });
+  await pool.query("DELETE FROM message_reactions WHERE message_id = $1 AND user_id = $2 AND emoji = $3", [request.params.id, request.user.sub, request.query.emoji]);
+  const summary = await pool.query(
+    "SELECT emoji, count(*)::int AS count FROM message_reactions WHERE message_id = $1 GROUP BY emoji ORDER BY emoji",
+    [request.params.id]
+  );
+  const members = await pool.query<{ user_id: string }>(
+    "SELECT user_id FROM conversation_members WHERE conversation_id = $1",
+    [message.rows[0]!.conversation_id]
+  );
+  for (const member of members.rows) publishToUser(member.user_id, { type: "message.reactions", messageId: request.params.id, reactions: summary.rows });
+  return { messageId: request.params.id, reactions: summary.rows };
+});
+
+app.post<{ Params: { id: string }; Body: { lastReadMessageId: string } }>("/v1/conversations/:id/read", {
+  preHandler: authenticate,
+  schema: { body: { type: "object", additionalProperties: false, required: ["lastReadMessageId"], properties: {
+    lastReadMessageId: { type: "string", format: "uuid" }
+  } } }
+}, async (request, reply) => {
+  const membership = await pool.query("SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2", [request.params.id, request.user.sub]);
+  if (!membership.rowCount) return reply.code(404).send({ error: "conversation_not_found" });
+  const target = await pool.query(
+    "SELECT id FROM messages WHERE id = $1 AND conversation_id = $2 AND deleted_at IS NULL",
+    [request.body.lastReadMessageId, request.params.id]
+  );
+  if (!target.rowCount) return reply.code(400).send({ error: "message_not_in_conversation" });
+  await pool.query(
+    `INSERT INTO conversation_reads (conversation_id, user_id, last_read_message_id, read_at)
+     VALUES ($1, $2, $3, now())
+     ON CONFLICT (conversation_id, user_id) DO UPDATE
+       SET last_read_message_id = EXCLUDED.last_read_message_id, read_at = now()`,
+    [request.params.id, request.user.sub, request.body.lastReadMessageId]
+  );
+  const recipients = await pool.query<{ user_id: string }>(
+    "SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2",
+    [request.params.id, request.user.sub]
+  );
+  for (const recipient of recipients.rows) publishToUser(recipient.user_id, {
+    type: "conversation.read", conversationId: request.params.id,
+    userId: request.user.sub, lastReadMessageId: request.body.lastReadMessageId
+  });
+  return { read: true, lastReadMessageId: request.body.lastReadMessageId };
+});
+
 app.get("/v1/realtime", { preHandler: authenticate, websocket: true }, (socket, request) => {
   const userId = request.user.sub;
   const sockets = liveSockets.get(userId) ?? new Set();
