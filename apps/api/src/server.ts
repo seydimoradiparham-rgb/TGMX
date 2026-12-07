@@ -6,6 +6,7 @@ import rateLimit from "@fastify/rate-limit";
 import websocket from "@fastify/websocket";
 import argon2 from "argon2";
 import { Pool } from "pg";
+import { giftRoutes } from "./routes/gifts.js";
 
 type Role = "user" | "admin";
 type JwtUser = { sub: string; role: Role };
@@ -74,6 +75,8 @@ async function requireAdmin(request: FastifyRequest, reply: FastifyReply): Promi
     await reply.code(403).send({ error: "forbidden" });
   }
 }
+
+await app.register(giftRoutes, { pool, authenticate, requireAdmin });
 
 app.get("/health", async () => ({
   status: "ok", service: "tgmx-api", timestamp: new Date().toISOString()
