@@ -385,8 +385,7 @@ app.post<{ Body: { phone: string; password: string } }>(
       return reply.code(401).send({ error: "invalid_credentials" });
     }
     return {
-      accessToken: app.jwt.sign({ sub: user.id, role: user.role }),
-      tokenType: "Bearer", expiresIn: 900,
+      ...(await issueSession(user.id, user.role, request)),
       user: { id: user.id, phone, displayName: user.display_name, role: user.role }
     };
   }
