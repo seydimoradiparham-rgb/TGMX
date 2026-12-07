@@ -19,7 +19,7 @@ The caller supplies `SessionStore`. The production implementation must encrypt a
 
 Request payloads:
 - request code: `{ "phone": "+..." }`
-- verify code: `{ "phone": "+...", "code": "12345678" }`
+- verify code: `{ "phone": "+...", "code": "12345678", "displayName": "Optional display name" }`
 - refresh/logout: `{ "refreshToken": "..." }`
 
 Successful verify/refresh responses are expected to contain `accessToken`, `refreshToken`, and optionally `accessTokenExpiresIn` (seconds; defaults to 900). Request-code response may contain `requestId` and `expiresInSeconds`.
