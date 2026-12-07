@@ -4,6 +4,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.ByteString
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONObject
 import java.io.IOException
@@ -94,6 +97,24 @@ class TgmApi(baseUrl: String) {
         val members = org.json.JSONArray().put(contactId)
         val result = post("v1/conversations", JSONObject().put("kind", "direct").put("memberIds", members), token)
         return result.optString("id").takeIf(String::isNotBlank) ?: throw IOException("گفت‌وگو ساخته نشد")
+    }
+
+    fun connectRealtime(token: String, onEvent: (JSONObject) -> Unit): WebSocket {
+        val origin = base.toHttpUrl()
+        val socketUrl = origin.newBuilder()
+            .scheme(if (origin.isHttps) "wss" else "ws")
+            .addPathSegments("v1/realtime")
+            .build()
+        val request = Request.Builder()
+            .url(socketUrl)
+            .header("Authorization", "Bearer $token")
+            .build()
+        return client.newWebSocket(request, object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                runCatching { JSONObject(text) }.getOrNull()?.let(onEvent)
+            }
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) = Unit
+        })
     }
 
     fun me(token: String): TgmUser = get("v1/me", token).toTgmUser()
