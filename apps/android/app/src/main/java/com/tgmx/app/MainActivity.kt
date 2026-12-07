@@ -332,7 +332,7 @@ private fun ProfilePage(onAdmin: () -> Unit, isAdmin: Boolean) {
         StoreTile("دستگاه‌ها و نشست‌ها", "مدیریت ورودهای فعال", Icons.Filled.Devices)
         Spacer(Modifier.height(12.dp))
         if (isAdmin) {
-            OutlinedButton(onClick = onAdmin, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Violet)) {
+            if (isAdmin) OutlinedButton(onClick = onAdmin, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Violet)) {
                 Icon(Icons.Filled.AdminPanelSettings, null)
                 Spacer(Modifier.width(8.dp))
                 Text("ورود به پنل مدیریت")
