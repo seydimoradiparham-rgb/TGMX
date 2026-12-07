@@ -291,21 +291,27 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(draft, { draft = it }, Modifier.weight(1f),
-                    placeholder = { Text("پیام بنویس...") }, maxLines = 4)
-                Spacer(Modifier.width(8.dp))
-                Button(enabled = draft.isNotBlank() && !loading, onClick = {
-                    val body = draft.trim()
-                    draft = ""
-                    scope.launch {
-                        try {
-                            withContext(Dispatchers.IO) { api.sendMessage(token, selected!!.id, body) }
-                            messages = withContext(Dispatchers.IO) { api.messages(token, selected!!.id) }
-                            refreshInbox()
-                        } catch (e: Exception) { error = e.message ?: "ارسال پیام ناموفق بود." }
-                    }
-                }) { Text("ارسال") }
+            if (selected!!.kind == "channel" && !selected!!.canPost) {
+                Text("این کانال فقط برای خواندن است؛ ارسال پست فقط برای مدیران مجاز است.",
+                    color = Color(0xFF9BA9BA), modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    fontSize = 13.sp)
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(draft, { draft = it }, Modifier.weight(1f),
+                        placeholder = { Text(if (selected!!.kind == "channel") "پست جدید..." else "پیام بنویس...") }, maxLines = 4)
+                    Spacer(Modifier.width(8.dp))
+                    Button(enabled = draft.isNotBlank() && !loading, onClick = {
+                        val body = draft.trim()
+                        draft = ""
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { api.sendMessage(token, selected!!.id, body) }
+                                messages = withContext(Dispatchers.IO) { api.messages(token, selected!!.id) }
+                                refreshInbox()
+                            } catch (e: Exception) { error = e.message ?: "ارسال پیام ناموفق بود." }
+                        }
+                    }) { Text(if (selected!!.kind == "channel") "انتشار" else "ارسال") }
+                }
             }
         }
     } else {
@@ -364,9 +370,9 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                 }
             })
         if (showChannels) ChannelBrowserDialog(api, token, onDismiss = { showChannels = false },
-            onJoined = { channel, id ->
+            onJoined = { channel, id, canPost ->
                 showChannels = false
-                selected = TgmConversation(id, "channel", channel.title, emptyList(), null)
+                selected = TgmConversation(id, "channel", channel.title, emptyList(), null, canPost)
                 refreshInbox()
             }, onCreate = { showChannels = false; showCreateChannel = true })
         if (showCreateChannel) CreateChannelDialog(api, token, onDismiss = { showCreateChannel = false },
@@ -472,7 +478,7 @@ private fun NewChatDialog(
 @Composable
 private fun ChannelBrowserDialog(
     api: TgmApi, token: String, onDismiss: () -> Unit,
-    onJoined: (TgmChannel, String) -> Unit, onCreate: () -> Unit
+    onJoined: (TgmChannel, String, Boolean) -> Unit, onCreate: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     var channels by remember { mutableStateOf<List<TgmChannel>>(emptyList()) }
@@ -515,8 +521,8 @@ private fun ChannelBrowserDialog(
                                 busy = true
                                 scope.launch {
                                     try {
-                                        val id = withContext(Dispatchers.IO) { api.joinChannel(token, channel.slug) }
-                                        onJoined(channel, id)
+                                        val (id, canPost) = withContext(Dispatchers.IO) { api.joinChannel(token, channel.slug) }
+                                        onJoined(channel, id, canPost)
                                     } catch (e: Exception) { error = e.message ?: "عضویت ناموفق بود." }
                                     finally { busy = false }
                                 }
