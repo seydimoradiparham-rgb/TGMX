@@ -92,6 +92,9 @@ def main() -> int:
     for event in ("message.new", "message.updated", "message.deleted", "conversation.read"):
         require(event in api, f"API realtime event missing: {event}")
         require(event in host, f"Native host does not handle realtime event: {event}")
+    require("activeMessageAdapter" in host and "activeMessageList" in host and
+            "renderMessages(conversationId, adapter, list)" in host,
+            "Realtime updates must refresh the existing native chat list without rebuilding the composer")
 
     require('"/v1/realtime"' in realtime, "Realtime gateway endpoint is missing")
     require("ZxergramLoginActivity" in manifest and "ZxergramNativeHostActivity" in manifest,
