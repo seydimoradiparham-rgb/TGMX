@@ -165,7 +165,7 @@ class ZxergramNativeHostActivity : Activity() {
                         val line = LinearLayout(this).apply {
                             gravity = if (mine) Gravity.END else Gravity.START
                             setPadding(dp(4), dp(4), dp(4), dp(4))
-                            addView(bubble, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { maxWidth = resources.displayMetrics.widthPixels * 3 / 4 })
+                            addView(bubble, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                         }
                         container.addView(line, matchWrap())
                     }
