@@ -512,7 +512,7 @@ app.post<{ Params: { id: string }; Body: { planId: string } }>("/v1/admin/users/
 });
 
 app.setErrorHandler((error, request, reply) => {
-  if ("validation" in error) return reply.code(400).send({ error: "invalid_request" });
+  if (typeof error === "object" && error !== null && "validation" in error) return reply.code(400).send({ error: "invalid_request" });
   request.log.error({ err: error }, "Unhandled request error");
   return reply.code(500).send({ error: "internal_error" });
 });
