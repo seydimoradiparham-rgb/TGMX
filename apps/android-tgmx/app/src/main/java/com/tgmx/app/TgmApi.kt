@@ -40,6 +40,7 @@ data class TgmProgression(val level: Int, val totalXp: Long, val xpInLevel: Long
 data class TgmStickerPack(val id: String, val title: String, val shortName: String, val description: String, val visibility: String, val published: Boolean, val stickerCount: Int)
 data class TgmStickerItem(val id: String, val filename: String, val contentType: String, val position: Int)
 data class TgmStickerMedia(val url: String, val contentType: String, val filename: String)
+data class TgmEmojiPack(val id: String, val title: String, val shortName: String, val emojis: List<String>, val published: Boolean)
 
 class TgmApi(baseUrl: String) {
     @Volatile private var base = baseUrl.trimEnd('/') + "/"
@@ -313,6 +314,36 @@ class TgmApi(baseUrl: String) {
 
     fun publishStickerPack(token: String, packId: String) {
         post("v1/sticker-packs/$packId/publish", JSONObject(), token)
+    }
+
+    private fun parseEmojiPacks(token: String, path: String): List<TgmEmojiPack> {
+        val array = get(path, token).optJSONArray("packs") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let { item ->
+            val values = item.optJSONArray("emojis")
+            val emojis = if (values == null) emptyList() else (0 until values.length()).map { values.optString(it) }
+            TgmEmojiPack(item.optString("id"), item.optString("title"), item.optString("short_name"), emojis, item.optBoolean("is_published"))
+        } }
+    }
+
+    fun myEmojiPacks(token: String) = parseEmojiPacks(token, "v1/me/emoji-packs")
+    fun publicEmojiPacks(token: String) = parseEmojiPacks(token, "v1/emoji-packs")
+    fun installedEmojiPacks(token: String) = parseEmojiPacks(token, "v1/me/emoji-packs/installed")
+
+    fun createEmojiPack(token: String, title: String, shortName: String, emojis: List<String>): TgmEmojiPack {
+        val payload = JSONObject().put("title", title.trim()).put("shortName", shortName.trim().lowercase())
+            .put("emojis", org.json.JSONArray(emojis))
+        val item = post("v1/emoji-packs", payload, token).optJSONObject("pack") ?: throw IOException("پک ایموجی ساخته نشد")
+        val values = item.optJSONArray("emojis") ?: org.json.JSONArray(emojis)
+        return TgmEmojiPack(item.optString("id"), item.optString("title"), item.optString("short_name"),
+            (0 until values.length()).map { values.optString(it) }, item.optBoolean("is_published"))
+    }
+
+    fun publishEmojiPack(token: String, packId: String) { post("v1/emoji-packs/$packId/publish", JSONObject(), token) }
+    fun installEmojiPack(token: String, packId: String) { post("v1/emoji-packs/$packId/install", JSONObject(), token) }
+    fun uninstallEmojiPack(token: String, packId: String) {
+        val request = Request.Builder().url(base + "v1/emoji-packs/$packId/install").delete()
+            .header("Accept", "application/json").header("Authorization", "Bearer $token").build()
+        execute(request)
     }
 
     private fun put(path: String, body: JSONObject, token: String): JSONObject {
