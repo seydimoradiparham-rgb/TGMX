@@ -96,6 +96,9 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [x] Opaque 30-day refresh sessions with atomic token rotation, reuse detection, logout revocation, and Android Keystore persistence.
 - [x] Authenticated FCM/APNs device-token registration and per-installation removal endpoints.
 - [x] Durable notification outbox with FCM worker, bounded retries, and invalid-token cleanup.
+- [x] Private media storage quotas (1 GiB/account, 50 upload intents/day), expiring upload intents, and scheduled abandoned-object cleanup.
+- [x] API liveness/readiness probes and graceful SIGINT/SIGTERM shutdown.
+- [x] Cursor-based message history pagination in API and Android client.
 - [x] Activity XP ledger with message cooldown/daily cap, automatic levels, and admin progression controls.
 - [x] Durable notification outbox with FCM delivery worker, retries, and invalid-token cleanup (requires deployment Firebase service-account secret).
 - [x] Basic voice-note recording/upload, built-in emoji sticker picker, and GIF attachment MIME support in the Android/API prototype.
@@ -103,7 +106,7 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [x] Gift transfers between users with transactional ownership updates and recipient notifications.
 - [x] Android UI for message edit/delete/reactions, events/reminders, notifications, official channel entry, account levels, gift transfers, and private media attachments.
 - [x] S3-compatible private media upload intents, object verification, message attachment authorization, and expiring download URLs.
-- [x] Authenticated call sessions and WebRTC signalling relay endpoints (signalling only; media engine not integrated).
+- [x] Authenticated audio/video call sessions, active-call recovery, group participants, and WebRTC offer/answer/ICE signalling relay (signalling only; media engine not integrated).
 - [x] Standalone Android app with Persian RTL phone + admin-relayed TGMX one-time-code sign-in and Android Keystore-protected access-token storage.
 - [x] Admin panel for provisioning allowed phone numbers and one-time retrieval of requested TGMX login codes.
 - [x] Member-scoped conversation inbox endpoint and initial Android direct-chat UI (conversation list, contact search, message history, send).
@@ -116,7 +119,7 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [ ] Rich voice-note playback/waveform UX and a full audio/video calling client with WebRTC media engine, STUN/TURN deployment, and call UI.
 - [ ] User-created/downloadable sticker packs, animated stickers, GIF discovery/preview, contact sync, and richer group/channel moderation UI.
 - [ ] Premium feature gating, richer owner/admin dashboard workflows, and progression balancing/anti-abuse telemetry.
-- [ ] Durable realtime across multiple API instances, Redis-backed presence, rate-limit/abuse controls, monitoring, backups, and production hardening.
+- [ ] Durable realtime across multiple API instances, Redis-backed presence, offline queueing, rate-limit/abuse controls, monitoring, backups, and production hardening.
 - [ ] Full migration of the Telegram-derived Android UI to TGMX-owned auth/networking/domain layers.
 - [ ] Payment-provider integration (disabled pending provider, legal, policy, and age-safety review).
 
