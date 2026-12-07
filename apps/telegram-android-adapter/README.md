@@ -46,6 +46,10 @@ The administrator provisions the phone and code in the management panel. The use
 
 It maps JSON into ZXERGRAM-owned models and never converts them into Telegram TL objects or writes Telegram's local account database. Native Telegram screens/controllers have not yet been switched to consume these models.
 
+## Realtime gateway
+
+`ZxergramRealtimeGateway.kt` opens the authenticated `wss://…/v1/realtime` socket using the bearer token header (never a query-string token). It forwards JSON events to a listener and supports membership-checked `typing.start` / `typing.stop` events. The caller owns the socket lifecycle and must refresh/reconnect after session expiry. The server currently keeps live sockets and presence in process memory, so events are not durable and multi-instance delivery is not guaranteed.
+
 ## What remains incomplete
 
 - The new login Activity is not yet the launcher and has not been runtime-tested on a device.
