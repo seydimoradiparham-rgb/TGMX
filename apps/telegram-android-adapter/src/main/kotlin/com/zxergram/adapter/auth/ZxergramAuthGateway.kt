@@ -101,10 +101,12 @@ class ZxergramAuthGateway(
         val connection = connectionFactory(URL(normalized + path))
         try {
             connection.requestMethod = "POST"
+            connection.instanceFollowRedirects = false
             connection.connectTimeout = connectTimeoutMs
             connection.readTimeout = readTimeoutMs
             connection.doOutput = true
             connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Cache-Control", "no-store")
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             connection.outputStream.use {
                 it.write(body.toString().toByteArray(StandardCharsets.UTF_8))
