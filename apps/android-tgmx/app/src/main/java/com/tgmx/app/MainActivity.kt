@@ -366,7 +366,9 @@ private fun NewChatDialog(
     api: TgmApi, token: String, onDismiss: () -> Unit, onCreated: (String) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
+    var groupTitle by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<TgmContact>>(emptyList()) }
+    var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -374,31 +376,74 @@ private fun NewChatDialog(
         onDismissRequest = onDismiss,
         title = { Text("گفت‌وگوی جدید") },
         text = {
-            Column {
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
-                    label = { Text("نام یا نام کاربری") }, singleLine = true)
+            Column(Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    query, { query = it }, Modifier.fillMaxWidth(),
+                    label = { Text("نام یا نام کاربری") }, singleLine = true
+                )
                 Spacer(Modifier.height(8.dp))
                 Button(enabled = query.trim().length >= 2 && !busy, onClick = {
                     busy = true
                     scope.launch {
-                        try { results = withContext(Dispatchers.IO) { api.searchUsers(token, query.trim()) }; error = null }
-                        catch (e: Exception) { error = e.message ?: "جست‌وجو ناموفق بود." }
+                        try {
+                            results = withContext(Dispatchers.IO) { api.searchUsers(token, query.trim()) }
+                            error = null
+                        } catch (e: Exception) { error = e.message ?: "جست‌وجو ناموفق بود." }
                         finally { busy = false }
                     }
                 }) { Text(if (busy) "در حال جست‌وجو..." else "جست‌وجو") }
-                if (error != null) Text(error!!, color = Color(0xFFFF8D8D), fontSize = 12.sp)
-                results.forEach { contact ->
-                    TextButton(onClick = {
-                        busy = true
-                        scope.launch {
-                            try {
-                                val id = withContext(Dispatchers.IO) { api.createDirect(token, contact.id) }
-                                onCreated(id)
-                            } catch (e: Exception) { error = e.message ?: "ساخت گفت‌وگو ناموفق بود." }
-                            finally { busy = false }
+                if (results.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("برای گروه اعضا را انتخاب کن؛ برای گفت‌وگوی خصوصی روی نام بزن.",
+                        color = Color(0xFF91A4B9), fontSize = 12.sp)
+                    results.forEach { contact ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = selectedIds.contains(contact.id),
+                                onCheckedChange = { checked ->
+                                    selectedIds = if (checked) selectedIds + contact.id else selectedIds - contact.id
+                                }
+                            )
+                            TextButton(
+                                onClick = {
+                                    busy = true
+                                    scope.launch {
+                                        try {
+                                            val id = withContext(Dispatchers.IO) { api.createDirect(token, contact.id) }
+                                            onCreated(id)
+                                        } catch (e: Exception) { error = e.message ?: "ساخت گفت‌وگو ناموفق بود." }
+                                        finally { busy = false }
+                                    }
+                                },
+                                enabled = !busy
+                            ) { Text(contact.displayName.ifBlank { contact.username ?: "کاربر TGMX" }) }
                         }
-                    }) { Text(contact.displayName.ifBlank { contact.username ?: "کاربر TGMX" }) }
+                    }
                 }
+                if (selectedIds.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        groupTitle, { groupTitle = it.take(80) }, Modifier.fillMaxWidth(),
+                        label = { Text("نام گروه") }, singleLine = true
+                    )
+                    Button(
+                        enabled = !busy && groupTitle.isNotBlank(),
+                        onClick = {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val id = withContext(Dispatchers.IO) {
+                                        api.createGroup(token, groupTitle, selectedIds)
+                                    }
+                                    onCreated(id)
+                                } catch (e: Exception) { error = e.message ?: "ساخت گروه ناموفق بود." }
+                                finally { busy = false }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("ساخت گروه (${selectedIds.size} عضو)") }
+                }
+                if (error != null) Text(error!!, color = Color(0xFFFF8D8D), fontSize = 12.sp)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
