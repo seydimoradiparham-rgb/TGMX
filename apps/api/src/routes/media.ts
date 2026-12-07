@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyPluginAsync, preHandlerHookHandler } from "fastify";
 import type { Pool } from "pg";
-import { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 type MediaOptions = { pool: Pool; authenticate: preHandlerHookHandler };
@@ -80,7 +80,7 @@ export const mediaRoutes: FastifyPluginAsync<MediaOptions> = async (app, { pool,
     schema: { params: { type: "object", required: ["id"], properties: { id: { type: "string", format: "uuid" } } } }
   }, async (request, reply) => {
     if (!bucket) return reply.code(503).send({ error: "media_storage_not_configured" });
-    const asset = await pool.query<{ object_key: string; size_bytes: string; content_type: string; status: string }>(
+    const asset = await pool.query<{ object_key: string; size_bytes: string; content_type: string; status: string; expires_at: string | null }>(
       "SELECT object_key, size_bytes, content_type, status, expires_at FROM media_assets WHERE id = $1 AND uploader_id = $2",
       [request.params.id, request.user.sub]
     );
