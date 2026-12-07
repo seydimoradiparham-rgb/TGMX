@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -168,6 +169,27 @@ private fun TGMXRoot() {
                 accountRole = "user"
             } finally {
                 restoringSession = false
+            }
+        }
+    }
+
+    LaunchedEffect(refreshToken) {
+        val activeRefreshToken = refreshToken ?: return@LaunchedEffect
+        while (true) {
+            delay(12 * 60 * 1000L)
+            try {
+                val refreshed = TGMXApi.refreshSession(activeRefreshToken)
+                val newAccess = refreshed.getString("accessToken")
+                val newRefresh = refreshed.getString("refreshToken")
+                SessionStore.save(context, newAccess, newRefresh, accountRole)
+                accessToken = newAccess
+                refreshToken = newRefresh
+            } catch (_: Exception) {
+                SessionStore.clear(context)
+                accessToken = null
+                refreshToken = null
+                accountRole = "user"
+                break
             }
         }
     }
