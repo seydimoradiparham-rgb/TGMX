@@ -671,6 +671,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                         else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }) { Text(if (isRecordingVoice) "پایان ضبط" else "ضبط صدا") }
                     TextButton(onClick = { showStickerPicker = true }) { Text("Zesticker") }
+                    TextButton(onClick = { attachmentPicker.launch("image/gif") }) { Text("GIF") }
                     TextButton(onClick = { attachmentPicker.launch("*/*") }) { Text("پیوست") }
                     OutlinedTextField(draft, { value ->
                         draft = value
