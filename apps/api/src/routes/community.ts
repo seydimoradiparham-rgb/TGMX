@@ -54,7 +54,9 @@ export const communityRoutes: FastifyPluginAsync<CommunityOptions> = async (app,
   app.get("/v1/me/profile", { preHandler: authenticate }, async (request) => {
     const result = await pool.query(
       `SELECT id, phone_e164 AS phone, display_name AS "displayName",
-              username, bio, avatar_url AS "avatarUrl", created_at AS "createdAt"
+              username, bio, avatar_url AS "avatarUrl", created_at AS "createdAt",
+              badge_verified AS "verified", badge_major AS "major",
+              badge_official AS "official", badge_creator AS "creator"
        FROM users WHERE id = $1 AND status = 'active'`,
       [request.user.sub]
     );
