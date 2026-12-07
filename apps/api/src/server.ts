@@ -511,6 +511,78 @@ app.post<{ Params: { id: string }; Body: { planId: string } }>("/v1/admin/users/
   } finally { client.release(); }
 });
 
+
+app.get("/v1/me/stars", { preHandler: authenticate }, async (request) => {
+  const result = await pool.query<{ balance: string }>(
+    "INSERT INTO stars_wallets (user_id) VALUES ($1) ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id RETURNING balance",
+    [request.user.sub]
+  );
+  const history = await pool.query(
+    "SELECT id, delta, balance_after, reason, created_at FROM stars_ledger WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30",
+    [request.user.sub]
+  );
+  return { balance: result.rows[0]!.balance, currency: "TGMX_STARS", transactions: history.rows };
+});
+
+app.get<{ Params: { id: string }; Querystring: { limit?: string } }>(
+  "/v1/admin/users/:id/stars",
+  { preHandler: requireAdmin },
+  async (request, reply) => {
+    const user = await pool.query("SELECT id, phone_e164, display_name FROM users WHERE id = $1", [request.params.id]);
+    if (!user.rowCount) return reply.code(404).send({ error: "user_not_found" });
+    const wallet = await pool.query<{ balance: string }>(
+      "INSERT INTO stars_wallets (user_id) VALUES ($1) ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id RETURNING balance",
+      [request.params.id]
+    );
+    const limit = Math.min(Math.max(Number(request.query.limit ?? 50), 1), 200);
+    const ledger = await pool.query(
+      "SELECT id, delta, balance_after, reason, actor_id, created_at FROM stars_ledger WHERE user_id = $1 ORDER BY created_at DESC LIMIT $2",
+      [request.params.id, limit]
+    );
+    return { user: user.rows[0], balance: wallet.rows[0]!.balance, currency: "TGMX_STARS", transactions: ledger.rows };
+  }
+);
+
+app.post<{ Params: { id: string }; Body: { delta: number; reason: string } }>(
+  "/v1/admin/users/:id/stars",
+  {
+    preHandler: requireAdmin,
+    config: { rateLimit: { max: 30, timeWindow: "1 hour" } },
+    schema: { body: { type: "object", additionalProperties: false, required: ["delta", "reason"], properties: {
+      delta: { type: "integer", minimum: -1000000000, maximum: 1000000000, not: { const: 0 } },
+      reason: { type: "string", minLength: 3, maxLength: 240 }
+    } } }
+  },
+  async (request, reply) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const target = await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [request.params.id]);
+      if (!target.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "user_not_found" }); }
+      await client.query("INSERT INTO stars_wallets (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING", [request.params.id]);
+      const updated = await client.query<{ balance: string }>(
+        "UPDATE stars_wallets SET balance = balance + $2, updated_at = now() WHERE user_id = $1 AND balance + $2 >= 0 RETURNING balance",
+        [request.params.id, request.body.delta]
+      );
+      if (!updated.rowCount) { await client.query("ROLLBACK"); return reply.code(409).send({ error: "insufficient_stars_balance" }); }
+      const entry = await client.query<{ id: string }>(
+        "INSERT INTO stars_ledger (user_id, actor_id, delta, balance_after, reason) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+        [request.params.id, request.user.sub, request.body.delta, updated.rows[0]!.balance, request.body.reason.trim()]
+      );
+      await client.query(
+        "INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details) VALUES ($1, 'stars.balance_adjusted', 'user', $2, jsonb_build_object('delta', $3, 'reason', $4, 'ledgerId', $5))",
+        [request.user.sub, request.params.id, request.body.delta, request.body.reason.trim(), entry.rows[0]!.id]
+      );
+      await client.query("COMMIT");
+      return reply.code(201).send({ transactionId: entry.rows[0]!.id, balance: updated.rows[0]!.balance, delta: request.body.delta, currency: "TGMX_STARS" });
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "TGMX Stars adjustment failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally { client.release(); }
+  }
+);
+
 app.setErrorHandler((error, request, reply) => {
   if (typeof error === "object" && error !== null && "validation" in error) return reply.code(400).send({ error: "invalid_request" });
   request.log.error({ err: error }, "Unhandled request error");

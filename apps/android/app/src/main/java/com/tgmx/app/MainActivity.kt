@@ -333,6 +333,7 @@ private fun AdminDashboard(onBack: () -> Unit) {
         AdminAction("حساب‌ها و کاربران", "ساخت حساب، فعال‌سازی، تعلیق و نقش‌ها", Icons.Filled.People)
         AdminAction("بازار یوزرنیم و شماره", "شناسه‌های کوتاه، شماره‌های خاص و سفارش‌ها", Icons.Filled.Storefront)
         AdminAction("پریمیوم و گیفت‌ها", "پلن‌ها، کاتالوگ، انقضا و مالکیت", Icons.Filled.CardGiftcard)
+        AdminAction("TGMX Stars", "موجودی کاربران، شارژ و کسر مدیریتی، تاریخچه تراکنش‌ها", Icons.Filled.Stars)
         AdminAction("گزارش‌ها و نظارت", "رسیدگی به گزارش‌ها و رویدادهای امنیتی", Icons.Filled.Gavel)
         AdminAction("سلامت و تنظیمات", "وضعیت API، دیتابیس و تنظیمات سرویس", Icons.Filled.Settings)
         Spacer(Modifier.height(14.dp))

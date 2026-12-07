@@ -68,3 +68,14 @@ Orders are pending review; this API does not collect money or integrate a paymen
 Passwords use Argon2id. Activation codes are cryptographically random, stored only as SHA-256 hashes, expire (24 hours by default), and can be consumed once. Sensitive routes are rate-limited; admin authorization is checked server-side; sensitive request fields are redacted from logs.
 
 This is an early authentication milestone, not a production-ready public service. Before public deployment, add refresh-token rotation and revocation, account recovery, distributed rate limiting, TLS/reverse-proxy configuration, security tests, and an audited migration process. Do not expose this service publicly yet.
+
+
+## TGMX Stars wallet
+
+TGMX Stars are an internal, non-cash platform credit and are not connected to Telegram Stars.
+- `GET /v1/me/stars` returns the authenticated user's balance and recent ledger entries.
+- `GET /v1/admin/users/:id/stars` returns a user's balance and transaction history (admin only).
+- `POST /v1/admin/users/:id/stars` adjusts a balance with a signed integer `delta` and a required reason (admin only).
+- Every adjustment is transactional, prevents a negative balance, and writes an immutable ledger entry plus an audit event.
+- No cash-out, payment processing, or real-money purchase is implemented.
+- Apply migration `005_tgmx_stars.sql` before using these endpoints.
