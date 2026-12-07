@@ -18,9 +18,26 @@ permissions:
 jobs:
   api:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: tgmx
+          POSTGRES_PASSWORD: tgmx_test_password
+          POSTGRES_DB: tgmx_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tgmx -d tgmx_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     defaults:
       run:
         working-directory: apps/api
+    env:
+      DATABASE_URL: postgresql://tgmx:tgmx_test_password@localhost:5432/tgmx_test
+      JWT_SECRET: ci-only-secret-not-for-production-32-bytes-minimum
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,5 +48,7 @@ jobs:
         run: |
           npm audit --json > audit.json || true
           node -e "const a=require('./audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(name + ': ' + v.severity + ', fix=' + JSON.stringify(v.fixAvailable));"
+      - name: Apply all database migrations to PostgreSQL
+        run: npm run db:migrate
       - run: npm run typecheck
       - run: npm run build
