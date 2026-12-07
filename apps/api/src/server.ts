@@ -377,14 +377,16 @@ app.post<{ Body: { phone: string; password: string } }>(
 
 app.get("/v1/me", { preHandler: authenticate }, async (request, reply) => {
   const result = await pool.query<{
-    id: string; phone_e164: string; display_name: string; role: Role; status: string
+    id: string; phone_e164: string; display_name: string; role: Role; status: string; level: number;
+    stars_unlimited: boolean; premium_unlimited: boolean
   }>(
-    "SELECT id, phone_e164, display_name, role, status FROM users WHERE id = $1",
+    "SELECT id, phone_e164, display_name, role, status, level, stars_unlimited, premium_unlimited FROM users WHERE id = $1",
     [request.user.sub]
   );
   const user = result.rows[0];
   if (!user || user.status !== "active") return reply.code(401).send({ error: "unauthorized" });
-  return { id: user.id, phone: user.phone_e164, displayName: user.display_name, role: user.role };
+  return { id: user.id, phone: user.phone_e164, displayName: user.display_name, role: user.role,
+    level: user.level, starsUnlimited: user.stars_unlimited, premiumUnlimited: user.premium_unlimited };
 });
 
 app.post<{ Body: { phone: string; displayName?: string } }>(
