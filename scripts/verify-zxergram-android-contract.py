@@ -109,6 +109,10 @@ def main() -> int:
     require("TLRPC." not in host and "ConnectionsManager" not in host,
             "ZXERGRAM host must not create Telegram account or protocol objects")
     require("return@execute" not in host, "Ambiguous nested execute return label in native host")
+    require("setOnLongClickListener" in host and "PopupMenu" in host,
+            "Native chat messages must expose their long-press action menu")
+    for action in ("gateway.addReaction(", "gateway.editMessage(", "gateway.deleteMessage("):
+        require(action in host, f"Native message action is not wired: {action}")
     imports = re.findall(r"^import ([\w.]+)$", host, flags=re.MULTILINE)
     require(len(imports) == len(set(imports)), "Duplicate import in native host")
 
