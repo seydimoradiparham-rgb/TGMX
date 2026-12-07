@@ -87,3 +87,9 @@ Migration `015_messaging_presence_receipts` adds per-user message read receipts,
 - WebSocket clients may send `typing.start` and `typing.stop` with a conversation ID; the server verifies membership before relaying.
 
 Presence is process/socket based and currently lacks a distributed presence store/Redis adapter and background expiry worker. Read receipts currently count readers rather than exposing a detailed per-member list. Forwarding copies text only; attachment forwarding is not yet implemented.
+
+## Session security and remote-push registration
+
+Migration `016_refresh_token_rotation` adds 30-day opaque refresh sessions. Authentication returns a 15-minute JWT access token plus a random refresh token whose SHA-256 hash is stored server-side. `POST /v1/auth/refresh` rotates the refresh token atomically; reuse of a revoked token revokes all refresh sessions for that account. `POST /v1/auth/logout` revokes the submitted refresh token. The Android shell stores the refresh token alongside the access token using its Android Keystore AES-GCM encrypted preference and attempts rotation when the access token is no longer accepted.
+
+Migration `017_push_devices` and `PUT /v1/me/push-devices` / `DELETE /v1/me/push-devices/:installationId` add per-installation FCM/APNs token registration. This is a device registry only: FCM/APNs credentials, provider delivery workers, Android Firebase configuration, token refresh callbacks, and delivery receipts still need environment-specific setup.
