@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.zxergram.adapter.auth.AndroidKeystoreSessionStore
+import com.zxergram.adapter.host.ZxergramDialogRow
 import org.telegram.ui.ActionBar.ActionBar
 import com.zxergram.adapter.auth.ZxergramAuthGateway
 import com.zxergram.adapter.auth.ZxergramLoginActivity
@@ -129,7 +130,12 @@ class ZxergramNativeHostActivity : Activity() {
                                 ?: conversation.members.firstOrNull { it.id != accountId }?.displayName
                                 ?: "گفتگو"
                             val preview = conversation.lastMessage?.body ?: "شروع گفتگو"
-                            list.addView(action("$title\n$preview") { openChat(conversation.id, title) }, matchWrap(bottom = 8, height = 76))
+                            list.addView(
+                                ZxergramDialogRow(this, title, preview, conversation.id).apply {
+                                    setOnClickListener { openChat(conversation.id, title) }
+                                },
+                                matchWrap(height = dp(76))
+                            )
                         }
                     }
                 }
