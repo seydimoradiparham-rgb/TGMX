@@ -31,15 +31,15 @@ For ZXERGRAM, first produce a reproducible baseline build, then compare universa
 
 ## Required next implementation milestones
 
-1. Build the pinned upstream project with its recursive submodules and documented Android SDK/NDK (the new CI job now attempts `:TMessagesProj_App:assembleAfatDebug`).
+1. Build the pinned upstream project with its recursive submodules and documented Android SDK/NDK (CI attempts `:TMessagesProj_App:assembleAfatDebug`; the first attempt exposed an obsolete SDK tools package and the workflow now installs platform-tools only).
 2. Create the ZXERGRAM application module and package identity in the upstream project without deleting upstream license notices.
 3. Add repository Actions secrets `ZXERGRAM_API_ID` and `ZXERGRAM_API_HASH` from a developer-owned Telegram application at my.telegram.org. CI uses safe compile-only placeholders when they are absent; that build can open but cannot authenticate. Never commit API credentials, Firebase configuration, or signing secrets.
-4. Implement a TGMX API adapter and session storage, with contract tests against the existing API.
-5. Migrate one vertical slice at a time: activation/login, profile, conversations, message history/send, realtime reconnect, then media and push.
+4. Implement a TGMX API adapter and secure session storage, with contract tests against the existing API. The Compose prototype already calls the independent TGMX API for auth, chats, messages, groups, Stars, Premium, and admin tools; it is not yet the Telegram-source-derived production client.
+5. Migrate one vertical slice at a time: activation/login, profile, conversations, message history/send/edit/delete, reactions, read cursors, realtime reconnect, then media and push.
 6. Keep the existing Compose prototype available until the upstream-based client passes functional tests.
 7. Add ABI split/AAB release packaging and measure actual APK/AAB download sizes.
 8. Complete GPL compliance, source publication, security, privacy, and release checks.
 
 ## Build status
 
-The submodule pin and ZXERGRAM package/launcher branding are established in this branch. The current `apps/android` Compose prototype is still the build target in existing CI; the Telegram-derived source has not yet been wired into that Gradle build, and no APK is claimed as built by this change.
+The submodule pin and ZXERGRAM package/launcher branding are established in this branch. The current `apps/android` Compose prototype remains a separate working prototype and now includes group creation plus message edit/delete/reaction/read-cursor UI backed by the TGMX API. API TypeScript/build checks have passed on the feature branch. The Telegram-source job is still a separate baseline-build attempt; it has not yet been wired to the TGMX API, and no final independent Telegram-derived APK is claimed. Docker Compose staging files are provided under `infra/`, but they have not been deployed or security-reviewed.
