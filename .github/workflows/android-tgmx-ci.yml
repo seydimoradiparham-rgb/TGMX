@@ -33,10 +33,24 @@ jobs:
       - name: Assemble debug APK
         working-directory: apps/android-tgmx
         run: gradle --no-daemon :app:assembleDebug
+      - name: Assemble release APK (unsigned)
+        working-directory: apps/android-tgmx
+        run: gradle --no-daemon :app:assembleRelease
+      - name: Report APK sizes
+        run: |
+          ls -lh apps/android-tgmx/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh apps/android-tgmx/app/build/outputs/apk/release/app-release-unsigned.apk
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: tgmx-android-debug
+          name: zxergram-android-debug
           path: apps/android-tgmx/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload unsigned release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zxergram-android-release-unsigned
+          path: apps/android-tgmx/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 7
