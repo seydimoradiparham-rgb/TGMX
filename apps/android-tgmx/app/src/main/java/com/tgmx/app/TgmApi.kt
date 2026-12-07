@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit
 
 data class TgmUser(val id: String, val phone: String, val displayName: String, val role: String)
 data class TgmContact(val id: String, val displayName: String, val username: String?)
-data class TgmConversation(val id: String, val kind: String, val title: String?, val members: List<TgmContact>, val lastMessage: String?) {
+data class TgmConversation(val id: String, val kind: String, val title: String?, val members: List<TgmContact>, val lastMessage: String?, val canPost: Boolean = true) {
     val displayTitle: String get() = title?.takeIf { it.isNotBlank() } ?: members.joinToString(", ") { it.displayName.ifBlank { "کاربر TGMX" } }.ifBlank { "گفت‌وگو" }
 }
 data class TgmMessage(val id: String, val senderId: String, val body: String, val createdAt: String)
@@ -177,10 +177,11 @@ class TgmApi(baseUrl: String) {
         return TgmChannel(c.optString("id"), c.optString("title"), c.optString("slug"), description, 1)
     }
 
-    fun joinChannel(token: String, slug: String): String {
+    fun joinChannel(token: String, slug: String): Pair<String, Boolean> {
         val result = post("v1/channels/" + slug + "/join", JSONObject(), token)
-        return result.optString("conversationId").takeIf(String::isNotBlank)
+        val id = result.optString("conversationId").takeIf(String::isNotBlank)
             ?: throw IOException("عضویت در کانال انجام نشد")
+        return id to (result.optString("role") in setOf("owner", "moderator"))
     }
 
     fun me(token: String): TgmUser = get("v1/me", token).toTgmUser()
