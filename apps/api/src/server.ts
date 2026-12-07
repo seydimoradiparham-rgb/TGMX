@@ -69,9 +69,6 @@ async function issueSession(userId: string, role: Role, request?: FastifyRequest
     refreshExpiresIn: 2592000
   };
 }
-function hashActivationCode(code: string): string {
-  return createHash("sha256").update(code, "utf8").digest("hex");
-}
 function safeHashEqual(left: string, right: string): boolean {
   const a = Buffer.from(left, "hex");
   const b = Buffer.from(right, "hex");
@@ -139,73 +136,6 @@ app.get("/ready", async (_request, reply) => {
     return reply.code(503).send({ status: "not_ready", database: "unreachable" });
   }
 });
-
-app.post<{ Body: { phone: string; activationCode: string; password: string; displayName?: string } }>(
-  "/v1/auth/activate",
-  {
-    config: { rateLimit: { max: 5, timeWindow: "15 minutes" } },
-    schema: {
-      body: {
-        type: "object", additionalProperties: false,
-        required: ["phone", "activationCode", "password"],
-        properties: {
-          phone: { type: "string", pattern: phonePattern, maxLength: 16 },
-          activationCode: { type: "string", minLength: 20, maxLength: 128 },
-          password: passwordSchema,
-          displayName: { type: "string", maxLength: 60 }
-        }
-      }
-    }
-  },
-  async (request, reply) => {
-    const { phone, activationCode, password, displayName } = request.body;
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
-      const users = await client.query<{ id: string; status: string; password_hash: string | null; role: Role }>(
-        "SELECT id, status, password_hash, role FROM users WHERE phone_e164 = $1 FOR UPDATE", [phone]
-      );
-      const user = users.rows[0];
-      if (!user || user.status !== "pending_activation" || user.password_hash) {
-        await client.query("ROLLBACK");
-        return reply.code(400).send({ error: "invalid_or_expired_activation" });
-      }
-      const codes = await client.query<{ id: string; code_hash: string }>(
-        `SELECT id, code_hash FROM activation_codes
-         WHERE user_id = $1 AND consumed_at IS NULL AND expires_at > now()
-         ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, [user.id]
-      );
-      const stored = codes.rows[0];
-      if (!stored || !safeHashEqual(stored.code_hash, hashActivationCode(activationCode))) {
-        await client.query("ROLLBACK");
-        return reply.code(400).send({ error: "invalid_or_expired_activation" });
-      }
-      const passwordHash = await argon2.hash(password, {
-        type: argon2.argon2id, memoryCost: 19456, timeCost: 2, parallelism: 1
-      });
-      await client.query("UPDATE activation_codes SET consumed_at = now() WHERE id = $1", [stored.id]);
-      await client.query(
-        `UPDATE users SET password_hash = $2,
-         display_name = COALESCE(NULLIF($3, ''), display_name),
-         status = 'active', updated_at = now() WHERE id = $1`,
-        [user.id, passwordHash, displayName ?? ""]
-      );
-      await client.query(
-        `INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details)
-         VALUES ($1, 'account.activated', 'user', $1, '{}'::jsonb)`, [user.id]
-      );
-      await client.query("COMMIT");
-      return {
-        ...(await issueSession(user.id, user.role, request)),
-        user: { id: user.id, phone, displayName: displayName ?? "", role: user.role }
-      };
-    } catch (error) {
-      await client.query("ROLLBACK").catch(() => undefined);
-      request.log.error({ err: error }, "Account activation failed");
-      return reply.code(500).send({ error: "internal_error" });
-    } finally { client.release(); }
-  }
-);
 
 app.post<{ Body: { phone: string; code: string; displayName?: string } }>(
   "/v1/auth/verify-code",
