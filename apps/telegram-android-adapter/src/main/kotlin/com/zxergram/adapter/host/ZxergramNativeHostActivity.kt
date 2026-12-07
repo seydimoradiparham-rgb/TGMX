@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -216,6 +217,28 @@ class ZxergramNativeHostActivity : Activity() {
                         if (users.isEmpty()) results.addView(label("کاربری پیدا نشد.", 13f, false, MUTED), matchWrap())
                     } }
                     .onFailure { e -> main.post { results.addView(label(e.message ?: "جست‌وجو ناموفق بود", 13f, false, ERROR), matchWrap()) } }
+            }
+        }, matchWrap(height = 48, bottom = 8))
+        root.addView(action("شروع گفتگوی خصوصی با یک نفر") {
+            val member = selectedIds.singleOrNull()
+            if (member == null) {
+                results.addView(label("برای گفتگوی خصوصی دقیقاً یک نفر انتخاب کنید.", 12f, false, ERROR), matchWrap())
+            } else {
+                val selectedName = results.children().filterIsInstance<CheckBox>()
+                    .firstOrNull { it.isChecked }?.text?.toString() ?: "گفتگو"
+                worker.execute {
+                    runCatching {
+                        gateway.createConversation(
+                            sessions.validAccessToken() ?: error("نشست معتبر نیست"),
+                            listOf(member),
+                            "direct"
+                        )
+                    }.onSuccess { created ->
+                        main.post { openChat(created.id, selectedName) }
+                    }.onFailure { error ->
+                        main.post { results.addView(label(error.message ?: "ساخت گفتگو ناموفق بود", 12f, false, ERROR), matchWrap()) }
+                    }
+                }
             }
         }, matchWrap(height = 48, bottom = 8))
         root.addView(action("ساخت گروه با افراد انتخاب‌شده") {
