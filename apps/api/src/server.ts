@@ -9,6 +9,7 @@ import { Pool } from "pg";
 import { giftRoutes } from "./routes/gifts.js";
 import { communityRoutes } from "./routes/community.js";
 import { platformRoutes } from "./routes/platform.js";
+import { mediaRoutes } from "./routes/media.js";
 
 type Role = "user" | "admin" | "owner";
 type JwtUser = { sub: string; role: Role };
@@ -119,6 +120,7 @@ async function requireOwner(request: FastifyRequest, reply: FastifyReply): Promi
 await app.register(giftRoutes, { pool, authenticate, requireAdmin });
 await app.register(communityRoutes, { pool, authenticate });
 await app.register(platformRoutes, { pool, authenticate, requireAdmin, requireOwner });
+await app.register(mediaRoutes, { pool, authenticate });
 
 app.get("/health", async () => ({
   status: "ok", service: "tgmx-api", timestamp: new Date().toISOString()
