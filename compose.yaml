@@ -25,7 +25,7 @@ services:
     volumes:
       - media_data:/data
     healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/minio/health/ready || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -58,6 +58,9 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_URL: postgresql://${POSTGRES_USER:-zxergram}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-zxergram}
+      TGMX_ADMIN_PHONE: ${TGMX_ADMIN_PHONE:?Set TGMX_ADMIN_PHONE in .env}
+      TGMX_ADMIN_PASSWORD: ${TGMX_ADMIN_PASSWORD:?Set TGMX_ADMIN_PASSWORD in .env}
+      TGMX_ADMIN_NAME: ${TGMX_ADMIN_NAME:-ZXERGRAM Administrator}
     depends_on:
       postgres:
         condition: service_healthy
@@ -75,9 +78,6 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       DATABASE_URL: postgresql://${POSTGRES_USER:-zxergram}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-zxergram}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      TGMX_ADMIN_PHONE: ${TGMX_ADMIN_PHONE:?Set TGMX_ADMIN_PHONE in .env}
-      TGMX_ADMIN_PASSWORD: ${TGMX_ADMIN_PASSWORD:?Set TGMX_ADMIN_PASSWORD in .env}
-      TGMX_ADMIN_NAME: ${TGMX_ADMIN_NAME:-ZXERGRAM Administrator}
       OWNER_PHONE_E164: ${OWNER_PHONE_E164:-}
       S3_ENDPOINT: http://minio:9000
       S3_REGION: us-east-1
