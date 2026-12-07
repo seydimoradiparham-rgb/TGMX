@@ -887,6 +887,7 @@ class ZxergramNativeHostActivity : Activity() {
                     }
                     pruneStickerCache(cacheDir, jsonFile)
                 }
+                jsonFile.setLastModified(System.currentTimeMillis())
                 runCatching {
                     RLottieDrawable(jsonFile, null, dp(160), dp(160), null, false, null, 0, false)
                 }.getOrElse { error ->
