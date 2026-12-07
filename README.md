@@ -92,7 +92,8 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [x] Owner/admin role model, manually assigned account levels, unlimited Stars/Premium privileges, and owner-only Stars ledger issuance.
 - [x] Owner controls for appointing admins, reserving/assigning special usernames, and selecting the official channel.
 - [x] Admin-managed ZXERGRAM-native verified, major, official, and creator profile badges with audit logging and Android profile display.
-- [x] Message read receipts, conversation pinning, text forwarding, online/last-seen privacy endpoint, and verified realtime typing events.
+- [x] Message read receipts, replies, conversation pinning, text forwarding, online/last-seen privacy endpoint, and verified realtime typing events.
+- [x] Basic voice-note recording/upload, built-in emoji sticker picker, and GIF attachment MIME support in the Android/API prototype.
 - [x] In-app event announcements, event reminders, and notification inbox; a scheduled reminder dispatcher is available.
 - [x] Gift transfers between users with transactional ownership updates and recipient notifications.
 - [x] Android UI for message edit/delete/reactions, events/reminders, notifications, official channel entry, account levels, gift transfers, and private media attachments.
@@ -107,8 +108,8 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [ ] Media processing pipeline: malware scanning, transcoding, thumbnails, quotas, CDN, and lifecycle cleanup.
 - [x] Device-local event reminders via Android AlarmManager and in-app notification inbox.
 - [ ] Remote push notifications (FCM/APNs token registration and provider setup).
-- [ ] Voice messages and a full audio/video calling client with WebRTC media engine, STUN/TURN deployment, and call UI.
-- [ ] Sticker packs, animated media, contact sync, and richer group/channel moderation UI.
+- [ ] Rich voice-note playback/waveform UX and a full audio/video calling client with WebRTC media engine, STUN/TURN deployment, and call UI.
+- [ ] User-created/downloadable sticker packs, animated stickers, GIF discovery/preview, contact sync, and richer group/channel moderation UI.
 - [ ] Automatic XP/level progression, premium feature gating, and complete owner/admin dashboard workflows.
 - [ ] Refresh-token rotation, durable realtime, rate-limit/abuse controls, monitoring, backups, and production hardening.
 - [ ] Full migration of the Telegram-derived Android UI to TGMX-owned auth/networking/domain layers.
