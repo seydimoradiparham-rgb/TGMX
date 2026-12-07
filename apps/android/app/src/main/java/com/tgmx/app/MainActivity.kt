@@ -146,11 +146,13 @@ private fun TGMXRoot() {
     }
     var tab by remember { mutableStateOf("chats") }
     var selectedChat by remember { mutableStateOf<ChatItem?>(null) }
+    var showNewChat by remember { mutableStateOf(false) }
     var showAdmin by remember { mutableStateOf(false) }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         when {
             selectedChat != null -> ChatScreen(chat = selectedChat!!, token = accessToken!!, onBack = { selectedChat = null })
+            showNewChat -> NewChatScreen(token = accessToken!!, onBack = { showNewChat = false }, onCreated = { chat -> selectedChat = chat; showNewChat = false })
             showAdmin && accountRole == "admin" -> AdminDashboard(token = accessToken!!, onBack = { showAdmin = false })
             else -> Scaffold(
                 containerColor = Night,
@@ -169,7 +171,7 @@ private fun TGMXRoot() {
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     when (tab) {
-                        "chats" -> ChatList(token = accessToken!!, onOpen = { selectedChat = it })
+                        "chats" -> ChatList(token = accessToken!!, onOpen = { selectedChat = it }, onNewChat = { showNewChat = true })
                         "contacts" -> SimplePage("مخاطبین", "مخاطبین TGMX در این بخش نمایش داده می‌شوند.")
                         "shop" -> StorePage(token = accessToken!!)
                         else -> ProfilePage(onAdmin = { showAdmin = true }, isAdmin = accountRole == "admin", token = accessToken!!)
@@ -195,7 +197,7 @@ private fun TopHeader(title: String, subtitle: String? = null, action: @Composab
 }
 
 @Composable
-private fun ChatList(token: String, onOpen: (ChatItem) -> Unit) {
+private fun ChatList(token: String, onOpen: (ChatItem) -> Unit, onNewChat: () -> Unit) {
     var chats by remember { mutableStateOf<List<ChatItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -220,7 +222,10 @@ private fun ChatList(token: String, onOpen: (ChatItem) -> Unit) {
     }
     Column(Modifier.fillMaxSize()) {
         TopHeader("گفتگوها", "ارتباطاتت، در فضای خودت", {
-            IconButton(onClick = { refresh++ }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = MainText) }
+            Row {
+                IconButton(onClick = onNewChat) { Icon(Icons.Filled.Add, "گفتگوی جدید", tint = Cyan) }
+                IconButton(onClick = { refresh++ }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = MainText) }
+            }
         })
         Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = SurfaceOne, shape = RoundedCornerShape(18.dp)) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -250,6 +255,65 @@ private fun ChatList(token: String, onOpen: (ChatItem) -> Unit) {
                         Text(chat.time, color = MutedText, fontSize = 10.sp)
                     }
                     HorizontalDivider(color = SurfaceOne, modifier = Modifier.padding(start = 82.dp, end = 18.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewChatScreen(token: String, onBack: () -> Unit, onCreated: (ChatItem) -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<org.json.JSONArray?>(null) }
+    var busyId by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().background(Night).padding(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowForward, "بازگشت", tint = MainText) }
+            Text("گفتگوی جدید", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        }
+        Text("با نام نمایشی یا یوزرنیم جستجو کن؛ شماره تلفن کاربران نمایش داده نمی‌شود.", color = MutedText, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(value = query, onValueChange = { query = it.take(40) }, modifier = Modifier.fillMaxWidth(),
+            label = { Text("نام یا یوزرنیم") }, singleLine = true)
+        Button(onClick = {
+            scope.launch {
+                try { results = TGMXApi.searchPublicUsers(token, query.trim()); error = null }
+                catch (e: Exception) { error = e.message ?: "جستجو ناموفق بود" }
+            }
+        }, enabled = query.trim().length >= 2, modifier = Modifier.fillMaxWidth()) { Text("جستجو") }
+        error?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 12.sp) }
+        results?.let { list ->
+            if (list.length() == 0) Text("کاربری پیدا نشد.", color = MutedText, modifier = Modifier.padding(16.dp))
+            else LazyColumn {
+                items(list.length()) { index ->
+                    val user = list.optJSONObject(index) ?: return@items
+                    val id = user.optString("id")
+                    val name = user.optString("display_name").ifBlank { "کاربر TGMX" }
+                    val username = user.optString("username")
+                    Row(Modifier.fillMaxWidth().clickable(enabled = busyId == null) {
+                        busyId = id
+                        scope.launch {
+                            try {
+                                val conversation = TGMXApi.createConversation(token, id)
+                                onCreated(ChatItem(name, "گفتگوی جدید", "", 0, name.take(1), false, conversation.optString("id")))
+                            } catch (e: Exception) { error = e.message ?: "ساخت گفتگو ناموفق بود" }
+                            finally { busyId = null }
+                        }
+                    }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).clip(CircleShape).background(SurfaceTwo), contentAlignment = Alignment.Center) {
+                            Text(name.take(1), color = Cyan, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(name, color = MainText, fontWeight = FontWeight.SemiBold)
+                            if (username.isNotBlank()) Text("@$username", color = Cyan, fontSize = 11.sp)
+                        }
+                        if (busyId == id) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Filled.ChatBubbleOutline, null, tint = MutedText)
+                    }
+                    HorizontalDivider(color = SurfaceOne)
                 }
             }
         }

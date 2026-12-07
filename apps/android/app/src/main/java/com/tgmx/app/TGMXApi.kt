@@ -83,6 +83,14 @@ object TGMXApi {
     suspend fun me(token: String): JSONObject = withContext(Dispatchers.IO) {
         request("GET", "/v1/me", token = token)
     }
+    suspend fun searchPublicUsers(token: String, query: String): org.json.JSONArray = withContext(Dispatchers.IO) {
+        val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+        request("GET", "/v1/users/search?q=" + encoded, token = token).optJSONArray("users") ?: org.json.JSONArray()
+    }
+    suspend fun createConversation(token: String, memberId: String): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/v1/conversations", token = token,
+            body = JSONObject().put("kind", "direct").put("memberIds", org.json.JSONArray().put(memberId)))
+    }
     suspend fun conversations(token: String): org.json.JSONArray = withContext(Dispatchers.IO) {
         request("GET", "/v1/conversations", token = token).optJSONArray("conversations") ?: org.json.JSONArray()
     }

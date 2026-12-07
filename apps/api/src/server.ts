@@ -109,8 +109,8 @@ app.post<{ Body: { phone: string; activationCode: string; password: string; disp
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      const users = await client.query<{ id: string; status: string; password_hash: string | null }>(
-        "SELECT id, status, password_hash FROM users WHERE phone_e164 = $1 FOR UPDATE", [phone]
+      const users = await client.query<{ id: string; status: string; password_hash: string | null; role: Role }>(
+        "SELECT id, status, password_hash, role FROM users WHERE phone_e164 = $1 FOR UPDATE", [phone]
       );
       const user = users.rows[0];
       if (!user || user.status !== "pending_activation" || user.password_hash) {
@@ -143,9 +143,9 @@ app.post<{ Body: { phone: string; activationCode: string; password: string; disp
       );
       await client.query("COMMIT");
       return {
-        accessToken: app.jwt.sign({ sub: user.id, role: "user" }),
+        accessToken: app.jwt.sign({ sub: user.id, role: user.role }),
         tokenType: "Bearer", expiresIn: 900,
-        user: { id: user.id, phone, displayName: displayName ?? "", role: "user" }
+        user: { id: user.id, phone, displayName: displayName ?? "", role: user.role }
       };
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
@@ -270,6 +270,31 @@ async function assertConversationMember(conversationId: string, userId: string):
   const result = await pool.query("SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2", [conversationId, userId]);
   return result.rowCount === 1;
 }
+app.get<{ Querystring: { q?: string } }>(
+  "/v1/users/search",
+  {
+    preHandler: authenticate,
+    config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+    schema: { querystring: { type: "object", additionalProperties: false, properties: {
+      q: { type: "string", minLength: 2, maxLength: 40 }
+    } } }
+  },
+  async (request) => {
+    const q = request.query.q?.trim() ?? "";
+    if (q.length < 2) return { users: [] };
+    const result = await pool.query(
+      `SELECT id, display_name, username
+       FROM users
+       WHERE status = 'active' AND id <> $1
+         AND (display_name ILIKE '%' || $2 || '%' OR username ILIKE '%' || $2 || '%')
+       ORDER BY CASE WHEN lower(username) = lower($2) THEN 0 ELSE 1 END, display_name
+       LIMIT 20`,
+      [request.user.sub, q]
+    );
+    return { users: result.rows };
+  }
+);
+
 app.post<{ Body: { kind?: "direct" | "group"; title?: string; memberIds: string[] } }>("/v1/conversations", {
   preHandler: authenticate,
   schema: { body: { type: "object", additionalProperties: false, required: ["memberIds"], properties: {
