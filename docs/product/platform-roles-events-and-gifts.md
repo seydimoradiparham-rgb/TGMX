@@ -33,7 +33,7 @@ cd apps/api
 npm run events:dispatch
 ```
 
-The dispatcher uses PostgreSQL row locks and marks each reminder as delivered, so concurrent scheduler runs do not intentionally deliver the same reminder twice. A device-local alarm and OS-level push delivery are not implemented by this in-app reminder system. Push notifications require a separately configured provider and device-token registration.
+The dispatcher uses PostgreSQL row locks and marks each reminder as delivered, so concurrent scheduler runs do not intentionally deliver the same reminder twice. The Android app also schedules a device-local inexact alarm with AlarmManager when a user enables a reminder; Android 13+ notification permission is requested at that point. The in-app inbox remains the server-side fallback. Remote push notifications (FCM/APNs) still require provider credentials and device-token registration.
 
 ## Gift transfers
 
