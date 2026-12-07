@@ -96,6 +96,12 @@ def main() -> int:
     require('"/v1/realtime"' in realtime, "Realtime gateway endpoint is missing")
     require("ZxergramLoginActivity" in manifest and "ZxergramNativeHostActivity" in manifest,
             "Login and native host Activities must be registered")
+    require("showServerSetup()" in host and "isValidApiBaseUrl(" in host,
+            "Native host must provide first-run HTTPS API configuration")
+    require("CONFIG_API_URL" in host and "putString(CONFIG_API_URL" in host,
+            "Configured ZXERGRAM API base URL must persist across launches")
+    require("initializeGateways(candidate)" in host and "EXTRA_API_BASE_URL, serverBaseUrl" in host,
+            "Login and messaging gateways must use the configured ZXERGRAM API URL")
     require("org.telegram.ui.ActionBar.ActionBar" in host and "telegramActionBar(" in host,
             "Native host must reuse Telegram Android ActionBar")
     require("ZxergramDialogRow(" in host and "AvatarDrawable" in dialog_row,
