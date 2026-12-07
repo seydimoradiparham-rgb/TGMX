@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "apps/api/src/server.ts"
 GATEWAY = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/messaging/ZxergramMessagingGateway.kt"
 STICKERS = ROOT / "apps/api/src/routes/stickers.ts"
+ADMIN_PANEL = ROOT / "apps/admin-panel/index.html"
 
 
 def fail(message: str) -> None:
@@ -24,6 +25,7 @@ def fail(message: str) -> None:
 server = SERVER.read_text(encoding="utf-8")
 gateway = GATEWAY.read_text(encoding="utf-8")
 stickers = STICKERS.read_text(encoding="utf-8")
+admin_panel = ADMIN_PANEL.read_text(encoding="utf-8")
 
 contracts = [
     ("GET", "/v1/users/search"),
@@ -107,5 +109,17 @@ for fragment in [
 ]:
     if fragment not in stickers:
         fail(f"Private sticker recipient authorization missing: {fragment}")
+
+# Account provisioning and code reset must remain admin-panel workflows,
+# not an SMS or self-service OTP flow.
+for fragment in [
+    'id="newPhone"',
+    'id="newActivationCode"',
+    '"/v1/admin/users"',
+    '"/v1/admin/users/"+u.id+"/activation-code"',
+    "expiresInHours",
+]:
+    if fragment not in admin_panel:
+        fail(f"Admin-managed phone/code flow missing: {fragment}")
 
 print(f"PASS: {len(contracts)} Android messaging HTTP contracts and JSON field mappings")
