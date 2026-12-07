@@ -6,6 +6,46 @@ type PlatformOptions = {
   authenticate: preHandlerHookHandler;
   requireAdmin: preHandlerHookHandler;
   requireOwner: preHandlerHookHandler;
+
+  app.put<{ Body: { installationId: string; provider: "fcm" | "apns"; deviceToken: string; deviceLabel?: string } }>("/v1/me/push-devices", {
+    preHandler: authenticate,
+    config: { rateLimit: { max: 20, timeWindow: "1 hour" } },
+    schema: { body: { type: "object", additionalProperties: false, required: ["installationId", "provider", "deviceToken"], properties: {
+      installationId: { type: "string", format: "uuid" },
+      provider: { type: "string", enum: ["fcm", "apns"] },
+      deviceToken: { type: "string", minLength: 32, maxLength: 4096 },
+      deviceLabel: { type: "string", maxLength: 100 }
+    } } }
+  }, async (request, reply) => {
+    try {
+      const result = await pool.query(
+        `INSERT INTO push_devices(user_id, installation_id, provider, device_token, device_label)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT(user_id, installation_id) DO UPDATE
+           SET provider = EXCLUDED.provider, device_token = EXCLUDED.device_token,
+               device_label = EXCLUDED.device_label, updated_at = now(), last_seen_at = now()
+         RETURNING id, provider, device_label AS "deviceLabel", last_seen_at AS "lastSeenAt"`,
+        [request.user.sub, request.body.installationId, request.body.provider, request.body.deviceToken, request.body.deviceLabel ?? null]
+      );
+      return { device: result.rows[0] };
+    } catch (error) {
+      if ((error as { code?: string }).code === "23505") return reply.code(409).send({ error: "device_token_in_use" });
+      request.log.error({ err: error }, "Push device registration failed");
+      return reply.code(500).send({ error: "internal_error" });
+    }
+  });
+
+  app.delete<{ Params: { installationId: string } }>("/v1/me/push-devices/:installationId", {
+    preHandler: authenticate,
+    schema: { params: { type: "object", required: ["installationId"], properties: { installationId: { type: "string", format: "uuid" } } } }
+  }, async (request) => {
+    const result = await pool.query(
+      "DELETE FROM push_devices WHERE user_id = $1 AND installation_id = $2",
+      [request.user.sub, request.params.installationId]
+    );
+    return { removed: (result.rowCount ?? 0) > 0 };
+  });
+
 };
 
 export const platformRoutes: FastifyPluginAsync<PlatformOptions> = async (app, options) => {
