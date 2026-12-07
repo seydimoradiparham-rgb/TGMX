@@ -233,6 +233,8 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     var showChannels by remember { mutableStateOf(false) }
     var showCreateChannel by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
+    var showNotifications by remember { mutableStateOf(false) }
+    var showEvents by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun refreshInbox() {
@@ -395,8 +397,21 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                 Text("گفت‌وگوها", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { showProfile = true }) { Text("پروفایل") }
-                TextButton(onClick = { showChannels = true }) { Text("کانال‌ها") }
                 Button(onClick = { showNewChat = true }) { Text("جدید") }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { showChannels = true }) { Text("کانال‌ها") }
+                TextButton(onClick = { showNotifications = true }) { Text("اعلان‌ها") }
+                TextButton(onClick = { showEvents = true }) { Text("رویدادها") }
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            val (channel, canPost) = withContext(Dispatchers.IO) { api.joinOfficialChannel(token) }
+                            selected = TgmConversation(channel.id, "channel", channel.title, emptyList(), null, canPost)
+                            refreshInbox()
+                        } catch (e: Exception) { error = e.message ?: "ورود به کانال رسمی ناموفق بود." }
+                    }
+                }) { Text("کانال رسمی") }
             }
             if (error != null) Text(error!!, color = Color(0xFFFF8D8D), fontSize = 12.sp)
             if (loading && conversations.isEmpty()) {
@@ -449,6 +464,8 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                 refreshInbox()
             })
         if (showProfile) ProfileDialog(api, token, me, onDismiss = { showProfile = false })
+        if (showNotifications) NotificationsDialog(api, token, onDismiss = { showNotifications = false })
+        if (showEvents) EventsDialog(api, token, onDismiss = { showEvents = false })
     }
 }
 
@@ -679,3 +696,84 @@ private fun ProfileDialog(api: TgmApi, token: String, me: TgmUser, onDismiss: ()
             }) { Text(if (busy) "در حال ذخیره..." else "ذخیره") }
         }, dismissButton = { TextButton(onClick = onDismiss) { Text("بستن") } })
 }
+
+@Composable
+private fun NotificationsDialog(api: TgmApi, token: String, onDismiss: () -> Unit) {
+    var notifications by remember { mutableStateOf<List<TgmNotification>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(token) {
+        try { notifications = withContext(Dispatchers.IO) { api.notifications(token) } }
+        catch (e: Exception) { error = e.message ?: "دریافت اعلان‌ها ناموفق بود." }
+        finally { loading = false }
+    }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("اعلان‌ها") },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (error != null) Text(error!!, color = Color(0xFFFF8D8D))
+                if (!loading && notifications.isEmpty()) Text("اعلان تازه‌ای وجود ندارد.", color = Color(0xFF9BA9BA))
+                LazyColumn {
+                    items(notifications, key = { it.id }) { item ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(item.title, color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                if (!item.read) Text("جدید", color = Color(0xFF67D5C2), fontSize = 11.sp)
+                            }
+                            if (item.body.isNotBlank()) Text(item.body, color = Color(0xFF9BA9BA), fontSize = 12.sp)
+                            if (!item.read) TextButton(onClick = {
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) { api.markNotificationRead(token, item.id) }
+                                        notifications = notifications.map { if (it.id == item.id) it.copy(read = true) else it }
+                                    } catch (e: Exception) { error = e.message }
+                                }
+                            }) { Text("خوانده شد") }
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } })
+}
+
+@Composable
+private fun EventsDialog(api: TgmApi, token: String, onDismiss: () -> Unit) {
+    var events by remember { mutableStateOf<List<TgmEvent>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(token) {
+        try { events = withContext(Dispatchers.IO) { api.events(token) } }
+        catch (e: Exception) { error = e.message ?: "دریافت رویدادها ناموفق بود." }
+        finally { loading = false }
+    }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("رویدادها و یادآورها") },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (error != null) Text(error!!, color = Color(0xFFFF8D8D))
+                if (!loading && events.isEmpty()) Text("فعلاً رویدادی ثبت نشده است.", color = Color(0xFF9BA9BA))
+                LazyColumn {
+                    items(events, key = { it.id }) { event ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                            Text(event.title, color = Color.White, fontWeight = FontWeight.Bold)
+                            if (event.body.isNotBlank()) Text(event.body, color = Color(0xFF9BA9BA), fontSize = 12.sp)
+                            Text(event.startsAt, color = Color(0xFF8C9EFF), fontSize = 11.sp)
+                            TextButton(enabled = !event.reminderSet, onClick = {
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) { api.setEventReminder(token, event.id) }
+                                        events = events.map { if (it.id == event.id) it.copy(reminderSet = true) else it }
+                                    } catch (e: Exception) { error = e.message ?: "تنظیم یادآور ناموفق بود." }
+                                }
+                            }) { Text(if (event.reminderSet) "یادآور فعال است" else "یادآوری در زمان رویداد") }
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } })
+}
+
