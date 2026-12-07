@@ -8,6 +8,23 @@ type CallOptions = {
 };
 
 export const callRoutes: FastifyPluginAsync<CallOptions> = async (app, { pool, authenticate, publishToUser }) => {
+  app.get("/v1/me/calls/active", { preHandler: authenticate }, async (request) => {
+    const result = await pool.query(
+      `SELECT cs.id AS "callId", cs.conversation_id AS "conversationId",
+              c.kind AS "conversationKind", c.title AS "conversationTitle",
+              cs.caller_id AS "callerId", cs.call_type AS "callType", cs.state,
+              cs.created_at AS "createdAt",
+              (cs.caller_id = $1) AS "outgoing"
+       FROM call_sessions cs
+       JOIN call_participants cp ON cp.call_id = cs.id AND cp.user_id = $1
+       JOIN conversations c ON c.id = cs.conversation_id
+       WHERE cs.state IN ('ringing', 'active')
+       ORDER BY cs.created_at DESC LIMIT 10`,
+      [request.user.sub]
+    );
+    return { calls: result.rows };
+  });
+
   app.post<{ Params: { conversationId: string }; Body: { callType: "audio" | "video" } }>(
     "/v1/conversations/:conversationId/calls",
     {
@@ -32,9 +49,9 @@ export const callRoutes: FastifyPluginAsync<CallOptions> = async (app, { pool, a
           "SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2",
           [request.params.conversationId, request.user.sub]
         );
-        if (recipients.rowCount !== 1) {
+        if (recipients.rowCount < 1) {
           await client.query("ROLLBACK");
-          return reply.code(409).send({ error: "one_to_one_calls_only" });
+          return reply.code(409).send({ error: "call_requires_other_participants" });
         }
         const created = await client.query<{ id: string }>(
           "INSERT INTO call_sessions(conversation_id, caller_id, call_type) VALUES ($1, $2, $3) RETURNING id",
