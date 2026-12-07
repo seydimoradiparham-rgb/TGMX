@@ -842,8 +842,12 @@ app.get("/v1/me/gifts", { preHandler: authenticate }, async (request) => {
 });
 
 app.get("/v1/me/premium", { preHandler: authenticate }, async (request) => {
+  const privileges = await pool.query<{ premium_unlimited: boolean }>(
+    "SELECT premium_unlimited FROM users WHERE id = $1", [request.user.sub]
+  );
+  if (privileges.rows[0]?.premium_unlimited) return { unlimited: true, subscription: { code: "owner_admin", title: "دسترسی نامحدود", status: "active", ends_at: null } };
   const result = await pool.query("SELECT s.id, p.code, p.title, s.starts_at, s.ends_at, s.status FROM premium_subscriptions s JOIN premium_plans p ON p.id = s.plan_id WHERE s.user_id = $1 AND s.status = 'active' AND s.ends_at > now() ORDER BY s.ends_at DESC LIMIT 1", [request.user.sub]);
-  return { subscription: result.rows[0] ?? null };
+  return { unlimited: false, subscription: result.rows[0] ?? null };
 });
 app.post<{ Body: { code: string; title: string; description?: string; priceMinor: number; currency?: string; durationDays: number; features?: string[] } }>("/v1/admin/premium/plans", {
   preHandler: requireAdmin,
@@ -1031,11 +1035,15 @@ app.get("/v1/me/stars", { preHandler: authenticate }, async (request) => {
     "INSERT INTO stars_wallets (user_id) VALUES ($1) ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id RETURNING balance",
     [request.user.sub]
   );
+  const privileges = await pool.query<{ stars_unlimited: boolean }>(
+    "SELECT stars_unlimited FROM users WHERE id = $1", [request.user.sub]
+  );
   const history = await pool.query(
     "SELECT id, delta, balance_after, reason, created_at FROM stars_ledger WHERE user_id = $1 ORDER BY created_at DESC LIMIT 30",
     [request.user.sub]
   );
-  return { balance: result.rows[0]!.balance, currency: "TGMX_STARS", transactions: history.rows };
+  const unlimited = privileges.rows[0]?.stars_unlimited === true;
+  return { balance: unlimited ? "unlimited" : result.rows[0]!.balance, unlimited, currency: "TGMX_STARS", transactions: history.rows };
 });
 
 app.get<{ Params: { id: string }; Querystring: { limit?: string } }>(
