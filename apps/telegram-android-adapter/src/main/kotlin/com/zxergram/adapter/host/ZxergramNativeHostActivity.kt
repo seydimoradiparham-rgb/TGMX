@@ -64,11 +64,6 @@ class ZxergramNativeHostActivity : Activity() {
             return
         }
         initializeGateways(serverBaseUrl)
-        val account = sessions.currentAccount()
-        if (account == null) openLogin() else {
-            accountId = account.id
-            showInbox()
-        }
     }
 
     override fun onResume() {
