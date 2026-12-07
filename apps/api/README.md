@@ -1,7 +1,7 @@
 # TGMX API
 
 ## Requirements
-- Node.js 20+
+- Node.js 22+
 - PostgreSQL 15+
 
 ## Configure and run
