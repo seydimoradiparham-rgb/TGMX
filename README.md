@@ -80,7 +80,7 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [x] Message edit (15-minute window), soft-delete, emoji reactions, and per-conversation read cursors.
 - [x] Android prototype controls for group creation, message edit/delete, reactions, and read marking.
 - [x] Username/vanity-number inventory and marketplace ownership ledger foundation.
-- [x] Initial Android Compose prototype for activation, conversations, profile, Stars, Premium, and gift ownership.
+- [x] Initial Android Compose prototype for activation, conversations, editable profile, Stars, Premium, gift ownership, and admin tools.
 - [x] Admin endpoints for account provisioning/status, Stars ledger adjustments, gift catalog, Premium plans, marketplace inventory, and order review.
 - [ ] Telegram-Android-derived TGMX client migration and independent transport/domain layer.
 - [ ] Media upload/download authorization, push notifications, refresh-token rotation, durable realtime, read-receipt display, and production hardening.
