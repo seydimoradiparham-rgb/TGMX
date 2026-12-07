@@ -48,8 +48,8 @@ required_server_fragments = [
     "'displayName'", "'last_message'", "'senderId'", "'createdAt'",
     "'conversation_id'", "'sender_id'", "'created_at'", "'edited_at'",
     "'reply_to_message_id'", "'forwarded_from_message_id'", "'read_by_count'",
-    "'contentType'", "'sizeBytes'", '"markedRead"', '"hasMore"',
-    '"reactedByMe"', '"added"', '"removed"',
+    "'contentType'", "'sizeBytes'", "markedRead", "hasMore",
+    "reactedByMe", "added", "removed",
 ]
 for fragment in required_server_fragments:
     if fragment not in server:
