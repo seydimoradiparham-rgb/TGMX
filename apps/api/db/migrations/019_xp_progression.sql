@@ -21,6 +21,7 @@ DECLARE
   awarded INTEGER;
   total BIGINT;
 BEGIN
+  PERFORM pg_advisory_xact_lock(hashtext(NEW.sender_id::text));
   IF NEW.sender_id IS NULL OR length(btrim(NEW.body)) = 0 THEN
     RETURN NEW;
   END IF;
