@@ -740,6 +740,7 @@ private fun ProfileDialog(api: TgmApi, token: String, me: TgmUser, onDismiss: ()
     var displayName by remember { mutableStateOf(me.displayName) }
     var username by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
+    var badgeLabels by remember { mutableStateOf<List<String>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -750,6 +751,7 @@ private fun ProfileDialog(api: TgmApi, token: String, me: TgmUser, onDismiss: ()
             displayName = p.displayName
             username = p.username ?: ""
             bio = p.bio
+            badgeLabels = buildList { if (p.verified) add("✓ تأیید هویت"); if (p.major) add("★ میجر"); if (p.official) add("◆ رسمی"); if (p.creator) add("✦ سازنده محتوا") }
         } catch (e: Exception) { error = e.message }
         finally { loading = false }
     }
@@ -757,6 +759,7 @@ private fun ProfileDialog(api: TgmApi, token: String, me: TgmUser, onDismiss: ()
         text = {
             Column {
                 Text(me.phone, color = Color(0xFF9BA9BA), fontSize = 12.sp)
+                if (badgeLabels.isNotEmpty()) Text(badgeLabels.joinToString("   "), color = Color(0xFF67D5C2), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 OutlinedTextField(displayName, { displayName = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("نام نمایشی") })
                 OutlinedTextField(username, { username = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(32) },
                     Modifier.fillMaxWidth(), label = { Text("نام کاربری") })
