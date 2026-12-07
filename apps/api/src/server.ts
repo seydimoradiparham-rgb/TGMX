@@ -124,7 +124,7 @@ await app.register(platformRoutes, { pool, authenticate, requireAdmin, requireOw
 await app.register(mediaRoutes, { pool, authenticate });
 
 app.get("/health", async () => ({
-  status: "ok", service: "tgmx-api", timestamp: new Date().toISOString()
+  status: "ok", service: "zxergram-api", timestamp: new Date().toISOString()
 }));
 app.get("/ready", async (_request, reply) => {
   try {
