@@ -6,7 +6,7 @@
 - `admin`: appointed by the owner. Admin accounts receive unlimited TGMX Stars and Premium entitlements in the platform model, plus administrative moderation and event tools.
 - `owner`: a separately bootstrapped root account. Only the owner can appoint/demote admins, reserve and assign special usernames, select the official channel, change per-account unlimited flags, and issue manual Stars balance adjustments.
 
-Set `OWNER_PHONE_E164` to the phone number of an already-provisioned, active account before starting the API. Run database migrations first. The server promotes only that matching active account to owner and enables its unlimited Stars/Premium flags. Keep this value private and do not point it at a shared/test account in production.
+Run `npm run db:migrate` first. Create the initial active admin with `npm run admin:create` using a unique password, then set `OWNER_PHONE_E164` to that same E.164 phone number before starting/restarting the API. The server promotes only that matching active account to owner and enables its unlimited Stars/Premium flags. Keep this value private and do not point it at a shared/test account in production.
 
 The owner bootstrap is deliberately environment-controlled; a normal admin cannot promote themselves or another account to owner. The owner role cannot be changed through the owner-management endpoint.
 
