@@ -468,7 +468,8 @@ app.get<{ Querystring: { q?: string } }>(
     const q = request.query.q?.trim() ?? "";
     if (q.length < 2) return { users: [] };
     const result = await pool.query(
-      `SELECT id, display_name, username
+      `SELECT id, display_name, username, badge_verified AS verified, badge_major AS major,
+              badge_official AS official, badge_creator AS creator
        FROM users
        WHERE status = 'active' AND id <> $1
          AND (display_name ILIKE '%' || $2 || '%' OR username ILIKE '%' || $2 || '%')
@@ -488,7 +489,9 @@ app.get("/v1/conversations", { preHandler: authenticate }, async (request) => {
          jsonb_agg(DISTINCT jsonb_build_object(
            'id', other_user.id,
            'displayName', other_user.display_name,
-           'username', other_user.username
+           'username', other_user.username,
+           'verified', other_user.badge_verified, 'major', other_user.badge_major,
+           'official', other_user.badge_official, 'creator', other_user.badge_creator
          )) FILTER (WHERE other_user.id IS NOT NULL),
          '[]'::jsonb
        ) AS members,
