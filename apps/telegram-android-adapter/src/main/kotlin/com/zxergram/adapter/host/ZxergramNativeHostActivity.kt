@@ -264,6 +264,15 @@ class ZxergramNativeHostActivity : Activity() {
         }
         val adapter = MessageAdapter()
         messages.adapter = adapter
+        messages.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                val manager = recyclerView.layoutManager as? LinearLayoutManager ?: return
+                val first = manager.findFirstVisibleItemPosition()
+                if (first <= 2 && adapter.hasMore && !adapter.loadingOlder && adapter.items.isNotEmpty()) {
+                    loadOlderMessages(conversationId, adapter, messages)
+                }
+            }
+        })
         messages.setOnItemLongClickListener(object : RecyclerListView.OnItemLongClickListener {
             override fun onItemClick(view: View, position: Int): Boolean {
                 adapter.items.getOrNull(position)?.let { showMessageActions(conversationId, it, adapter, view) }
@@ -320,9 +329,25 @@ class ZxergramNativeHostActivity : Activity() {
     private inner class MessageAdapter : RecyclerListView.SelectionAdapter() {
         var items: List<com.zxergram.adapter.messaging.ZxergramMessage> = emptyList()
             private set
+        var hasMore: Boolean = false
+            private set
+        var before: String? = null
+            private set
+        var loadingOlder: Boolean = false
 
-        fun submit(next: List<com.zxergram.adapter.messaging.ZxergramMessage>) {
-            items = next.toList()
+        fun submitInitial(page: com.zxergram.adapter.messaging.ZxergramMessagePage) {
+            items = page.messages.toList()
+            hasMore = page.hasMore
+            before = items.firstOrNull()?.createdAt
+            loadingOlder = false
+            notifyDataSetChanged()
+        }
+
+        fun prependOlder(page: com.zxergram.adapter.messaging.ZxergramMessagePage) {
+            items = page.messages + items
+            hasMore = page.hasMore
+            before = items.firstOrNull()?.createdAt
+            loadingOlder = false
             notifyDataSetChanged()
         }
 
@@ -399,7 +424,7 @@ class ZxergramNativeHostActivity : Activity() {
                 )
             }.onSuccess { page ->
                 main.post {
-                    adapter.submit(page.messages)
+                    adapter.submitInitial(page)
                     if (adapter.itemCount > 0) list.scrollToPosition(adapter.itemCount - 1)
                     worker.execute {
                         runCatching {
@@ -413,6 +438,46 @@ class ZxergramNativeHostActivity : Activity() {
                     android.widget.Toast.makeText(
                         this@ZxergramNativeHostActivity,
                         error.message ?: "خطا در دریافت پیام‌ها",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    private fun loadOlderMessages(
+        conversationId: String,
+        adapter: MessageAdapter,
+        list: RecyclerListView
+    ) {
+        val cursor = adapter.before ?: return
+        val manager = list.layoutManager as? LinearLayoutManager ?: return
+        val firstVisible = manager.findFirstVisibleItemPosition().coerceAtLeast(0)
+        val firstView = manager.findViewByPosition(firstVisible)
+        val topOffset = firstView?.top ?: 0
+        adapter.loadingOlder = true
+        worker.execute {
+            runCatching {
+                gateway.messages(
+                    sessions.validAccessToken() ?: error("نشست معتبر نیست"),
+                    conversationId,
+                    cursor,
+                    50
+                )
+            }.onSuccess { page ->
+                main.post {
+                    val added = page.messages.size
+                    adapter.prependOlder(page)
+                    if (added > 0) {
+                        manager.scrollToPositionWithOffset(firstVisible + added, topOffset)
+                    }
+                }
+            }.onFailure { error ->
+                main.post {
+                    adapter.loadingOlder = false
+                    android.widget.Toast.makeText(
+                        this@ZxergramNativeHostActivity,
+                        error.message ?: "دریافت پیام‌های قدیمی‌تر ناموفق بود",
                         android.widget.Toast.LENGTH_LONG
                     ).show()
                 }
