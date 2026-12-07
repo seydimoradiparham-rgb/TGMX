@@ -43,3 +43,5 @@ This directory is now an Android library module and is included by `apps/android
 `AndroidKeystoreSessionStore` implements `SessionStore` using AES/GCM/NoPadding and a non-exportable Android Keystore AES key. Ciphertext and IVs are stored in private SharedPreferences; logout/corruption clears encrypted values and deletes the key alias. A production integration must still review backup/restore behavior and verify on supported Android devices.
 
 The Android CI workflow now watches both the prototype and adapter paths and assembles the prototype with this library on the classpath. This is a compile gate, not a native Telegram UI integration or runtime network-isolation test.
+
+The upstream branding overlay also stages this module into the pinned Telegram Android checkout as `ZXERGRAMAdapter`, includes it in upstream `settings.gradle`, and adds it to `TMessagesProj_App` dependencies. The module's minSdk is 23 to match the upstream app. This ensures the upstream compile-only CI task sees and compiles the adapter library. It still does not call the gateway from the Telegram login screen or replace Telegram auth/networking.
