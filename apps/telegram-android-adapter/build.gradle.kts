@@ -20,5 +20,7 @@ android {
 }
 
 dependencies {
+    // Reuse the pinned Telegram Android UI widgets; ZXERGRAM data stays in its own models.
+    implementation(project(":TMessagesProj"))
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
