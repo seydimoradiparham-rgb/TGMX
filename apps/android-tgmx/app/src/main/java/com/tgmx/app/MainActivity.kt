@@ -1256,7 +1256,7 @@ private fun EmojiPackDialog(api: TgmApi, token: String, onDismiss: () -> Unit, o
                         busy = true; error = null
                         try {
                             val pack = withContext(Dispatchers.IO) { api.createEmojiPack(token, title, shortName, items) }
-                            withContext(Dispatchers.IO) { api.publishEmojiPack(token, pack.id) }
+                            withContext(Dispatchers.IO) { api.publishEmojiPack(token, pack.id); api.installEmojiPack(token, pack.id) }
                             title = ""; shortName = ""; emojiText = ""; reload()
                         } catch (e: Exception) { error = e.message ?: "ساخت پک ایموجی ناموفق بود." }
                         finally { busy = false }
@@ -1462,7 +1462,7 @@ private fun ZestickerManagerDialog(api: TgmApi, token: String, onDismiss: () -> 
                                             scope.launch {
                                                 busy = true
                                                 try {
-                                                    withContext(Dispatchers.IO) { api.publishStickerPack(token, pack.id) }
+                                                    withContext(Dispatchers.IO) { api.publishStickerPack(token, pack.id); api.installStickerPack(token, pack.id) }
                                                     reload()
                                                 } catch (e: Exception) {
                                                     error = e.message ?: "انتشار پک ناموفق بود."
