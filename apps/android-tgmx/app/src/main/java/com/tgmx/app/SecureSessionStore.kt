@@ -19,10 +19,14 @@ class SecureSessionStore(context: Context) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        val refreshCipher = Cipher.getInstance("AES/GCM/NoPadding")
+        refreshCipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val encryptedRefresh = refreshCipher.doFinal(refreshToken.toByteArray(Charsets.UTF_8))
         prefs.edit()
             .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-             .putString("token", Base64.encodeToString(encrypted, Base64.NO_WRAP))
-            .putString("refresh", refreshToken)
+            .putString("token", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .putString("refresh_iv", Base64.encodeToString(refreshCipher.iv, Base64.NO_WRAP))
+            .putString("refresh", Base64.encodeToString(encryptedRefresh, Base64.NO_WRAP))
             .apply()
     }
 
@@ -37,7 +41,15 @@ class SecureSessionStore(context: Context) {
         }.getOrElse { clear(); null }
     }
 
-    fun readRefreshToken(): String? = prefs.getString("refresh", null)
+    fun readRefreshToken(): String? {
+        val ivText = prefs.getString("refresh_iv", null) ?: return null
+        val tokenText = prefs.getString("refresh", null) ?: return null
+        return runCatching {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, Base64.decode(ivText, Base64.NO_WRAP)))
+            String(cipher.doFinal(Base64.decode(tokenText, Base64.NO_WRAP)), Charsets.UTF_8)
+        }.getOrElse { clear(); null }
+    }
 
     fun clear() { prefs.edit().clear().apply() }
 
