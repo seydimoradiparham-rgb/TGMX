@@ -91,7 +91,7 @@ def main() -> int:
     require("ZxergramLoginActivity" in manifest and "ZxergramNativeHostActivity" in manifest,
             "Login and native host Activities must be registered")
     require("return@execute" not in host, "Ambiguous nested execute return label in native host")
-    imports = re.findall(r"^import ([\\w.]+)$", host, flags=re.MULTILINE)
+    imports = re.findall(r"^import ([\w.]+)$", host, flags=re.MULTILINE)
     require(len(imports) == len(set(imports)), "Duplicate import in native host")
 
     print("PASS: ZXERGRAM Android/API route, JSON-field, auth-error and realtime contract checks")
