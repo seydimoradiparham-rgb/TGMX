@@ -3,10 +3,15 @@ package com.zxergram.adapter.messaging
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.io.IOException
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.TimeUnit
 
 /**
  * First ZXERGRAM-native messaging seam for the preserved Android UI.
@@ -15,12 +20,16 @@ import java.nio.charset.StandardCharsets
  */
 class ZxergramMessagingGateway(
     private val baseUrl: String,
-    private val connectionFactory: (URL) -> HttpURLConnection = {
-        it.openConnection() as HttpURLConnection
-    },
-    private val connectTimeoutMs: Int = 15_000,
-    private val readTimeoutMs: Int = 20_000
+    private val connectTimeoutMs: Long = 15,
+    private val readTimeoutMs: Long = 20
 ) {
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(connectTimeoutMs, TimeUnit.SECONDS)
+        .readTimeout(readTimeoutMs, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .build()
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
     init {
         require(baseUrl.startsWith("https://", ignoreCase = true)) {
             "ZXERGRAM messaging requires HTTPS"
@@ -163,26 +172,18 @@ class ZxergramMessagingGateway(
         body: JSONObject? = null
     ): JSONObject {
         require(accessToken.isNotBlank()) { "A ZXERGRAM access token is required" }
-        val connection = connectionFactory(URL(baseUrl.trimEnd('/') + path))
-        try {
-            connection.requestMethod = method
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = connectTimeoutMs
-            connection.readTimeout = readTimeoutMs
-            connection.setRequestProperty("Accept", "application/json")
-            connection.setRequestProperty("Cache-Control", "no-store")
-            connection.setRequestProperty("Authorization", "Bearer $accessToken")
-            if (body != null) {
-                connection.doOutput = true
-                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                connection.outputStream.use {
-                    it.write(body.toString().toByteArray(StandardCharsets.UTF_8))
-                }
-            }
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val raw = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }.orEmpty()
-            if (status !in 200..299) {
+        val payload = body?.toString()?.toRequestBody(jsonType)
+        val builder = Request.Builder()
+            .url(baseUrl.trimEnd('/') + path)
+            .header("Accept", "application/json")
+            .header("Cache-Control", "no-store")
+            .header("Authorization", "Bearer $accessToken")
+            .method(method, payload)
+        val response = client.newCall(builder.build()).execute()
+        response.use {
+            val status = it.code
+            val raw = it.body?.string().orEmpty()
+            if (!it.isSuccessful) {
                 val error = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
                     .ifBlank { "ZXERGRAM messaging request failed (HTTP $status)" }
                 throw ZxergramMessagingException(status, error)
@@ -193,8 +194,6 @@ class ZxergramMessagingGateway(
             } catch (_: Exception) {
                 throw ZxergramMessagingException(status, "Invalid JSON response from ZXERGRAM API")
             }
-        } finally {
-            connection.disconnect()
         }
     }
 
