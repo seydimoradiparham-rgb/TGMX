@@ -32,6 +32,25 @@ button{border:0;border-radius:11px;background:var(--teal);color:#06201d;font-wei
 <div class="row"><button id="loadBtn">نمایش درخواست‌های جدید</button><button class="secondary" id="logoutBtn">خروج</button></div><div id="queueStatus" class="status"></div>
 </article>
 <article class="card wide"><h2>کدهای آماده تحویل</h2><div id="requests"><p class="hint">هنوز درخواستی دریافت نشده است.</p></div></article>
+<article class="card"><h2>مدیریت سطح و نقش کاربران</h2><p class="hint">با شماره یا نام نمایشی جست‌وجو کن؛ سطح را تنظیم کن و در صورت مالک بودن، مدیر جدید بساز.</p>
+<label>جست‌وجوی کاربر</label><input id="userQuery" placeholder="شماره یا نام نمایشی">
+<button id="searchUsersBtn">جست‌وجو</button><div id="userResults"></div><div id="usersStatus" class="status"></div>
+</article>
+<article class="card"><h2>ساخت رویداد و یادآور</h2><p class="hint">رویداد در اپ نمایش داده می‌شود و برای کاربران اعلان داخل برنامه ثبت می‌شود.</p>
+<label>عنوان رویداد</label><input id="eventTitle" maxlength="100">
+<label>توضیحات</label><input id="eventBody" maxlength="2000">
+<label>زمان شروع (ISO 8601)</label><input id="eventStarts" placeholder="2027-01-15T18:00:00+03:30" dir="ltr">
+<button id="createEventBtn">انتشار رویداد</button><div id="eventStatus" class="status"></div>
+</article>
+<article class="card"><h2>تنظیم کانال رسمی</h2><p class="hint">فقط مالک می‌تواند کانال اصلی را تعیین کند. شناسه‌ی UUID کانال را وارد کن.</p>
+<label>شناسه کانال</label><input id="officialChannelId" placeholder="UUID" dir="ltr">
+<button id="officialBtn">تنظیم کانال اصلی</button><div id="officialStatus" class="status"></div>
+</article>
+<article class="card"><h2>اختصاص شناسه ویژه</h2><p class="hint">مالک می‌تواند شناسه‌ی کوتاه رزروشده را به حساب فعال اختصاص دهد.</p>
+<label>شناسه (۴ تا ۳۲ کاراکتر)</label><input id="reservedUsername" maxlength="32">
+<label>شناسه کاربر (UUID)</label><input id="reservedUserId" dir="ltr">
+<button id="assignUsernameBtn">اختصاص شناسه</button><div id="usernameStatus" class="status"></div>
+</article>
 </div></section>
 </main>
 <script>
@@ -39,7 +58,7 @@ const $=id=>document.getElementById(id);let token=sessionStorage.getItem("tgmx_a
 $("api").value=base;
 async function call(path,options={}){const response=await fetch(base.replace(/\/$/,"")+path,{...options,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"خطای ارتباط با سرور ("+response.status+")");return data}
 function showDashboard(){ $("login").classList.toggle("hidden",!!token);$("dashboard").classList.toggle("hidden",!token)}
-$("loginBtn").onclick=async()=>{base=$("api").value.trim().replace(/\/$/,"");$("loginStatus").textContent="در حال ورود...";try{const d=await call("/v1/auth/login",{method:"POST",body:JSON.stringify({phone:$("adminPhone").value.trim(),password:$("adminPassword").value})});if(d.user?.role!=="admin")throw new Error("این حساب دسترسی مدیر ندارد.");token=d.accessToken;sessionStorage.setItem("tgmx_admin_token",token);sessionStorage.setItem("tgmx_admin_api",base);showDashboard();$("loginStatus").textContent=""}catch(e){$("loginStatus").textContent=e.message}};
+$("loginBtn").onclick=async()=>{base=$("api").value.trim().replace(/\/$/,"");$("loginStatus").textContent="در حال ورود...";try{const d=await call("/v1/auth/login",{method:"POST",body:JSON.stringify({phone:$("adminPhone").value.trim(),password:$("adminPassword").value})});if(!["admin","owner"].includes(d.user?.role))throw new Error("این حساب دسترسی مدیر ندارد.");currentRole=d.user.role;token=d.accessToken;sessionStorage.setItem("tgmx_admin_token",token);sessionStorage.setItem("tgmx_admin_api",base);showDashboard();$("loginStatus").textContent=""}catch(e){$("loginStatus").textContent=e.message}};
 $("createBtn").onclick=async()=>{ $("createStatus").textContent="در حال ایجاد حساب...";try{const d=await call("/v1/admin/users",{method:"POST",body:JSON.stringify({phone:$("newPhone").value.trim(),displayName:$("newName").value.trim()})});$("createStatus").textContent="حساب ساخته شد: "+d.user.phone+" · اکنون کاربر می‌تواند درخواست کد بدهد.";$("newPhone").value="";$("newName").value=""}catch(e){$("createStatus").textContent=e.message}};
 let queueBusy=false;
 async function loadRequests(manual=false){
@@ -50,8 +69,43 @@ async function loadRequests(manual=false){
  catch(e){$("queueStatus").textContent=e.message}
  finally{queueBusy=false}
 }
+
+let currentRole="user";
+const ownerOnly=()=>currentRole==="owner";
+async function findUsers(){
+ $("usersStatus").textContent="در حال جست‌وجو...";
+ try{
+  const d=await call("/v1/admin/users?q="+encodeURIComponent($("userQuery").value.trim()));
+  const root=$("userResults");root.replaceChildren();
+  for(const u of d.users){
+   const box=document.createElement("div");box.className="request";
+   const info=document.createElement("div");const phone=document.createElement("div");phone.className="phone";phone.textContent=u.phone_e164;
+   const meta=document.createElement("div");meta.className="tag";meta.textContent=(u.display_name||"بدون نام")+" · "+u.role+" · "+u.status;
+   info.append(phone,meta);
+   const actions=document.createElement("div");actions.className="row";
+   const level=document.createElement("input");level.type="number";level.min="1";level.max="1000";level.value="1";level.style.width="82px";level.title="سطح کاربر";
+   const save=document.createElement("button");save.textContent="ثبت سطح";save.onclick=async()=>{try{await call("/v1/admin/users/"+u.id+"/level",{method:"PATCH",body:JSON.stringify({level:Number(level.value)})});$("usersStatus").textContent="سطح کاربر ذخیره شد."}catch(e){$("usersStatus").textContent=e.message}};
+   actions.append(level,save);
+   if(ownerOnly()&&u.role!=="owner"){
+    const role=document.createElement("select");role.innerHTML="<option value='user'>کاربر</option><option value='admin'>ادمین با دسترسی ویژه</option>";role.value=u.role;
+    const setRole=document.createElement("button");setRole.className="secondary";setRole.textContent="ثبت نقش";setRole.onclick=async()=>{try{await call("/v1/owner/users/"+u.id+"/role",{method:"PATCH",body:JSON.stringify({role:role.value})});$("usersStatus").textContent="نقش کاربر تغییر کرد؛ دسترسی‌ها به‌روز شدند.";findUsers()}catch(e){$("usersStatus").textContent=e.message}};
+    actions.append(role,setRole);
+    const delta=document.createElement("input");delta.type="number";delta.placeholder="Stars ±";delta.style.width="90px";
+    const grant=document.createElement("button");grant.textContent="ارسال Stars";grant.onclick=async()=>{try{await call("/v1/admin/users/"+u.id+"/stars",{method:"POST",body:JSON.stringify({delta:Number(delta.value),reason:"Owner-issued Stars grant"})});$("usersStatus").textContent="Stars ثبت شد."}catch(e){$("usersStatus").textContent=e.message}};
+    actions.append(delta,grant);
+   }
+   box.append(info,actions);root.append(box);
+  }
+  $("usersStatus").textContent=d.users.length+" کاربر پیدا شد.";
+ }catch(e){$("usersStatus").textContent=e.message}
+}
+$("searchUsersBtn").onclick=findUsers;
+$("createEventBtn").onclick=async()=>{try{await call("/v1/admin/events",{method:"POST",body:JSON.stringify({title:$("eventTitle").value.trim(),body:$("eventBody").value.trim(),startsAt:$("eventStarts").value.trim()})});$("eventStatus").textContent="رویداد منتشر شد."}catch(e){$("eventStatus").textContent=e.message}};
+$("officialBtn").onclick=async()=>{if(!ownerOnly()){ $("officialStatus").textContent="فقط مالک مجاز است.";return}try{await call("/v1/owner/channels/"+$("officialChannelId").value.trim()+"/official",{method:"POST",body:"{}"});$("officialStatus").textContent="کانال رسمی تنظیم شد."}catch(e){$("officialStatus").textContent=e.message}};
+$("assignUsernameBtn").onclick=async()=>{if(!ownerOnly()){ $("usernameStatus").textContent="فقط مالک مجاز است.";return}try{await call("/v1/owner/usernames/assign",{method:"POST",body:JSON.stringify({username:$("reservedUsername").value.trim(),userId:$("reservedUserId").value.trim()})});$("usernameStatus").textContent="شناسه اختصاص داده شد."}catch(e){$("usernameStatus").textContent=e.message}};
 $("loadBtn").onclick=()=>loadRequests(true);
 $("logoutBtn").onclick=()=>{token="";sessionStorage.removeItem("tgmx_admin_token");showDashboard()};
 showDashboard();
+if(token){call("/v1/me").then(u=>{currentRole=u.role||"user"}).catch(()=>{});}
 setInterval(()=>loadRequests(false),8000);
 </script></body></html>
