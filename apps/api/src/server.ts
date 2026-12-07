@@ -8,8 +8,9 @@ import argon2 from "argon2";
 import { Pool } from "pg";
 import { giftRoutes } from "./routes/gifts.js";
 import { communityRoutes } from "./routes/community.js";
+import { platformRoutes } from "./routes/platform.js";
 
-type Role = "user" | "admin";
+type Role = "user" | "admin" | "owner";
 type JwtUser = { sub: string; role: Role };
 
 declare module "@fastify/jwt" {
@@ -90,13 +91,34 @@ async function requireAdmin(request: FastifyRequest, reply: FastifyReply): Promi
   const account = await pool.query<{ role: Role }>(
     "SELECT role FROM users WHERE id = $1 AND status = 'active'", [request.user.sub]
   );
-  if (!account.rowCount || account.rows[0]!.role !== "admin") {
+  if (!account.rowCount || !["admin", "owner"].includes(account.rows[0]!.role)) {
     await reply.code(403).send({ error: "forbidden" });
+  }
+}
+
+// Optional one-time bootstrap: set OWNER_PHONE_E164 to the already-provisioned owner account.
+if (process.env.OWNER_PHONE_E164) {
+  const ownerPhone = process.env.OWNER_PHONE_E164;
+  if (!/^\\+[1-9][0-9]{7,14}$/.test(ownerPhone)) throw new Error("OWNER_PHONE_E164 must be a valid E.164 phone");
+  await pool.query(
+    "UPDATE users SET role = 'owner', stars_unlimited = true, premium_unlimited = true, updated_at = now() WHERE phone_e164 = $1 AND status = 'active'",
+    [ownerPhone]
+  );
+}
+async function requireOwner(request: FastifyRequest, reply: FastifyReply): Promise<void> {
+  await authenticate(request, reply);
+  if (reply.sent) return;
+  const account = await pool.query<{ role: Role }>(
+    "SELECT role FROM users WHERE id = $1 AND status = 'active'", [request.user.sub]
+  );
+  if (!account.rowCount || account.rows[0]!.role !== "owner") {
+    await reply.code(403).send({ error: "owner_only" });
   }
 }
 
 await app.register(giftRoutes, { pool, authenticate, requireAdmin });
 await app.register(communityRoutes, { pool, authenticate });
+await app.register(platformRoutes, { pool, authenticate, requireAdmin, requireOwner });
 
 app.get("/health", async () => ({
   status: "ok", service: "tgmx-api", timestamp: new Date().toISOString()
