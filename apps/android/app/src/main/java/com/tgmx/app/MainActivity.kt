@@ -77,11 +77,11 @@ private data class ChatItem(
 )
 
 private val sampleChats = listOf(
-    ChatItem("گروه توسعه TGMX", "نسخه جدید رابط کاربری آماده شد ✨", "۱۲:۴۸", 3, "T", true),
+    ChatItem("گروه توسعه ZXERGRAM", "نسخه جدید رابط کاربری آماده شد ✨", "۱۲:۴۸", 3, "T", true),
     ChatItem("آرمان", "فایل طراحی رو بررسی کردم", "۱۱:۲۶", 0, "آ", true),
     ChatItem("تیم محصول", "جلسه طراحی پنل ادمین", "دیروز", 1, "P", false),
     ChatItem("سارا", "عالیه، منتظر نسخه بعدی‌ام", "دیروز", 0, "س", false),
-    ChatItem("اطلاع‌رسانی TGMX", "به فضای مستقل خودت خوش اومدی", "شنبه", 0, "✦", false)
+    ChatItem("اطلاع‌رسانی ZXERGRAM", "به فضای مستقل خودت خوش اومدی", "شنبه", 0, "✦", false)
 )
 
 @Composable
@@ -99,7 +99,7 @@ private fun LoginScreen(onAuthenticated: (String, String) -> Unit) {
     val scope = rememberCoroutineScope()
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(Modifier.fillMaxSize().background(Night).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
-            Text("TGMX", color = Cyan, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+            Text("ZXERGRAM", color = Cyan, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
             Text("ورود به فضای مستقل گفتگوها", color = MainText, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Text(if (activationMode) "کد یک‌بارمصرفی را وارد کن که مدیر برای حسابت ساخته است." else "با شماره و رمز حساب TGMX وارد شو.", color = MutedText, fontSize = 12.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -219,7 +219,7 @@ private fun ChatList(token: String, realtimeSignal: Int, onOpen: (ChatItem) -> U
             for (i in 0 until result.length()) {
                 val item = result.optJSONObject(i) ?: continue
                 val last = item.optJSONObject("last_message")
-                val title = item.optString("title").takeIf { it.isNotBlank() } ?: "گفتگوی TGMX"
+                val title = item.optString("title").takeIf { it.isNotBlank() } ?: "گفتگوی ZXERGRAM"
                 mapped += ChatItem(name = title, message = last?.optString("body") ?: "هنوز پیامی ارسال نشده",
                     time = last?.optString("createdAt")?.take(16)?.replace("T", " ") ?: "",
                     unread = 0, initials = title.take(1), online = false, id = item.optString("id"))
@@ -241,8 +241,8 @@ private fun ChatList(token: String, realtimeSignal: Int, onOpen: (ChatItem) -> U
                 Icon(Icons.Filled.Bolt, null, tint = Cyan)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("TGMX مستقل؛ ارتباط بدون مرز", color = MainText, fontWeight = FontWeight.SemiBold)
-                    Text("گفتگوهای دریافت‌شده از سرور اختصاصی", color = MutedText, fontSize = 11.sp)
+                    Text("ZXERGRAM؛ ارتباط مستقل", color = MainText, fontWeight = FontWeight.SemiBold)
+                    Text("گفتگوهای دریافت‌شده از سرور اختصاصی ZXERGRAM", color = MutedText, fontSize = 11.sp)
                 }
             }
         }
@@ -593,7 +593,7 @@ private fun ProfilePage(onAdmin: () -> Unit, onLogout: () -> Unit, isAdmin: Bool
                 Spacer(Modifier.height(12.dp))
                 Text(account?.optString("displayName")?.ifBlank { "کاربر TGMX" } ?: "در حال دریافت حساب…", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(account?.optString("phone") ?: "", color = Cyan, fontSize = 13.sp)
-                Text(if (account?.optString("role") == "admin") "مدیر TGMX" else "حساب مستقل TGMX", color = MutedText, fontSize = 11.sp)
+                Text(if (account?.optString("role") == "admin") "مدیر ZXERGRAM" else "حساب مستقل ZXERGRAM", color = MutedText, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(26.dp))
@@ -609,7 +609,7 @@ private fun ProfilePage(onAdmin: () -> Unit, onLogout: () -> Unit, isAdmin: Bool
                 Icon(Icons.Filled.Stars, null, tint = Violet, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("موجودی TGMX Stars", color = MainText, fontWeight = FontWeight.SemiBold)
+                    Text("موجودی ZXERGRAM Stars", color = MainText, fontWeight = FontWeight.SemiBold)
                     Text(starsError ?: (starsBalance + " Stars"), color = if (starsError == null) Cyan else Color(0xFFFF8B8B), fontSize = 12.sp)
                 }
                 IconButton(onClick = { starsRefresh++ }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = Cyan) }
