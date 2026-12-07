@@ -36,7 +36,9 @@ export const communityRoutes: FastifyPluginAsync<CommunityOptions> = async (app,
              updated_at = now()
            WHERE id = $1
            RETURNING id, phone_e164 AS phone, display_name AS "displayName",
-                     username, bio, avatar_url AS "avatarUrl"`,
+                     username, bio, avatar_url AS "avatarUrl",
+                     badge_verified AS "verified", badge_major AS "major",
+                     badge_official AS "official", badge_creator AS "creator"`,
           [request.user.sub, displayName ?? null, username !== undefined, username?.trim() || null,
            bio ?? null, avatarUrl !== undefined, avatarUrl ?? null]
         );
