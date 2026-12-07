@@ -28,6 +28,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
@@ -506,7 +508,17 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     }
 
     if (showStickerPicker) {
-        ZestickerManagerDialog(api, token, onDismiss = { showStickerPicker = false })
+        ZestickerManagerDialog(api, token, onDismiss = { showStickerPicker = false }, onSendSticker = { sticker ->
+            val active = selected
+            if (active != null) scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { api.sendMessage(token, active.id, "sticker:${sticker.id}") }
+                    messages = withContext(Dispatchers.IO) { api.messages(token, active.id) }
+                    refreshInbox()
+                    showStickerPicker = false
+                } catch (e: Exception) { error = e.message ?: "ارسال استیکر ناموفق بود." }
+            }
+        })
     }
 
     if (forwardingMessage != null) {
@@ -602,7 +614,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                             modifier = Modifier.padding(vertical = 4.dp).widthIn(max = 300.dp)
                         ) {
                             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                if (message.body.startsWith("sticker:")) Text(message.body.removePrefix("sticker:"), color = Color.White, fontSize = 42.sp) else Text(message.body, color = Color.White)
+                                if (message.body.startsWith("sticker:")) StickerMessage(api, token, message.body.removePrefix("sticker:")) else Text(message.body, color = Color.White)
                                 message.attachments.forEach { attachment ->
                                     TextButton(onClick = {
                                         scope.launch {
@@ -1186,12 +1198,33 @@ private fun GiftCollectionDialog(api: TgmApi, token: String, onDismiss: () -> Un
 
 
 @Composable
-private fun ZestickerManagerDialog(api: TgmApi, token: String, onDismiss: () -> Unit) {
+private fun StickerMessage(api: TgmApi, token: String, stickerId: String) {
+    var media by remember(stickerId) { mutableStateOf<TgmStickerMedia?>(null) }
+    var failed by remember(stickerId) { mutableStateOf(false) }
+    val context = LocalContext.current
+    LaunchedEffect(stickerId) {
+        runCatching { withContext(Dispatchers.IO) { api.stickerMedia(token, stickerId) } }
+            .onSuccess { media = it }.onFailure { failed = true }
+    }
+    when {
+        media == null && !failed -> CircularProgressIndicator(Modifier.size(28.dp), color = Color(0xFF67D5C2))
+        media?.contentType?.startsWith("image/") == true -> AsyncImage(model = media!!.url, contentDescription = media!!.filename,
+            contentScale = ContentScale.Fit, modifier = Modifier.sizeIn(maxWidth = 180.dp, maxHeight = 180.dp))
+        media != null -> TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(media!!.url))) }) {
+            Text("استیکر متحرک · باز کردن", color = Color(0xFF67D5C2))
+        }
+        else -> Text("استیکر در دسترس نیست", color = Color(0xFFFF8D8D), fontSize = 12.sp)
+    }
+}
+@Composable
+private fun ZestickerManagerDialog(api: TgmApi, token: String, onDismiss: () -> Unit, onSendSticker: (TgmStickerItem) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var packs by remember { mutableStateOf<List<TgmStickerPack>>(emptyList()) }
     var publicPacks by remember { mutableStateOf<List<TgmStickerPack>>(emptyList()) }
     var installedPacks by remember { mutableStateOf<List<TgmStickerPack>>(emptyList()) }
+    var selectedItems by remember { mutableStateOf<List<TgmStickerItem>>(emptyList()) }
+    var viewingPack by remember { mutableStateOf<TgmStickerPack?>(null) }
     var title by remember { mutableStateOf("") }
     var shortName by remember { mutableStateOf("") }
     var selectedPackId by remember { mutableStateOf<String?>(null) }
@@ -1350,7 +1383,40 @@ private fun ZestickerManagerDialog(api: TgmApi, token: String, onDismiss: () -> 
                 }
 
                 Spacer(Modifier.height(14.dp))
-                Text("پک‌های عمومی", color = Color(0xFF67D5C2), fontWeight = FontWeight.Bold)
+                Text("استیکرهای نصب‌شده · برای ارسال انتخاب کن", color = Color(0xFF67D5C2), fontWeight = FontWeight.Bold)
+installedPacks.forEach { pack ->
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(pack.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("${pack.stickerCount} استیکر", color = Color(0xFF91A4B9), fontSize = 10.sp)
+        }
+        TextButton(onClick = {
+            scope.launch {
+                busy = true
+                try { selectedItems = withContext(Dispatchers.IO) { api.stickerPackItems(token, pack.id) }; viewingPack = pack }
+                catch (e: Exception) { error = e.message ?: "بارگذاری استیکرها ناموفق بود." }
+                finally { busy = false }
+            }
+        }) { Text("مشاهده") }
+        TextButton(onClick = {
+            scope.launch {
+                try { withContext(Dispatchers.IO) { api.uninstallStickerPack(token, pack.id) }; reload() }
+                catch (e: Exception) { error = e.message ?: "حذف پک ناموفق بود." }
+            }
+        }) { Text("حذف") }
+    }
+}
+if (viewingPack != null) {
+    Text("محتویات ${viewingPack!!.title}", color = Color.White, fontWeight = FontWeight.Bold)
+    selectedItems.forEach { sticker ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(sticker.filename, color = Color(0xFFCBD5E1), modifier = Modifier.weight(1f), fontSize = 11.sp)
+            Button(onClick = { onSendSticker(sticker) }) { Text("ارسال") }
+        }
+    }
+}
+
+Text("پک‌های عمومی", color = Color(0xFF67D5C2), fontWeight = FontWeight.Bold)
                 if (publicPacks.isEmpty()) Text("فعلاً پک عمومی منتشرشده‌ای وجود ندارد.", color = Color(0xFF91A4B9), fontSize = 12.sp)
                 publicPacks.filter { item -> packs.none { it.id == item.id } }.forEach { pack ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
