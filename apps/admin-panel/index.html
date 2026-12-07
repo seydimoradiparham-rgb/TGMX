@@ -23,15 +23,16 @@ button{border:0;border-radius:11px;background:var(--teal);color:#06201d;font-wei
 </section>
 <section id="dashboard" class="hidden">
 <div class="grid">
-<article class="card"><h2>ساخت حساب کاربر</h2><p class="hint">شماره را در فهرست مجاز قرار بده. کاربر بعداً از اپ درخواست کد می‌کند.</p>
-<label>شماره تلفن کاربر</label><input id="newPhone" type="tel" placeholder="+98912..." dir="ltr">
+<article class="card"><h2>ساخت حساب و تعیین کد ورود</h2><p class="hint">شماره و کد فعال‌سازی را خودت تعیین می‌کنی. بعد از ساخت حساب، همین دو مورد را به صاحب حساب می‌دهی؛ کاربر نیازی به درخواست کد یا پیامک ندارد.</p>
+<label>شماره تلفن کاربر</label><input id="newPhone" type="tel" placeholder="+98912..." dir="ltr" autocomplete="off">
+<label>کد ورود ۸ رقمی</label><input id="newActivationCode" type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="مثلاً 12345678" dir="ltr" autocomplete="off">
 <label>نام نمایشی (اختیاری)</label><input id="newName" type="text" maxlength="60" placeholder="نام کاربر">
-<button id="createBtn">ایجاد حساب</button><div id="createStatus" class="status"></div>
+<label>اعتبار کد</label><select id="codeExpiry"><option value="24">۲۴ ساعت</option><option value="48">۴۸ ساعت</option><option value="72">۳ روز</option><option value="168">۷ روز</option></select>
+<button id="createBtn">ساخت حساب و ثبت کد</button><div id="createStatus" class="status"></div>
 </article>
-<article class="card"><h2>درخواست‌های ورود</h2><p class="hint">با دریافت درخواست‌ها، کدها فقط یک‌بار نمایش داده می‌شوند. آن‌ها را فقط به صاحب همان شماره بده.</p>
-<div class="row"><button id="loadBtn">نمایش درخواست‌های جدید</button><button class="secondary" id="logoutBtn">خروج</button></div><div id="queueStatus" class="status"></div>
+<article class="card"><h2>نشست مدیریت</h2><p class="hint">ورود مدیر با حساب امن پنل انجام می‌شود. از اشتراک‌گذاری رمز مدیر خودداری کن.</p>
+<div class="row"><button class="secondary" id="logoutBtn">خروج از پنل</button></div>
 </article>
-<article class="card wide"><h2>کدهای آماده تحویل</h2><div id="requests"><p class="hint">هنوز درخواستی دریافت نشده است.</p></div></article>
 <article class="card"><h2>مدیریت سطح و نقش کاربران</h2><p class="hint">با شماره یا نام نمایشی جست‌وجو کن؛ سطح را تنظیم کن و در صورت مالک بودن، مدیر جدید بساز.</p>
 <label>جست‌وجوی کاربر</label><input id="userQuery" placeholder="شماره یا نام نمایشی">
 <button id="searchUsersBtn">جست‌وجو</button><div id="userResults"></div><div id="usersStatus" class="status"></div>
@@ -78,16 +79,16 @@ async function call(path,options={}){
 
 function showDashboard(){ $("login").classList.toggle("hidden",!!token);$("dashboard").classList.toggle("hidden",!token)}
 $("loginBtn").onclick=async()=>{base=$("api").value.trim().replace(/\/$/,"");$("loginStatus").textContent="در حال ورود...";try{const d=await call("/v1/auth/login",{method:"POST",body:JSON.stringify({phone:$("adminPhone").value.trim(),password:$("adminPassword").value})});if(!["admin","owner"].includes(d.user?.role))throw new Error("این حساب دسترسی مدیر ندارد.");currentRole=d.user.role;token=d.accessToken;refreshToken=d.refreshToken||"";sessionStorage.setItem("tgmx_admin_token",token);sessionStorage.setItem("tgmx_admin_refresh",refreshToken);sessionStorage.setItem("tgmx_admin_api",base);showDashboard();$("loginStatus").textContent=""}catch(e){$("loginStatus").textContent=e.message}};
-$("createBtn").onclick=async()=>{ $("createStatus").textContent="در حال ایجاد حساب...";try{const d=await call("/v1/admin/users",{method:"POST",body:JSON.stringify({phone:$("newPhone").value.trim(),displayName:$("newName").value.trim()})});$("createStatus").textContent="حساب ساخته شد: "+d.user.phone+" · اکنون کاربر می‌تواند درخواست کد بدهد.";$("newPhone").value="";$("newName").value=""}catch(e){$("createStatus").textContent=e.message}};
-let queueBusy=false;
-async function loadRequests(manual=false){
- if(!token||queueBusy)return;
- if(manual&&!confirm("کدهای جدید فقط همین یک‌بار نمایش داده می‌شوند. ادامه می‌دهی؟"))return;
- queueBusy=true;$("queueStatus").textContent="در حال بررسی درخواست‌ها...";
- try{const d=await call("/v1/admin/activation-requests");if(d.requests?.length){for(const item of d.requests){const box=document.createElement("div");box.className="request";const details=document.createElement("div");const phone=document.createElement("div");phone.className="phone";phone.textContent=item.phone;const meta=document.createElement("div");meta.className="tag";meta.textContent=(item.displayName||"بدون نام")+" · اعتبار تا "+new Date(item.expiresAt).toLocaleTimeString("fa-IR");details.append(phone,meta);const code=document.createElement("div");code.className="code";code.textContent=item.code;box.append(details,code);const remaining=new Date(item.expiresAt).getTime()-Date.now();if(remaining>0)setTimeout(()=>{code.textContent="منقضی شد";code.classList.remove("code")},remaining);$("requests").prepend(box)}}$("queueStatus").textContent=d.requests.length?d.requests.length+" درخواست جدید دریافت شد.":"درخواست جدیدی وجود ندارد."}
- catch(e){$("queueStatus").textContent=e.message}
- finally{queueBusy=false}
-}
+$("createBtn").onclick=async()=>{
+ $("createStatus").textContent="در حال ساخت حساب و ثبت کد...";
+ const phone=$("newPhone").value.trim();
+ const activationCode=$("newActivationCode").value.trim();
+ try{
+  const d=await call("/v1/admin/users",{method:"POST",body:JSON.stringify({phone,activationCode,displayName:$("newName").value.trim(),expiresInHours:Number($("codeExpiry").value)})});
+  $("createStatus").textContent="حساب ساخته شد: "+d.user.phone+" · کد ورود: "+activationCode+" · این کد را فقط به صاحب شماره تحویل بده.";
+  $("newPhone").value="";$("newActivationCode").value="";$("newName").value="";
+ }catch(e){$("createStatus").textContent=e.message}
+};
 
 let currentRole="user";
 const ownerOnly=()=>currentRole==="owner";
@@ -150,9 +151,7 @@ $("searchUsersBtn").onclick=findUsers;
 $("createEventBtn").onclick=async()=>{try{await call("/v1/admin/events",{method:"POST",body:JSON.stringify({title:$("eventTitle").value.trim(),body:$("eventBody").value.trim(),startsAt:$("eventStarts").value.trim()})});$("eventStatus").textContent="رویداد منتشر شد."}catch(e){$("eventStatus").textContent=e.message}};
 $("officialBtn").onclick=async()=>{if(!ownerOnly()){ $("officialStatus").textContent="فقط مالک مجاز است.";return}try{await call("/v1/owner/channels/"+$("officialChannelId").value.trim()+"/official",{method:"POST",body:"{}"});$("officialStatus").textContent="کانال رسمی تنظیم شد."}catch(e){$("officialStatus").textContent=e.message}};
 $("assignUsernameBtn").onclick=async()=>{if(!ownerOnly()){ $("usernameStatus").textContent="فقط مالک مجاز است.";return}try{await call("/v1/owner/usernames/assign",{method:"POST",body:JSON.stringify({username:$("reservedUsername").value.trim(),userId:$("reservedUserId").value.trim()})});$("usernameStatus").textContent="شناسه اختصاص داده شد."}catch(e){$("usernameStatus").textContent=e.message}};
-$("loadBtn").onclick=()=>loadRequests(true);
 $("logoutBtn").onclick=async()=>{if(refreshToken){try{await fetch(base.replace(/\/$/,"")+"/v1/auth/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refreshToken})})}catch{}}token="";refreshToken="";sessionStorage.removeItem("tgmx_admin_token");sessionStorage.removeItem("tgmx_admin_refresh");showDashboard()};
 showDashboard();
 if(token){call("/v1/me").then(u=>{currentRole=u.role||"user"}).catch(()=>{});}
-setInterval(()=>loadRequests(false),8000);
 </script></body></html>
