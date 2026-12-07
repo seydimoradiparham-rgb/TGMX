@@ -164,7 +164,7 @@ The repository bridge and upstream source analysis are groundwork, not a claim t
 
 A ZXERGRAM-owned `ZxergramNativeHostActivity` now exists in the adapter module and is registered as a non-exported Activity. It restores the encrypted session, routes unauthenticated users to the administrator-issued phone/code login, loads the inbox, searches users, creates direct conversations, opens message history, sends text messages, and marks conversations read. It uses only ZXERGRAM auth/messaging gateways and does not initialize Telegram account state.
 
-This host is deliberately a separate integration harness, not a claim that the preserved Telegram UI has been migrated. It is not yet the app launcher, is not device-tested, and has not passed Android compilation. Its simple native views do not satisfy the final Telegram-UI-preservation requirement. The next step is to extract the upstream inbox/chat presentation from Telegram-specific data types and bind those same screens to the ZXERGRAM repository, after a reliable Android build is available.
+This host is deliberately a separate integration harness, not a claim that the preserved Telegram UI has been migrated. The CI branding overlay now redirects the enabled Telegram launcher alias to this host, but that routing has not yet been verified in a successfully built APK or on a device. Its simple native views do not satisfy the final Telegram-UI-preservation requirement. The next step is to extract the upstream inbox/chat presentation from Telegram-specific data types and bind those same screens to the ZXERGRAM repository, after a reliable Android build is available.
 
 
 ## Native host: group creation
@@ -181,7 +181,7 @@ The independent host now authenticates a WSS connection to `GET /v1/realtime` af
 
 The adapter Gradle module now depends on the pinned upstream `:TMessagesProj` project, and `ZxergramNativeHostActivity` uses Telegram's own `org.telegram.ui.ActionBar.ActionBar` for the inbox, chat, new-conversation and configuration/error headers. This is a real upstream UI widget, not a Compose imitation. The screen data, authentication and navigation remain ZXERGRAM-owned; the host does not create `TLRPC` users or initialize `ConnectionsManager`.
 
-This is only the first visual integration slice. The list rows, message timeline, composer, contextual menus, gestures and navigation still use the temporary host implementation and must be replaced with their upstream UI equivalents in staged work. The upstream `DialogCell` itself accepts `TLRPC.Dialog` / `MessageObject`, so it cannot safely be fed fabricated Telegram models; a ZXERGRAM-native row adapter using the same upstream theme, avatar and layout primitives is required.
+The host now uses upstream Telegram `RecyclerListView`/`SelectionAdapter` for inbox and chat history and `EditTextBoldCursor` for the composer. ZXERGRAM DTOs remain separate from Telegram protocol state. The message bubble rendering and complete contextual menus, gestures, and navigation are still not pixel-identical to Telegram's original `ChatActivity`. The upstream `DialogCell` itself accepts `TLRPC.Dialog` / `MessageObject`, so it cannot safely be fed fabricated Telegram models; a ZXERGRAM-native row adapter using the same upstream theme, avatar and layout primitives is required.
 
 
 ## ZXERGRAM-native inbox row using upstream Telegram UI primitives
