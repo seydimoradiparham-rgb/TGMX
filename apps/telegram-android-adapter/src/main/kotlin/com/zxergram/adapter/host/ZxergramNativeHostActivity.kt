@@ -265,7 +265,7 @@ class ZxergramNativeHostActivity : Activity() {
         messages.adapter = adapter
         messages.setOnItemLongClickListener(object : RecyclerListView.OnItemLongClickListener {
             override fun onItemClick(view: View, position: Int): Boolean {
-                adapter.items.getOrNull(position)?.let { showMessageActions(conversationId, it, adapter) }
+                adapter.items.getOrNull(position)?.let { showMessageActions(conversationId, it, adapter, view) }
                 return true
             }
         })
@@ -422,9 +422,9 @@ class ZxergramNativeHostActivity : Activity() {
     private fun showMessageActions(
         conversationId: String,
         message: com.zxergram.adapter.messaging.ZxergramMessage,
-        adapter: MessageAdapter
+        adapter: MessageAdapter,
+        anchor: View
     ) {
-        val anchor = root.findFocus() ?: root
         val menu = android.widget.PopupMenu(this, anchor)
         menu.menu.add(0, 1, 0, "واکنش ❤️")
         val mine = message.senderId == accountId
