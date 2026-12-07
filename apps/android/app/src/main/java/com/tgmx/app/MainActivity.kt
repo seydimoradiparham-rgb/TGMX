@@ -81,7 +81,7 @@ private val sampleChats = listOf(
 )
 
 @Composable
-private fun LoginScreen(onAuthenticated: (String) -> Unit) {
+private fun LoginScreen(onAuthenticated: (String, String) -> Unit) {
     var phone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -100,7 +100,7 @@ private fun LoginScreen(onAuthenticated: (String) -> Unit) {
                 busy = true
                 error = null
                 scope.launch {
-                    try { onAuthenticated(TGMXApi.login(phone.trim(), password).getString("accessToken")) }
+                    try { val response = TGMXApi.login(phone.trim(), password); onAuthenticated(response.getString("accessToken"), response.getJSONObject("user").optString("role", "user")) }
                     catch (e: Exception) { error = e.message ?: "ورود ناموفق بود" }
                     finally { busy = false }
                 }
@@ -115,8 +115,9 @@ private fun LoginScreen(onAuthenticated: (String) -> Unit) {
 @Composable
 private fun TGMXRoot() {
     var accessToken by remember { mutableStateOf<String?>(null) }
+    var accountRole by remember { mutableStateOf("user") }
     if (accessToken == null) {
-        LoginScreen(onAuthenticated = { accessToken = it })
+        LoginScreen(onAuthenticated = { token, role -> accessToken = token; accountRole = role })
         return
     }
     var tab by remember { mutableStateOf("chats") }
@@ -126,7 +127,7 @@ private fun TGMXRoot() {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         when {
             selectedChat != null -> ChatScreen(chat = selectedChat!!, onBack = { selectedChat = null })
-            showAdmin -> AdminDashboard(onBack = { showAdmin = false })
+            showAdmin && accountRole == "admin" -> AdminDashboard(onBack = { showAdmin = false })
             else -> Scaffold(
                 containerColor = Night,
                 bottomBar = {
@@ -147,7 +148,7 @@ private fun TGMXRoot() {
                         "chats" -> ChatList(onOpen = { selectedChat = it })
                         "contacts" -> SimplePage("مخاطبین", "مخاطبین TGMX در این بخش نمایش داده می‌شوند.")
                         "shop" -> StorePage()
-                        else -> ProfilePage(onAdmin = { showAdmin = true })
+                        else -> ProfilePage(onAdmin = { showAdmin = true }, isAdmin = accountRole == "admin")
                     }
                 }
             }
@@ -311,7 +312,7 @@ private fun StoreTile(title: String, subtitle: String, icon: androidx.compose.ui
 }
 
 @Composable
-private fun ProfilePage(onAdmin: () -> Unit) {
+private fun ProfilePage(onAdmin: () -> Unit, isAdmin: Boolean) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         TopHeader("پروفایل", "مدیریت هویت و حریم خصوصی")
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -330,12 +331,13 @@ private fun ProfilePage(onAdmin: () -> Unit) {
         StoreTile("گیفت‌های من", "دارایی‌ها و هدیه‌های دریافت‌شده", Icons.Filled.CardGiftcard)
         StoreTile("دستگاه‌ها و نشست‌ها", "مدیریت ورودهای فعال", Icons.Filled.Devices)
         Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = onAdmin, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Violet)) {
-            Icon(Icons.Filled.AdminPanelSettings, null)
-            Spacer(Modifier.width(8.dp))
-            Text("پیش‌نمایش پنل مدیریت")
+        if (isAdmin) {
+            OutlinedButton(onClick = onAdmin, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Violet)) {
+                Icon(Icons.Filled.AdminPanelSettings, null)
+                Spacer(Modifier.width(8.dp))
+                Text("ورود به پنل مدیریت")
+            }
         }
-        Text("این دکمه صرفاً برای نمایش طراحی است؛ نسخه واقعی باید دسترسی ادمین را از سرور دریافت کند.", color = MutedText, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
