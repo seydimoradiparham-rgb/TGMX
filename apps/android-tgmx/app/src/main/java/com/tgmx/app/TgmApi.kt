@@ -37,11 +37,21 @@ data class TgmEvent(val id: String, val title: String, val body: String, val sta
 data class TgmGift(val id: String, val serialNumber: String, val title: String, val artworkKey: String)
 
 class TgmApi(baseUrl: String) {
-    private val base = baseUrl.trimEnd('/') + "/"
+    @Volatile private var base = baseUrl.trimEnd('/') + "/"
     private val client = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS)
         .callTimeout(25, TimeUnit.SECONDS).build()
     private val jsonType = "application/json; charset=utf-8".toMediaType()
+    fun currentBaseUrl(): String = base
+
+    fun setBaseUrl(value: String) {
+        val normalized = value.trim().trimEnd('/') + "/"
+        val parsed = runCatching { normalized.toHttpUrl() }.getOrElse {
+            throw IllegalArgumentException("آدرس سرور معتبر نیست.")
+        }
+        require(parsed.isHttps) { "آدرس سرور باید با HTTPS شروع شود." }
+        base = normalized
+    }
 
     fun requestCode(phone: String) {
         post("v1/auth/request-code", JSONObject().put("phone", normalizePhone(phone)))
