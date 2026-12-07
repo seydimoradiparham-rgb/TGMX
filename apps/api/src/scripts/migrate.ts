@@ -26,7 +26,8 @@ const migrations = [
   { id: "016_refresh_token_rotation", file: new URL("../../db/migrations/016_refresh_token_rotation.sql", import.meta.url) },
   { id: "017_push_devices", file: new URL("../../db/migrations/017_push_devices.sql", import.meta.url) },
   { id: "018_push_outbox", file: new URL("../../db/migrations/018_push_outbox.sql", import.meta.url) },
-  { id: "019_xp_progression", file: new URL("../../db/migrations/019_xp_progression.sql", import.meta.url) }
+  { id: "019_xp_progression", file: new URL("../../db/migrations/019_xp_progression.sql", import.meta.url) },
+  { id: "020_media_quotas_cleanup", file: new URL("../../db/migrations/020_media_quotas_cleanup.sql", import.meta.url) }
 ];
 
 try {
