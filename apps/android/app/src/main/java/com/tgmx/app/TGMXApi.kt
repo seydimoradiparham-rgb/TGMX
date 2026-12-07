@@ -115,6 +115,12 @@ object TGMXApi {
         request("POST", "/v1/conversations", token = token,
             body = JSONObject().put("kind", "direct").put("memberIds", org.json.JSONArray().put(memberId)))
     }
+    suspend fun createGroupConversation(token: String, memberIds: List<String>, title: String): JSONObject = withContext(Dispatchers.IO) {
+        val members = org.json.JSONArray()
+        memberIds.distinct().forEach { members.put(it) }
+        request("POST", "/v1/conversations", token = token,
+            body = JSONObject().put("kind", "group").put("title", title.trim()).put("memberIds", members))
+    }
     suspend fun conversations(token: String): org.json.JSONArray = withContext(Dispatchers.IO) {
         request("GET", "/v1/conversations", token = token).optJSONArray("conversations") ?: org.json.JSONArray()
     }
