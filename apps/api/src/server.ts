@@ -678,6 +678,167 @@ app.post<{ Params: { id: string } }>("/v1/conversations/:id/read", { preHandler:
   return { markedRead: result.rows.reduce((n, row) => n + Number(row.count), 0) };
 });
 
+
+const allowedMessageReactions = ["👍", "❤️", "😂", "😮", "😢", "🔥", "👏", "🎉"] as const;
+
+app.get<{ Params: { messageId: string } }>(
+  "/v1/messages/:messageId/reactions",
+  {
+    preHandler: authenticate,
+    schema: {
+      params: {
+        type: "object", additionalProperties: false, required: ["messageId"],
+        properties: { messageId: { type: "string", format: "uuid" } }
+      }
+    }
+  },
+  async (request, reply) => {
+    const member = await pool.query(
+      `SELECT 1
+       FROM messages m
+       JOIN conversation_members cm ON cm.conversation_id = m.conversation_id
+       WHERE m.id = $1 AND m.deleted_at IS NULL AND cm.user_id = $2`,
+      [request.params.messageId, request.user.sub]
+    );
+    if (!member.rowCount) return reply.code(404).send({ error: "message_not_found" });
+    const result = await pool.query(
+      `SELECT r.emoji, count(*)::int AS count,
+              bool_or(r.user_id = $2) AS "reactedByMe"
+       FROM message_reactions r
+       WHERE r.message_id = $1
+       GROUP BY r.emoji
+       ORDER BY count DESC, r.emoji ASC`,
+      [request.params.messageId, request.user.sub]
+    );
+    return { reactions: result.rows };
+  }
+);
+
+app.put<{ Params: { messageId: string }; Body: { emoji: string } }>(
+  "/v1/messages/:messageId/reactions",
+  {
+    preHandler: authenticate,
+    config: { rateLimit: { max: 60, timeWindow: "1 minute" } },
+    schema: {
+      params: {
+        type: "object", additionalProperties: false, required: ["messageId"],
+        properties: { messageId: { type: "string", format: "uuid" } }
+      },
+      body: {
+        type: "object", additionalProperties: false, required: ["emoji"],
+        properties: { emoji: { type: "string", enum: [...allowedMessageReactions] } }
+      }
+    }
+  },
+  async (request, reply) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const message = await client.query<{ conversation_id: string }>(
+        `SELECT m.conversation_id
+         FROM messages m
+         JOIN conversation_members cm ON cm.conversation_id = m.conversation_id
+         WHERE m.id = $1 AND m.deleted_at IS NULL AND cm.user_id = $2
+         FOR SHARE OF m`,
+        [request.params.messageId, request.user.sub]
+      );
+      if (!message.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({ error: "message_not_found" });
+      }
+      await client.query(
+        `INSERT INTO message_reactions(message_id, user_id, emoji)
+         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+        [request.params.messageId, request.user.sub, request.body.emoji]
+      );
+      const recipients = await client.query<{ user_id: string }>(
+        "SELECT user_id FROM conversation_members WHERE conversation_id = $1",
+        [message.rows[0]!.conversation_id]
+      );
+      await client.query("COMMIT");
+      const event = {
+        type: "message.reaction",
+        conversationId: message.rows[0]!.conversation_id,
+        messageId: request.params.messageId,
+        emoji: request.body.emoji,
+        userId: request.user.sub,
+        added: true
+      };
+      for (const recipient of recipients.rows) publishToUser(recipient.user_id, event);
+      return { added: true };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "Message reaction add failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally {
+      client.release();
+    }
+  }
+);
+
+app.delete<{ Params: { messageId: string }; Querystring: { emoji: string } }>(
+  "/v1/messages/:messageId/reactions",
+  {
+    preHandler: authenticate,
+    config: { rateLimit: { max: 60, timeWindow: "1 minute" } },
+    schema: {
+      params: {
+        type: "object", additionalProperties: false, required: ["messageId"],
+        properties: { messageId: { type: "string", format: "uuid" } }
+      },
+      querystring: {
+        type: "object", additionalProperties: false, required: ["emoji"],
+        properties: { emoji: { type: "string", enum: [...allowedMessageReactions] } }
+      }
+    }
+  },
+  async (request, reply) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const message = await client.query<{ conversation_id: string }>(
+        `SELECT m.conversation_id
+         FROM messages m
+         JOIN conversation_members cm ON cm.conversation_id = m.conversation_id
+         WHERE m.id = $1 AND m.deleted_at IS NULL AND cm.user_id = $2
+         FOR SHARE OF m`,
+        [request.params.messageId, request.user.sub]
+      );
+      if (!message.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({ error: "message_not_found" });
+      }
+      const removed = await client.query(
+        "DELETE FROM message_reactions WHERE message_id = $1 AND user_id = $2 AND emoji = $3",
+        [request.params.messageId, request.user.sub, request.query.emoji]
+      );
+      const recipients = await client.query<{ user_id: string }>(
+        "SELECT user_id FROM conversation_members WHERE conversation_id = $1",
+        [message.rows[0]!.conversation_id]
+      );
+      await client.query("COMMIT");
+      if (removed.rowCount) {
+        const event = {
+          type: "message.reaction",
+          conversationId: message.rows[0]!.conversation_id,
+          messageId: request.params.messageId,
+          emoji: request.query.emoji,
+          userId: request.user.sub,
+          added: false
+        };
+        for (const recipient of recipients.rows) publishToUser(recipient.user_id, event);
+      }
+      return { removed: Boolean(removed.rowCount) };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "Message reaction removal failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally {
+      client.release();
+    }
+  }
+);
+
 app.get<{ Params: { id: string } }>("/v1/conversations/:id/pin", { preHandler: authenticate }, async (request, reply) => {
   if (!await assertConversationMember(request.params.id, request.user.sub)) return reply.code(404).send({ error: "conversation_not_found" });
   const result = await pool.query(
