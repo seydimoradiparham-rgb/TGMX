@@ -7,6 +7,7 @@ import websocket from "@fastify/websocket";
 import argon2 from "argon2";
 import { Pool } from "pg";
 import { giftRoutes } from "./routes/gifts.js";
+import { communityRoutes } from "./routes/community.js";
 
 type Role = "user" | "admin";
 type JwtUser = { sub: string; role: Role };
@@ -95,6 +96,7 @@ async function requireAdmin(request: FastifyRequest, reply: FastifyReply): Promi
 }
 
 await app.register(giftRoutes, { pool, authenticate, requireAdmin });
+await app.register(communityRoutes, { pool, authenticate });
 
 app.get("/health", async () => ({
   status: "ok", service: "tgmx-api", timestamp: new Date().toISOString()
@@ -545,6 +547,14 @@ app.post<{ Params: { id: string }; Body: { body: string } }>("/v1/conversations/
     await client.query("BEGIN");
     const membership = await client.query("SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2 FOR SHARE", [request.params.id, request.user.sub]);
     if (!membership.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "conversation_not_found" }); }
+    const channelPermission = await client.query<{ role: string }>(
+      "SELECT cm.role FROM channel_members cm JOIN channel_details cd ON cd.conversation_id = cm.conversation_id WHERE cm.conversation_id = $1 AND cm.user_id = $2",
+      [request.params.id, request.user.sub]
+    );
+    if (channelPermission.rowCount && !["owner", "moderator"].includes(channelPermission.rows[0]!.role)) {
+      await client.query("ROLLBACK");
+      return reply.code(403).send({ error: "channel_post_permission_required" });
+    }
     const inserted = await client.query<MessageRow>("INSERT INTO messages (conversation_id, sender_id, body) VALUES ($1, $2, $3) RETURNING id, conversation_id, sender_id, body, created_at, edited_at", [request.params.id, request.user.sub, request.body.body.trim()]);
     const recipients = await client.query<{ user_id: string }>("SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2", [request.params.id, request.user.sub]);
     await client.query("COMMIT");
