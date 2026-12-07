@@ -9,7 +9,8 @@ if (!databaseUrl) throw new Error("DATABASE_URL must be configured");
 const pool = new Pool({ connectionString: databaseUrl });
 const migrations = [
   { id: "001_initial", file: new URL("../../db/migrations/001_initial.sql", import.meta.url) },
-  { id: "002_auth_hardening", file: new URL("../../db/migrations/002_auth_hardening.sql", import.meta.url) }
+  { id: "002_auth_hardening", file: new URL("../../db/migrations/002_auth_hardening.sql", import.meta.url) },
+  { id: "003_messaging_marketplace", file: new URL("../../db/migrations/003_messaging_marketplace.sql", import.meta.url) }
 ];
 
 try {
@@ -22,7 +23,7 @@ try {
       "SELECT 1 FROM schema_migrations WHERE id = $1", [migration.id]
     );
     if (alreadyApplied.rowCount) {
-      console.log(`Skipped \${migration.id} (already applied)`);
+      console.log(`Skipped ${migration.id} (already applied)`);
       continue;
     }
     const sql = await readFile(fileURLToPath(migration.file), "utf8");
@@ -32,7 +33,7 @@ try {
       await client.query(sql);
       await client.query("INSERT INTO schema_migrations (id) VALUES ($1)", [migration.id]);
       await client.query("COMMIT");
-      console.log(`Applied \${migration.id}`);
+      console.log(`Applied ${migration.id}`);
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
       throw error;
