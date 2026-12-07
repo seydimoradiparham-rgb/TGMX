@@ -341,7 +341,18 @@ app.get<{ Params: { id: string }; Querystring: { before?: string; limit?: string
   const before = request.query.before;
   if (before && Number.isNaN(Date.parse(before))) return reply.code(400).send({ error: "invalid_cursor" });
   const result = await pool.query<MessageRow>(
-    "SELECT id, conversation_id, sender_id, body, created_at FROM messages WHERE conversation_id = $1 AND deleted_at IS NULL AND ($2::timestamptz IS NULL OR created_at < $2::timestamptz) ORDER BY created_at DESC, id DESC LIMIT $3",
+    `SELECT m.id, m.conversation_id, m.sender_id, m.body, m.created_at, m.edited_at,
+       COALESCE((
+         SELECT jsonb_agg(jsonb_build_object('emoji', r.emoji, 'count', r.reaction_count) ORDER BY r.emoji)
+         FROM (
+           SELECT emoji, count(*)::int AS reaction_count
+           FROM message_reactions WHERE message_id = m.id GROUP BY emoji
+         ) r
+       ), '[]'::jsonb) AS reactions
+     FROM messages m
+     WHERE m.conversation_id = $1 AND m.deleted_at IS NULL
+       AND ($2::timestamptz IS NULL OR m.created_at < $2::timestamptz)
+     ORDER BY m.created_at DESC, m.id DESC LIMIT $3`,
     [request.params.id, before ?? null, limit]
   );
   return { messages: result.rows.reverse(), hasMore: result.rowCount === limit };
