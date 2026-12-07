@@ -337,6 +337,180 @@ app.get("/v1/realtime", { preHandler: authenticate, websocket: true }, (socket, 
   socket.on("close", cleanup); socket.on("error", cleanup);
 });
 
+
+app.get("/v1/marketplace/assets", { preHandler: authenticate }, async () => {
+  const result = await pool.query("SELECT id, asset_type, asset_code, title, description, price_minor, currency, status FROM marketplace_assets WHERE status = 'available' ORDER BY asset_type, price_minor LIMIT 200");
+  return { assets: result.rows };
+});
+app.post<{ Body: { assetId: string; paymentReference?: string } }>("/v1/marketplace/orders", {
+  preHandler: authenticate, config: { rateLimit: { max: 5, timeWindow: "1 hour" } },
+  schema: { body: { type: "object", additionalProperties: false, required: ["assetId"], properties: {
+    assetId: { type: "string", format: "uuid" }, paymentReference: { type: "string", maxLength: 120 }
+  } } }
+}, async (request, reply) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await client.query<{ id: string; price_minor: string; currency: string; status: string }>(
+      "SELECT id, price_minor, currency, status FROM marketplace_assets WHERE id = $1 FOR UPDATE", [request.body.assetId]
+    );
+    const asset = result.rows[0];
+    if (!asset || asset.status !== "available") {
+      await client.query("ROLLBACK");
+      return reply.code(409).send({ error: "asset_unavailable" });
+    }
+    const order = await client.query<{ id: string }>(
+      "INSERT INTO marketplace_orders (buyer_id, asset_id, amount_minor, currency, payment_reference) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+      [request.user.sub, asset.id, asset.price_minor, asset.currency, request.body.paymentReference ?? null]
+    );
+    await client.query("UPDATE marketplace_assets SET status = 'reserved', updated_at = now() WHERE id = $1", [asset.id]);
+    await client.query(
+      "INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details) VALUES ($1, 'marketplace.order_created', 'marketplace_order', $2, jsonb_build_object('assetId', $3))",
+      [request.user.sub, order.rows[0]!.id, asset.id]
+    );
+    await client.query("COMMIT");
+    return reply.code(201).send({ orderId: order.rows[0]!.id, status: "pending_review", amountMinor: asset.price_minor, currency: asset.currency });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    request.log.error({ err: error }, "Marketplace order creation failed");
+    return reply.code(500).send({ error: "internal_error" });
+  } finally { client.release(); }
+});
+app.post<{ Body: { assetType: "username" | "vanity_number" | "gift"; assetCode: string; title: string; description?: string; priceMinor: number; currency?: string; giftId?: string } }>("/v1/admin/marketplace/assets", {
+  preHandler: requireAdmin,
+  schema: { body: { type: "object", additionalProperties: false, required: ["assetType", "assetCode", "title", "priceMinor"], properties: {
+    assetType: { type: "string", enum: ["username", "vanity_number", "gift"] },
+    assetCode: { type: "string", minLength: 3, maxLength: 32, pattern: "^[A-Za-z0-9_]+$" },
+    title: { type: "string", minLength: 1, maxLength: 80 }, description: { type: "string", maxLength: 500 },
+    priceMinor: { type: "integer", minimum: 0, maximum: 100000000 },
+    currency: { type: "string", minLength: 3, maxLength: 3 }, giftId: { type: "string", format: "uuid" }
+  } } }
+}, async (request, reply) => {
+  const { assetType, assetCode, title, description = "", priceMinor, currency = "EUR", giftId } = request.body;
+  if (assetType === "username" && (assetCode.length < 4 || assetCode.length > 32)) return reply.code(400).send({ error: "username_must_be_4_to_32_characters" });
+  if (assetType === "vanity_number" && !/^[0-9]{3,16}$/.test(assetCode)) return reply.code(400).send({ error: "invalid_vanity_number" });
+  if (assetType === "gift" && !giftId) return reply.code(400).send({ error: "gift_id_required" });
+  try {
+    const result = await pool.query<{ id: string }>(
+      "INSERT INTO marketplace_assets (asset_type, asset_code, title, description, price_minor, currency, status, gift_id, created_by) VALUES ($1, $2, $3, $4, $5, $6, 'available', $7, $8) RETURNING id",
+      [assetType, assetCode, title, description, priceMinor, currency.toUpperCase(), giftId ?? null, request.user.sub]
+    );
+    await pool.query(
+      "INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details) VALUES ($1, 'marketplace.asset_created', 'marketplace_asset', $2, jsonb_build_object('assetType', $3, 'assetCode', $4))",
+      [request.user.sub, result.rows[0]!.id, assetType, assetCode]
+    );
+    return reply.code(201).send({ id: result.rows[0]!.id, status: "available" });
+  } catch (error) {
+    if ((error as { code?: string }).code === "23505") return reply.code(409).send({ error: "asset_code_already_exists" });
+    request.log.error({ err: error }, "Marketplace asset creation failed");
+    return reply.code(500).send({ error: "internal_error" });
+  }
+});
+app.get("/v1/admin/marketplace/orders", { preHandler: requireAdmin }, async () => {
+  const result = await pool.query("SELECT o.id, o.buyer_id, u.phone_e164, a.asset_type, a.asset_code, a.title, o.amount_minor, o.currency, o.status, o.payment_reference, o.created_at FROM marketplace_orders o JOIN users u ON u.id = o.buyer_id JOIN marketplace_assets a ON a.id = o.asset_id ORDER BY o.created_at DESC LIMIT 200");
+  return { orders: result.rows };
+});
+app.post<{ Params: { id: string }; Body: { decision: "approve" | "reject" } }>("/v1/admin/marketplace/orders/:id/review", {
+  preHandler: requireAdmin,
+  schema: { body: { type: "object", additionalProperties: false, required: ["decision"], properties: { decision: { type: "string", enum: ["approve", "reject"] } } } }
+}, async (request, reply) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const selected = await client.query<{ id: string; buyer_id: string; asset_id: string; status: string }>("SELECT id, buyer_id, asset_id, status FROM marketplace_orders WHERE id = $1 FOR UPDATE", [request.params.id]);
+    const order = selected.rows[0];
+    if (!order || order.status !== "pending_review") { await client.query("ROLLBACK"); return reply.code(409).send({ error: "order_not_pending_review" }); }
+    const found = await client.query<{ id: string; asset_type: string; asset_code: string; gift_id: string | null; status: string }>("SELECT id, asset_type, asset_code, gift_id, status FROM marketplace_assets WHERE id = $1 FOR UPDATE", [order.asset_id]);
+    const asset = found.rows[0];
+    if (!asset || asset.status !== "reserved") { await client.query("ROLLBACK"); return reply.code(409).send({ error: "asset_reservation_invalid" }); }
+    if (request.body.decision === "approve") {
+      if (asset.asset_type === "username") {
+        await client.query("UPDATE users SET username = $2, updated_at = now() WHERE id = $1", [order.buyer_id, asset.asset_code]);
+      } else if (asset.asset_type === "vanity_number") {
+        await client.query("UPDATE users SET vanity_number = $2, updated_at = now() WHERE id = $1", [order.buyer_id, asset.asset_code]);
+      } else if (asset.asset_type === "gift" && asset.gift_id) {
+        const grant = await client.query(
+          "INSERT INTO gift_ownership (gift_id, owner_id, expires_at) SELECT id, $2, CASE WHEN duration_days IS NULL THEN NULL ELSE now() + duration_days * interval '1 day' END FROM gifts WHERE id = $1 RETURNING id",
+          [asset.gift_id, order.buyer_id]
+        );
+        if (!grant.rowCount) throw new Error("Gift catalogue item not found");
+      } else {
+        await client.query("ROLLBACK");
+        return reply.code(409).send({ error: "gift_asset_not_configured" });
+      }
+      await client.query("UPDATE marketplace_assets SET status = 'sold', current_owner_id = $2, updated_at = now() WHERE id = $1", [asset.id, order.buyer_id]);
+      await client.query("UPDATE marketplace_orders SET status = 'approved', reviewed_by = $2, reviewed_at = now() WHERE id = $1", [order.id, request.user.sub]);
+      await client.query("INSERT INTO marketplace_ownership_events (asset_id, owner_id, order_id, action, actor_id) VALUES ($1, $2, $3, 'assigned', $4)", [asset.id, order.buyer_id, order.id, request.user.sub]);
+    } else {
+      await client.query("UPDATE marketplace_assets SET status = 'available', updated_at = now() WHERE id = $1", [asset.id]);
+      await client.query("UPDATE marketplace_orders SET status = 'rejected', reviewed_by = $2, reviewed_at = now() WHERE id = $1", [order.id, request.user.sub]);
+    }
+    const action = request.body.decision === "approve" ? "marketplace.order_approved" : "marketplace.order_rejected";
+    await client.query("INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details) VALUES ($1, $2, 'marketplace_order', $3, jsonb_build_object('assetId', $4))", [request.user.sub, action, order.id, asset.id]);
+    await client.query("COMMIT");
+    return { orderId: order.id, status: request.body.decision === "approve" ? "approved" : "rejected" };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    if ((error as { code?: string }).code === "23505") return reply.code(409).send({ error: "asset_already_owned_or_username_taken" });
+    request.log.error({ err: error }, "Marketplace order review failed");
+    return reply.code(500).send({ error: "internal_error" });
+  } finally { client.release(); }
+});
+app.get("/v1/premium/plans", { preHandler: authenticate }, async () => {
+  const result = await pool.query("SELECT id, code, title, description, price_minor, currency, duration_days, features FROM premium_plans WHERE is_active = true ORDER BY price_minor");
+  return { plans: result.rows };
+});
+app.get("/v1/me/premium", { preHandler: authenticate }, async (request) => {
+  const result = await pool.query("SELECT s.id, p.code, p.title, s.starts_at, s.ends_at, s.status FROM premium_subscriptions s JOIN premium_plans p ON p.id = s.plan_id WHERE s.user_id = $1 AND s.status = 'active' AND s.ends_at > now() ORDER BY s.ends_at DESC LIMIT 1", [request.user.sub]);
+  return { subscription: result.rows[0] ?? null };
+});
+app.post<{ Body: { code: string; title: string; description?: string; priceMinor: number; currency?: string; durationDays: number; features?: string[] } }>("/v1/admin/premium/plans", {
+  preHandler: requireAdmin,
+  schema: { body: { type: "object", additionalProperties: false, required: ["code", "title", "priceMinor", "durationDays"], properties: {
+    code: { type: "string", pattern: "^[a-z0-9_-]{2,32}$" }, title: { type: "string", minLength: 1, maxLength: 80 },
+    description: { type: "string", maxLength: 500 }, priceMinor: { type: "integer", minimum: 0, maximum: 100000000 },
+    currency: { type: "string", minLength: 3, maxLength: 3 }, durationDays: { type: "integer", minimum: 1, maximum: 3650 },
+    features: { type: "array", maxItems: 30, items: { type: "string", maxLength: 80 } }
+  } } }
+}, async (request, reply) => {
+  try {
+    const result = await pool.query<{ id: string }>(
+      "INSERT INTO premium_plans (code, title, description, price_minor, currency, duration_days, features) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb) RETURNING id",
+      [request.body.code, request.body.title, request.body.description ?? "", request.body.priceMinor, (request.body.currency ?? "EUR").toUpperCase(), request.body.durationDays, JSON.stringify(request.body.features ?? [])]
+    );
+    await pool.query("INSERT INTO audit_events (actor_id, action, subject_type, subject_id) VALUES ($1, 'premium.plan_created', 'premium_plan', $2)", [request.user.sub, result.rows[0]!.id]);
+    return reply.code(201).send({ id: result.rows[0]!.id });
+  } catch (error) {
+    if ((error as { code?: string }).code === "23505") return reply.code(409).send({ error: "plan_code_exists" });
+    request.log.error({ err: error }, "Premium plan creation failed");
+    return reply.code(500).send({ error: "internal_error" });
+  }
+});
+app.post<{ Params: { id: string }; Body: { planId: string } }>("/v1/admin/users/:id/premium", {
+  preHandler: requireAdmin,
+  schema: { body: { type: "object", additionalProperties: false, required: ["planId"], properties: { planId: { type: "string", format: "uuid" } } } }
+}, async (request, reply) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("UPDATE premium_subscriptions SET status = 'expired' WHERE user_id = $1 AND status = 'active' AND ends_at <= now()", [request.params.id]);
+    const existing = await client.query("SELECT 1 FROM premium_subscriptions WHERE user_id = $1 AND status = 'active' AND ends_at > now() FOR UPDATE", [request.params.id]);
+    if (existing.rowCount) { await client.query("ROLLBACK"); return reply.code(409).send({ error: "user_already_has_active_premium" }); }
+    const inserted = await client.query<{ id: string }>(
+      "INSERT INTO premium_subscriptions (user_id, plan_id, ends_at, granted_by) SELECT $1, id, now() + duration_days * interval '1 day', $3 FROM premium_plans WHERE id = $2 AND is_active = true RETURNING id",
+      [request.params.id, request.body.planId, request.user.sub]
+    );
+    if (!inserted.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "user_or_plan_not_found" }); }
+    await client.query("INSERT INTO audit_events (actor_id, action, subject_type, subject_id) VALUES ($1, 'premium.subscription_granted', 'premium_subscription', $2)", [request.user.sub, inserted.rows[0]!.id]);
+    await client.query("COMMIT");
+    return reply.code(201).send({ subscriptionId: inserted.rows[0]!.id });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    request.log.error({ err: error }, "Premium grant failed");
+    return reply.code(500).send({ error: "internal_error" });
+  } finally { client.release(); }
+});
+
 app.setErrorHandler((error, request, reply) => {
   if ("validation" in error) return reply.code(400).send({ error: "invalid_request" });
   request.log.error({ err: error }, "Unhandled request error");

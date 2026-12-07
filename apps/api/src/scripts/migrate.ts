@@ -10,7 +10,8 @@ const pool = new Pool({ connectionString: databaseUrl });
 const migrations = [
   { id: "001_initial", file: new URL("../../db/migrations/001_initial.sql", import.meta.url) },
   { id: "002_auth_hardening", file: new URL("../../db/migrations/002_auth_hardening.sql", import.meta.url) },
-  { id: "003_messaging_marketplace", file: new URL("../../db/migrations/003_messaging_marketplace.sql", import.meta.url) }
+  { id: "003_messaging_marketplace", file: new URL("../../db/migrations/003_messaging_marketplace.sql", import.meta.url) },
+  { id: "004_marketplace_premium", file: new URL("../../db/migrations/004_marketplace_premium.sql", import.meta.url) }
 ];
 
 try {
