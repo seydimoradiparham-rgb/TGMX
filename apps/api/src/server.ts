@@ -298,6 +298,51 @@ app.get<{ Querystring: { q?: string } }>(
   }
 );
 
+app.get("/v1/conversations", { preHandler: authenticate }, async (request) => {
+  const result = await pool.query(
+    `SELECT
+       c.id, c.kind, c.title, c.created_at,
+       COALESCE(
+         jsonb_agg(DISTINCT jsonb_build_object(
+           'id', other_user.id,
+           'displayName', other_user.display_name,
+           'username', other_user.username
+         )) FILTER (WHERE other_user.id IS NOT NULL),
+         '[]'::jsonb
+       ) AS members,
+       (
+         SELECT jsonb_build_object(
+           'id', latest.id,
+           'senderId', latest.sender_id,
+           'body', latest.body,
+           'createdAt', latest.created_at,
+           'editedAt', latest.edited_at
+         )
+         FROM messages latest
+         WHERE latest.conversation_id = c.id AND latest.deleted_at IS NULL
+         ORDER BY latest.created_at DESC, latest.id DESC
+         LIMIT 1
+       ) AS last_message,
+       COALESCE(
+         (SELECT max(m.created_at) FROM messages m
+          WHERE m.conversation_id = c.id AND m.deleted_at IS NULL),
+         c.created_at
+       ) AS activity_at
+     FROM conversations c
+     JOIN conversation_members mine
+       ON mine.conversation_id = c.id AND mine.user_id = $1
+     LEFT JOIN conversation_members others
+       ON others.conversation_id = c.id AND others.user_id <> $1
+     LEFT JOIN users other_user
+       ON other_user.id = others.user_id AND other_user.status = 'active'
+     GROUP BY c.id
+     ORDER BY activity_at DESC
+     LIMIT 100`,
+    [request.user.sub]
+  );
+  return { conversations: result.rows };
+});
+
 app.post<{ Body: { kind?: "direct" | "group"; title?: string; memberIds: string[] } }>("/v1/conversations", {
   preHandler: authenticate,
   schema: { body: { type: "object", additionalProperties: false, required: ["memberIds"], properties: {
