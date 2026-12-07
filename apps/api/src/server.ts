@@ -51,6 +51,20 @@ function safeHashEqual(left: string, right: string): boolean {
   const b = Buffer.from(right, "hex");
   return a.length === b.length && timingSafeEqual(a, b);
 }
+async function createAuthSession(userId: string, role: Role) {
+  const refreshToken = randomBytes(48).toString("base64url");
+  await pool.query(
+    "INSERT INTO auth_refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '30 days')",
+    [userId, hashActivationCode(refreshToken)]
+  );
+  return {
+    accessToken: app.jwt.sign({ sub: userId, role }),
+    refreshToken,
+    tokenType: "Bearer",
+    expiresIn: 900,
+    refreshExpiresIn: 2592000
+  };
+}
 async function authenticate(request: FastifyRequest, reply: FastifyReply): Promise<void> {
   try {
     await request.jwtVerify();
@@ -142,9 +156,9 @@ app.post<{ Body: { phone: string; activationCode: string; password: string; disp
          VALUES ($1, 'account.activated', 'user', $1, '{}'::jsonb)`, [user.id]
       );
       await client.query("COMMIT");
+      const session = await createAuthSession(user.id, user.role);
       return {
-        accessToken: app.jwt.sign({ sub: user.id, role: user.role }),
-        tokenType: "Bearer", expiresIn: 900,
+        ...session,
         user: { id: user.id, phone, displayName: displayName ?? "", role: user.role }
       };
     } catch (error) {
@@ -183,13 +197,85 @@ app.post<{ Body: { phone: string; password: string } }>(
     if (!user || user.status !== "active" || !valid) {
       return reply.code(401).send({ error: "invalid_credentials" });
     }
+    const session = await createAuthSession(user.id, user.role);
     return {
-      accessToken: app.jwt.sign({ sub: user.id, role: user.role }),
-      tokenType: "Bearer", expiresIn: 900,
+      ...session,
       user: { id: user.id, phone, displayName: user.display_name, role: user.role }
     };
   }
 );
+
+
+app.post<{ Body: { refreshToken: string } }>("/v1/auth/refresh", {
+  config: { rateLimit: { max: 10, timeWindow: "15 minutes" } },
+  schema: { body: { type: "object", additionalProperties: false, required: ["refreshToken"], properties: {
+    refreshToken: { type: "string", minLength: 40, maxLength: 128 }
+  } } }
+}, async (request, reply) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const stored = await client.query<{ id: string; user_id: string; expires_at: string; revoked_at: string | null }>(
+      "SELECT id, user_id, expires_at, revoked_at FROM auth_refresh_tokens WHERE token_hash = $1 FOR UPDATE",
+      [hashActivationCode(request.body.refreshToken)]
+    );
+    const token = stored.rows[0];
+    if (!token) {
+      await client.query("ROLLBACK");
+      return reply.code(401).send({ error: "invalid_refresh_token" });
+    }
+    if (token.revoked_at) {
+      // Reuse of a rotated token indicates possible theft: revoke every active session for this account.
+      await client.query("UPDATE auth_refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [token.user_id]);
+      await client.query("COMMIT");
+      return reply.code(401).send({ error: "refresh_token_reuse_detected" });
+    }
+    if (new Date(token.expires_at).getTime() <= Date.now()) {
+      await client.query("UPDATE auth_refresh_tokens SET revoked_at = now() WHERE id = $1", [token.id]);
+      await client.query("COMMIT");
+      return reply.code(401).send({ error: "refresh_token_expired" });
+    }
+    const account = await client.query<{ role: Role; status: string }>(
+      "SELECT role, status FROM users WHERE id = $1 FOR UPDATE", [token.user_id]
+    );
+    if (!account.rowCount || account.rows[0]!.status !== "active") {
+      await client.query("UPDATE auth_refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [token.user_id]);
+      await client.query("COMMIT");
+      return reply.code(401).send({ error: "account_unavailable" });
+    }
+    const refreshToken = randomBytes(48).toString("base64url");
+    await client.query("UPDATE auth_refresh_tokens SET revoked_at = now(), last_used_at = now() WHERE id = $1", [token.id]);
+    await client.query(
+      "INSERT INTO auth_refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '30 days')",
+      [token.user_id, hashActivationCode(refreshToken)]
+    );
+    await client.query("COMMIT");
+    return {
+      accessToken: app.jwt.sign({ sub: token.user_id, role: account.rows[0]!.role }),
+      refreshToken,
+      tokenType: "Bearer",
+      expiresIn: 900,
+      refreshExpiresIn: 2592000
+    };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    request.log.error({ err: error }, "Session refresh failed");
+    return reply.code(500).send({ error: "internal_error" });
+  } finally { client.release(); }
+});
+
+app.post<{ Body: { refreshToken: string } }>("/v1/auth/logout", {
+  preHandler: authenticate,
+  schema: { body: { type: "object", additionalProperties: false, required: ["refreshToken"], properties: {
+    refreshToken: { type: "string", minLength: 40, maxLength: 128 }
+  } } }
+}, async (request) => {
+  await pool.query(
+    "UPDATE auth_refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND token_hash = $2 AND revoked_at IS NULL",
+    [request.user.sub, hashActivationCode(request.body.refreshToken)]
+  );
+  return { loggedOut: true };
+});
 
 app.get("/v1/me", { preHandler: authenticate }, async (request, reply) => {
   const result = await pool.query<{
