@@ -151,7 +151,8 @@ private fun TgmApp(api: TgmApi, store: SecureSessionStore, settings: SharedPrefe
                     scope.launch {
                         try {
                             if (!codeRequested) {
-                                withContext(Dispatchers.IO) { api.requestCode(phone) }
+                                // The administrator has already issued this account's phone + code.
+                                // This step only reveals the code-entry field; it does not request an OTP.
                                 codeRequested = true
                             } else {
                                 val result = withContext(Dispatchers.IO) {
@@ -207,7 +208,7 @@ private fun AuthScreen(
         Spacer(Modifier.height(8.dp))
         Text(
             if (codeRequested)
-                "اگر شماره در فهرست ZXERGRAM باشد، درخواست کد به پنل مدیر می‌رسد. پس از دریافت کد، آن را اینجا وارد کن."
+                "کد فعالی را که مدیر ZXERGRAM برای همین شماره تعیین کرده، وارد کن. کد پیامکی یا تلگرامی ارسال نمی‌شود."
             else
                 "برای ورود یا ساخت حساب، شماره‌ای را وارد کن که مدیر ZXERGRAM در اختیارت گذاشته است.",
             color = Color(0xFF9BA9BA), fontSize = 14.sp,
@@ -257,7 +258,7 @@ private fun AuthScreen(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "کد فقط یک‌بار قابل استفاده است و پس از ۱۰ دقیقه منقضی می‌شود.",
+                "کد فقط یک‌بار قابل استفاده است و در زمان تعیین‌شده توسط مدیر منقضی می‌شود.",
                 color = Color(0xFF718096), fontSize = 12.sp
             )
         }
