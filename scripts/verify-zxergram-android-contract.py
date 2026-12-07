@@ -183,6 +183,9 @@ def main() -> int:
     require("mediaGateway.upload(" in host and "mediaGateway.attachToMessage(" in host and
             "mediaGateway.downloadUrl(" in host,
             "Private attachment upload, attach, and download flows must be wired")
+    require("DownloadManager.Request" in host and
+            "VISIBILITY_VISIBLE_NOTIFY_COMPLETED" in host,
+            "Private attachment downloads must use Android's visible download manager")
     require("uploadUrl.startsWith(\"https://\"" in media and
             "url.startsWith(\"https://\"" in media,
             "Signed private media URLs must require HTTPS")
