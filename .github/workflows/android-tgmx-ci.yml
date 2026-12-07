@@ -11,6 +11,10 @@ on:
       - "apps/android-tgmx/**"
       - ".github/workflows/android-tgmx-ci.yml"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
