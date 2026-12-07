@@ -69,7 +69,22 @@ It maps JSON into ZXERGRAM-owned models and never converts them into Telegram TL
 
 `ZxergramNativeMessagingRepository.kt` now provides an asynchronous, token-refreshing facade for native UI controllers. It exposes inbox, message history, send/edit/delete, read markers, reactions, and realtime connection operations using ZXERGRAM-owned models only. The Android host must supply a callback executor bound to its UI thread and close the repository with its lifecycle. Closing the repository rejects new work, shuts down its I/O executor, and closes tracked realtime sockets. This is the intended seam for replacing Telegram data-controller calls screen by screen; it is not yet wired into upstream `DialogsActivity` or `ChatActivity`.
 
-## Sticker packs (native management milestone)\n\n`ZxergramStickerGateway.kt` now talks only to ZXERGRAM sticker endpoints. It supports creating packs, listing owned/installed/public packs, inspecting pack metadata, uploading `.tgs` files through short-lived signed HTTPS URLs, server-side completion/validation, deleting stickers, publishing packs, installing/uninstalling packs, and requesting authorized sticker download URLs. The native inbox exposes a Persian sticker-pack manager where users can create a pack, add TGS files, and publish it. The API validates the uploaded gzip/Lottie document before marking a sticker ready.\n\nThis is pack management, not yet an in-chat sticker picker or sticker-message rendering pipeline. Sending sticker references in messages, emoji-to-sticker assignment, animated playback, pack previews and the requested verified `Zesticker` bot interface remain unfinished.\n\n## Realtime gateway
+## Sticker packs (native management milestone)
+
+`ZxergramStickerGateway.kt` talks only to ZXERGRAM sticker endpoints. It supports creating packs, listing owned/installed/public packs, inspecting pack metadata, uploading `.tgs` files through short-lived signed HTTPS URLs, server-side completion/validation, deleting stickers, publishing packs, installing/uninstalling packs, and requesting authorized sticker download URLs.
+
+The Persian native sticker manager supports:
+- Creating a pack and uploading TGS files.
+- Publishing a completed pack.
+- Searching public packs and installing or uninstalling them.
+- Viewing the user's own packs and installed packs in the chat sticker picker.
+- Sending a selected sticker through the ZXERGRAM messaging API.
+
+The API verifies that a sticker is ready and accessible to the sender. When a sticker from a private pack is sent into a conversation, only members of a conversation containing that live sticker message can retrieve its short-lived download URL; the pack itself is not made public.
+
+Sticker messages currently render as a tappable placeholder in chat. Tapping requests a short-lived signed sticker URL and opens it externally. Native animated TGS playback, inline previews, emoji-to-sticker assignment, and the requested verified `Zesticker` bot interface remain unfinished.
+
+## Realtime gateway
 
 `ZxergramRealtimeGateway.kt` opens the authenticated `wss://…/v1/realtime` socket using the bearer token header (never a query-string token). It forwards JSON events to a listener and supports membership-checked `typing.start` / `typing.stop` events. The caller owns the socket lifecycle and must refresh/reconnect after session expiry. The server currently keeps live sockets and presence in process memory, so events are not durable and multi-instance delivery is not guaranteed.
 
