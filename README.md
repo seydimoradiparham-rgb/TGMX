@@ -47,9 +47,10 @@ TGMX is being built as its own messaging ecosystem: independent accounts, privat
 - [x] Administrator-provisioned activation and password setup
 - [x] Authenticated conversation and message endpoints
 - [x] Initial WebSocket message notifications
-- [x] Username and marketplace data model
+- [x] Username/vanity-number inventory and marketplace ownership ledger
 - [x] Initial Android chat, profile, shop, and admin-console UI prototype
-- [ ] Premium and gift purchase workflow
+- [x] Manual-review marketplace orders and TGMX Premium plan/grant endpoints
+- [ ] Payment-provider integration and full gift storefront workflow
 - [ ] Media delivery, push notifications, production hardening
 
 ## Design direction
