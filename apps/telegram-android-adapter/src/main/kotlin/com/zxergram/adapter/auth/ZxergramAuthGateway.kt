@@ -69,10 +69,17 @@ class ZxergramAuthGateway(
     fun refresh(): AuthSession {
         val current = sessions.load()
             ?: throw AuthApiException(401, "No active ZXERGRAM session")
-        val json = post(
-            "/v1/auth/refresh",
-            JSONObject().put("refreshToken", current.refreshToken)
-        )
+        val json = try {
+            post(
+                "/v1/auth/refresh",
+                JSONObject().put("refreshToken", current.refreshToken)
+            )
+        } catch (error: AuthApiException) {
+            if (error.httpStatus == 401 || error.httpStatus == 403) {
+                sessions.clear()
+            }
+            throw error
+        }
         val access = json.optString("accessToken")
         val refresh = json.optString("refreshToken")
         val expires = json.optLong("accessTokenExpiresIn", 900L)
