@@ -10,7 +10,7 @@ This is the first native Android integration slice for TGMX. It is a standalone 
 - Calls `POST /v1/auth/verify-code` to activate a pending account or sign in an existing account, then `GET /v1/me`.
 - Eight-digit codes expire after ten minutes, are single-use, and are limited to five verification attempts.
 - Encrypted bearer-token storage using an Android Keystore AES key; explicit sign-out clears the local session.
-- Inbox list, contact search, direct conversation creation, message history, and text sending.
+- Inbox list, contact search, direct conversations, basic group creation with selected members and a group title, message history, and text sending.
 - Authenticated WebSocket connection to `GET /v1/realtime`; incoming new/edit/delete events refresh the affected conversation and inbox.
 - HTTPS-only networking. Cleartext traffic is disabled.
 - API base URL is a build-time setting, not a hard-coded production endpoint.
@@ -39,4 +39,4 @@ The app opens an authenticated WebSocket at `/v1/realtime`. The current first sl
 
 ## Current limitations
 
-Groups/channels, attachments, voice messages, calls, stickers, message pagination, edit/delete controls in the UI, and token refresh are still pending. The app remains an early TGMX-native integration shell, not the migrated Telegram Android UI.
+Channels, attachments, voice messages, calls, stickers, message pagination, edit/delete controls in the UI, and token refresh are still pending. Group creation and basic group messaging use the existing conversation API. The app remains an early TGMX-native integration shell, not the migrated Telegram Android UI.
