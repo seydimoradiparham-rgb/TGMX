@@ -1,7 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
     <application>
         <activity
             android:name="com.zxergram.adapter.auth.ZxergramLoginActivity"
+            android:exported="false"
+            android:label="ZXERGRAM"
+            android:screenOrientation="portrait" />
+        <activity
+            android:name="com.zxergram.adapter.host.ZxergramNativeHostActivity"
             android:exported="false"
             android:label="ZXERGRAM"
             android:screenOrientation="portrait" />
