@@ -107,6 +107,10 @@ object TGMXApi {
     suspend fun me(token: String): JSONObject = withContext(Dispatchers.IO) {
         request("GET", "/v1/me", token = token)
     }
+    suspend fun updateProfile(token: String, displayName: String, username: String): JSONObject = withContext(Dispatchers.IO) {
+        request("PATCH", "/v1/me/profile", token = token,
+            body = JSONObject().put("displayName", displayName.trim()).put("username", username.trim()))
+    }
     suspend fun searchPublicUsers(token: String, query: String): org.json.JSONArray = withContext(Dispatchers.IO) {
         val encoded = java.net.URLEncoder.encode(query, "UTF-8")
         request("GET", "/v1/users/search?q=" + encoded, token = token).optJSONArray("users") ?: org.json.JSONArray()
