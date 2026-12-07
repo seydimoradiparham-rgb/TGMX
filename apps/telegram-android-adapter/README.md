@@ -29,7 +29,7 @@ The host must declare Internet permission. The API URL must be a real HTTPS depl
 - Opens message history, sends messages, and marks conversations read.
 - Logs out through the ZXERGRAM auth gateway.
 
-This host deliberately does not launch Telegram's `LoginActivity` or `LaunchActivity`. It is currently a separately launchable, non-exported Activity, **not the application launcher**. It currently uses Telegram Android's real `ActionBar` widget for its native screen headers, with a temporary minimal Android content/list implementation underneath. It does not claim to reproduce the full Telegram UI. The preserved Telegram screens still need a proper account/data-source bridge, and the host has not yet been device-tested or build-verified.
+This host deliberately does not launch Telegram's `LoginActivity` or `LaunchActivity`. It is currently a separately launchable, non-exported Activity, **not the application launcher**. It uses Telegram Android's real `ActionBar` widget for native screen headers. The inbox rows now use a ZXERGRAM-owned row view built with Telegram's `AvatarDrawable` and pressed-state selector, while consuming only ZXERGRAM conversation data. It does not claim to reproduce the full Telegram UI. The preserved Telegram screens still need a proper account/data-source bridge, and the host has not yet been device-tested or build-verified.
 
 ## Authentication gateway
 
@@ -68,7 +68,7 @@ It maps JSON into ZXERGRAM-owned models and never converts them into Telegram TL
 ## What remains incomplete
 
 - The new login Activity is not yet the launcher and has not been runtime-tested on a device.
-- The host has begun reusing the pinned Telegram `ActionBar`; the remaining inbox rows, chat timeline, composer, menus and navigation still need migration to the corresponding Telegram UI components.
+- The host reuses the pinned Telegram `ActionBar`, and the inbox row now uses Telegram's actual `AvatarDrawable`/selector primitives; the chat timeline, composer, menus, gestures and navigation still need migration to the corresponding UI components.
 - Telegram-bound traffic elsewhere in upstream must be replaced and runtime network-isolation tested.
 - Android compilation is not yet verified because hosted CI runners have not been assigned.
 - This module is not a production-ready standalone messenger or release APK.
