@@ -279,7 +279,8 @@ class TgmApi(baseUrl: String) {
     fun profile(token: String): TgmProfile {
         val p = get("v1/me/profile", token).optJSONObject("profile") ?: throw IOException("پروفایل دریافت نشد")
         return TgmProfile(p.optString("id"), p.optString("phone"), p.optString("displayName"),
-            p.optString("username").takeIf(String::isNotBlank), p.optString("bio"), p.optBoolean("verified"),\n            p.optBoolean("major"), p.optBoolean("official"), p.optBoolean("creator"))
+            p.optString("username").takeIf(String::isNotBlank), p.optString("bio"), p.optBoolean("verified"),
+            p.optBoolean("major"), p.optBoolean("official"), p.optBoolean("creator"))
     }
 
     fun updateProfile(token: String, displayName: String, username: String, bio: String): TgmProfile {
