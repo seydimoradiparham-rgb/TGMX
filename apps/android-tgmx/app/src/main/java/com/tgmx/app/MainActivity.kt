@@ -258,11 +258,17 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                         val resolver = context.contentResolver
                         val mime = resolver.getType(uri) ?: throw IllegalArgumentException("نوع فایل قابل تشخیص نیست.")
                         var filename = "attachment"
-                        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        var declaredSize = -1L
+                        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
                             if (cursor.moveToFirst()) {
-                                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                                if (index >= 0) filename = cursor.getString(index) ?: filename
+                                val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                if (nameIndex >= 0) filename = cursor.getString(nameIndex) ?: filename
+                                val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                                if (sizeIndex >= 0) declaredSize = cursor.getLong(sizeIndex)
                             }
+                        }
+                        if (declaredSize > 25L * 1024 * 1024) {
+                            throw IllegalArgumentException("حجم فایل باید حداکثر ۲۵ مگابایت باشد.")
                         }
                         val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
                             ?: throw IllegalArgumentException("خواندن فایل ممکن نشد.")
