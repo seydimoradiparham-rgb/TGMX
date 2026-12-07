@@ -41,7 +41,7 @@ The Android migration plan is documented in [ADR-0001](docs/architecture/ADR-000
 
 ## Technology direction
 
-- **Android:** Java/Kotlin Telegram-Android-derived application, with Telegram-bound networking/domain code replaced by TGMX modules.
+- **Android:** standalone Kotlin/Compose TGMX integration shell now exercises the TGMX API; the Telegram-derived UI migration remains a separate, not-yet-completed track.
 - **Backend:** Node.js, TypeScript, Fastify.
 - **Data:** PostgreSQL.
 - **Realtime:** WebSocket initially; durable, horizontally scalable delivery is required before production.
@@ -51,7 +51,8 @@ The Android migration plan is documented in [ADR-0001](docs/architecture/ADR-000
 ## Repository map
 
 - `apps/api` — authentication, conversations, messaging, service endpoints.
-- `apps/android` — current Android prototype; `vendor/telegram-android` pins the official upstream source used as the UI/application baseline.
+- `apps/android-tgmx` — standalone Kotlin/Compose TGMX client foundation with native Persian RTL authentication and encrypted sessions.
+- `vendor/telegram-android` — pinned official upstream source, kept isolated until its Telegram-specific layers can be replaced safely.
 - `docs/architecture` — system boundaries and migration decisions.
 - `docs/product` — product behavior and economy rules.
 - `docs` — design system, roadmap, security notes.
@@ -84,6 +85,8 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [x] Native TGMX gift catalog, user ownership, admin grants, selectable upgrade options, separate upgrade prices, and transactional Stars ledger deductions.
 - [x] Gift acquisition and upgrade idempotency; preview returns exact model/backdrop/symbol before confirmation.
 - [x] Message editing and sender-only soft deletion with realtime update events.
+- [x] Standalone Android app foundation with Persian RTL login/account activation and Android Keystore-protected access-token storage.
+- [x] Android debug-build workflow added; build result pending CI.
 - [ ] Replace Telegram-specific authentication, MTProto/API networking, synchronization, media, and push with TGMX-owned modules.
 - [ ] Integrate TGMX gift collection and reveal animation into the migrated Android UI.
 - [ ] Media upload/download authorization, push notifications, refresh-token rotation, durable realtime, and production hardening.
