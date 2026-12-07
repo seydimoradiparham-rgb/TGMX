@@ -35,6 +35,7 @@ data class TgmProfile(val id: String, val phone: String, val displayName: String
 data class TgmNotification(val id: String, val kind: String, val title: String, val body: String, val read: Boolean)
 data class TgmEvent(val id: String, val title: String, val body: String, val startsAt: String, val reminderSet: Boolean)
 data class TgmGift(val id: String, val serialNumber: String, val title: String, val artworkKey: String)
+data class TgmProgression(val level: Int, val totalXp: Long, val xpInLevel: Long, val xpForNextLevel: Long, val xpRemaining: Long, val levelLocked: Boolean)
 
 class TgmApi(baseUrl: String) {
     @Volatile private var base = baseUrl.trimEnd('/') + "/"
@@ -420,6 +421,12 @@ class TgmApi(baseUrl: String) {
         val channel = officialChannel(token)
         val result = post("v1/channels/" + channel.slug + "/join", JSONObject(), token)
         return channel to (result.optString("role") in setOf("owner", "moderator"))
+    }
+
+    fun progression(token: String): TgmProgression? {
+        val p = get("v1/me/progression", token).optJSONObject("progression") ?: return null
+        return TgmProgression(p.optInt("level", 1), p.optLong("totalXp"), p.optLong("xpInLevel"),
+            p.optLong("xpForNextLevel"), p.optLong("xpRemaining"), p.optBoolean("levelLocked"))
     }
 
     fun me(token: String): TgmUser = get("v1/me", token).toTgmUser()
