@@ -82,7 +82,7 @@ private fun TgmApp(api: TgmApi, store: SecureSessionStore, settings: SharedPrefe
         val activeToken = token ?: return@LaunchedEffect
         val firebaseApp = ZxergramFirebase.app(context) ?: return@LaunchedEffect
         runCatching {
-            val fcmToken = FirebaseMessaging.getInstance(firebaseApp).token.await()
+            val fcmToken = FirebaseMessaging.getInstance().token.await()
             ZxergramFirebase.saveToken(context, fcmToken)
             withContext(Dispatchers.IO) {
                 api.registerPushDevice(activeToken, ZxergramFirebase.installationId(context), "fcm", fcmToken, "Android")
