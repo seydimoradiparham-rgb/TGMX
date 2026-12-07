@@ -30,6 +30,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
+import coil.ImageLoader
+import coil.decode.GifDecoder
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
@@ -630,20 +632,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                         ) {
                             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                 if (message.body.startsWith("sticker:")) StickerMessage(api, token, message.body.removePrefix("sticker:")) else Text(message.body, color = Color.White)
-                                message.attachments.forEach { attachment ->
-                                    TextButton(onClick = {
-                                        scope.launch {
-                                            try {
-                                                val url = withContext(Dispatchers.IO) {
-                                                    api.mediaDownloadUrl(token, selected!!.id, attachment.id)
-                                                }
-                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                            } catch (e: Exception) { error = e.message ?: "دریافت فایل ناموفق بود." }
-                                        }
-                                    }, contentPadding = PaddingValues(0.dp)) {
-                                        Text("📎 ${attachment.filename}", color = Color(0xFF8C9EFF), fontSize = 12.sp)
-                                    }
-                                }
+                                message.attachments.forEach { attachment -> AttachmentPreview(api, token, selected!!.id, attachment) }
                                 if (message.forwardedFromMessageId != null) Text("فوروارد شده", color = Color(0xFF9BA9BA), fontSize = 10.sp)
                                 if (message.editedAt != null) Text("ویرایش‌شده", color = Color(0xFF9BA9BA), fontSize = 10.sp)
                                 if (mine && message.readByCount > 0) Text("خوانده‌شده توسط ${message.readByCount}", color = Color(0xFF67D5C2), fontSize = 10.sp)
@@ -1212,6 +1201,28 @@ private fun GiftCollectionDialog(api: TgmApi, token: String, onDismiss: () -> Un
         }, confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } })
 }
 
+
+@Composable
+private fun AttachmentPreview(api: TgmApi, token: String, conversationId: String, attachment: TgmAttachment) {
+    var url by remember(attachment.id) { mutableStateOf<String?>(null) }
+    var failed by remember(attachment.id) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val imageLoader = remember { ImageLoader.Builder(context).components { add(GifDecoder.Factory()) }.build() }
+    LaunchedEffect(attachment.id) {
+        runCatching { withContext(Dispatchers.IO) { api.mediaDownloadUrl(token, conversationId, attachment.id) } }
+            .onSuccess { url = it }.onFailure { failed = true }
+    }
+    when {
+        url == null && !failed -> Text("در حال آماده‌سازی ${attachment.filename}…", color = Color(0xFF8C9EFF), fontSize = 11.sp)
+        url != null && attachment.contentType.startsWith("image/") -> AsyncImage(
+            model = url, imageLoader = imageLoader, contentDescription = attachment.filename,
+            contentScale = ContentScale.Fit, modifier = Modifier.sizeIn(maxWidth = 220.dp, maxHeight = 220.dp))
+        url != null -> TextButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) {
+            Text("📎 ${attachment.filename}", color = Color(0xFF8C9EFF), fontSize = 12.sp)
+        }
+        else -> Text("فایل در دسترس نیست", color = Color(0xFFFF8D8D), fontSize = 11.sp)
+    }
+}
 
 @Composable
 private fun EmojiPackDialog(api: TgmApi, token: String, onDismiss: () -> Unit, onSendEmoji: (String) -> Unit) {
