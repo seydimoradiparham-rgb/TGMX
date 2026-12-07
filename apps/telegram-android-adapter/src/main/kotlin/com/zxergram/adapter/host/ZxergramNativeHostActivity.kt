@@ -17,6 +17,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.zxergram.adapter.auth.AndroidKeystoreSessionStore
 import com.zxergram.adapter.host.ZxergramDialogRow
 import org.telegram.ui.ActionBar.ActionBar
@@ -27,6 +29,7 @@ import com.zxergram.adapter.messaging.ZxergramMessagingGateway
 import com.zxergram.adapter.messaging.ZxergramRealtimeGateway
 import okhttp3.WebSocket
 import org.json.JSONObject
+import org.telegram.ui.Components.RecyclerListView
 import java.util.concurrent.Executors
 
 /**
@@ -146,10 +149,25 @@ class ZxergramNativeHostActivity : Activity() {
     private fun showInbox() {
         root = baseRoot()
         root.addView(telegramActionBar("پیام‌ها"), matchWrap(height = dp(56), bottom = 8))
-        val scroll = ScrollView(this)
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(list)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val list = RecyclerListView(this).apply {
+            layoutManager = LinearLayoutManager(this@ZxergramNativeHostActivity)
+            isVerticalScrollBarEnabled = true
+            setPadding(0, dp(4), 0, dp(4))
+            clipToPadding = false
+        }
+        val adapter = ConversationAdapter()
+        list.adapter = adapter
+        list.setOnItemClickListener(object : RecyclerListView.OnItemClickListener {
+            override fun onItemClick(view: View, position: Int) {
+                adapter.items.getOrNull(position)?.let { conversation ->
+                    val title = conversation.title
+                        ?: conversation.members.firstOrNull { it.id != accountId }?.displayName
+                        ?: "گفتگو"
+                    openChat(conversation.id, title)
+                }
+            }
+        })
+        root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(action("گفتگوی جدید") { showNewConversation() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         actions.addView(action("خروج") { logout() }, LinearLayout.LayoutParams(0, dp(48), 1f))
@@ -162,23 +180,71 @@ class ZxergramNativeHostActivity : Activity() {
             runCatching { gateway.conversations(sessions.validAccessToken() ?: error("نشست معتبر نیست")) }
                 .onSuccess { conversations ->
                     main.post {
-                        list.removeAllViews()
-                        if (conversations.isEmpty()) list.addView(label("هنوز گفتگویی ندارید.", 14f, false, MUTED), matchWrap(top = 24))
-                        conversations.forEach { conversation ->
-                            val title = conversation.title
-                                ?: conversation.members.firstOrNull { it.id != accountId }?.displayName
-                                ?: "گفتگو"
-                            val preview = conversation.lastMessage?.body ?: "شروع گفتگو"
-                            list.addView(
-                                ZxergramDialogRow(this, title, preview, conversation.id).apply {
-                                    setOnClickListener { openChat(conversation.id, title) }
-                                },
-                                matchWrap(height = dp(76))
-                            )
-                        }
+                        adapter.submit(conversations)
                     }
                 }
                 .onFailure { error -> main.post { list.removeAllViews(); list.addView(label(error.message ?: "خطا در دریافت گفتگوها", 14f, false, ERROR), matchWrap(top = 24)) } }
+        }
+    }
+
+    /**
+     * Uses Telegram's RecyclerListView (the same scrolling/selector foundation
+     * used by native Telegram screens) while binding only ZXERGRAM API models.
+     * No DialogCell, TLRPC object, or Telegram account state is fabricated.
+     */
+    private inner class ConversationAdapter : RecyclerListView.SelectionAdapter() {
+        var items: List<com.zxergram.adapter.messaging.ZxergramConversation> = emptyList()
+            private set
+
+        fun submit(next: List<com.zxergram.adapter.messaging.ZxergramConversation>) {
+            items = next.toList()
+            notifyDataSetChanged()
+        }
+
+        override fun getItemCount(): Int = if (items.isEmpty()) 1 else items.size
+
+        override fun isEnabled(holder: RecyclerView.ViewHolder): Boolean = items.isNotEmpty()
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            val view = if (items.isEmpty()) {
+                label("هنوز گفتگویی ندارید.", 14f, false, MUTED).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(20), dp(28), dp(20), dp(28))
+                }
+            } else {
+                ZxergramDialogRow(this@ZxergramNativeHostActivity, "", "", "")
+            }
+            return RecyclerView.ViewHolder(view) {}
+        }
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            if (items.isEmpty()) return
+            val conversation = items[position]
+            val title = conversation.title
+                ?: conversation.members.firstOrNull { it.id != accountId }?.displayName
+                ?: "گفتگو"
+            val preview = conversation.lastMessage?.body ?: "شروع گفتگو"
+            val row = ZxergramDialogRow(
+                this@ZxergramNativeHostActivity,
+                title,
+                preview,
+                conversation.id
+            )
+            holder.itemView.layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(76)
+            )
+            // Replace the recycled holder's row contents with the current
+            // ZXERGRAM-bound row while keeping RecyclerListView's item handling.
+            (holder.itemView as? ViewGroup)?.let { parent ->
+                if (parent !== row) {
+                    parent.removeAllViews()
+                    parent.addView(row, ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    ))
+                }
+            }
         }
     }
 
