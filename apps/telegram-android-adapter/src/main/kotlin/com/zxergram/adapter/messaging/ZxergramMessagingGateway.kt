@@ -35,6 +35,48 @@ class ZxergramMessagingGateway(
         require(connectTimeoutMs > 0 && readTimeoutMs > 0)
     }
 
+    fun searchUsers(accessToken: String, query: String): List<ZxergramUser> {
+        val normalized = query.trim()
+        if (normalized.length < 2) return emptyList()
+        require(normalized.length <= 40)
+        val result = request("GET", "/v1/users/search?q=${encode(normalized)}", accessToken)
+        val array = result.optJSONArray("users") ?: JSONArray()
+        return (0 until array.length()).mapNotNull { index ->
+            array.optJSONObject(index)?.let { user ->
+                ZxergramUser(
+                    id = user.optString("id"),
+                    displayName = user.optString("display_name"),
+                    username = user.nullableString("username"),
+                    verified = user.optBoolean("verified"),
+                    major = user.optBoolean("major"),
+                    official = user.optBoolean("official"),
+                    creator = user.optBoolean("creator")
+                )
+            }
+        }
+    }
+
+    fun createConversation(
+        accessToken: String,
+        memberIds: List<String>,
+        kind: String? = null,
+        title: String? = null
+    ): ZxergramConversationCreated {
+        require(memberIds.isNotEmpty() && memberIds.size <= 99)
+        memberIds.forEach(::requireUuid)
+        require(kind == null || kind in setOf("direct", "group"))
+        require(title == null || title.length in 1..80)
+        val payload = JSONObject().put("memberIds", JSONArray(memberIds))
+        if (kind != null) payload.put("kind", kind)
+        if (title != null) payload.put("title", title)
+        val result = request("POST", "/v1/conversations", accessToken, payload)
+        val id = result.optString("id")
+        val createdKind = result.optString("kind", kind ?: if (memberIds.size == 1) "direct" else "group")
+        if (id.isBlank()) throw IOException("ZXERGRAM API omitted the conversation identifier")
+        requireUuid(id)
+        return ZxergramConversationCreated(id, createdKind, result.optBoolean("existing"))
+    }
+
     fun conversations(accessToken: String): List<ZxergramConversation> {
         val array = request("GET", "/v1/conversations", accessToken)
             .optJSONArray("conversations") ?: JSONArray()
@@ -268,6 +310,22 @@ class ZxergramMessagingGateway(
         private val ALLOWED_REACTIONS = setOf("👍", "❤️", "😂", "😮", "😢", "🔥", "👏", "🎉")
     }
 }
+
+data class ZxergramUser(
+    val id: String,
+    val displayName: String,
+    val username: String?,
+    val verified: Boolean,
+    val major: Boolean,
+    val official: Boolean,
+    val creator: Boolean
+)
+
+data class ZxergramConversationCreated(
+    val id: String,
+    val kind: String,
+    val existing: Boolean
+)
 
 data class ZxergramConversation(
     val id: String,
