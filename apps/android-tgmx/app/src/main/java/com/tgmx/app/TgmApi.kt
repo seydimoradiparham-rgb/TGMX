@@ -26,6 +26,7 @@ data class TgmChannel(val id: String, val title: String, val slug: String, val d
 data class TgmProfile(val id: String, val phone: String, val displayName: String, val username: String?, val bio: String)
 data class TgmNotification(val id: String, val kind: String, val title: String, val body: String, val read: Boolean)
 data class TgmEvent(val id: String, val title: String, val body: String, val startsAt: String, val reminderSet: Boolean)
+data class TgmGift(val id: String, val serialNumber: String, val title: String, val artworkKey: String)
 
 class TgmApi(baseUrl: String) {
     private val base = baseUrl.trimEnd('/') + "/"
@@ -230,6 +231,17 @@ class TgmApi(baseUrl: String) {
         val id = result.optString("conversationId").takeIf(String::isNotBlank)
             ?: throw IOException("عضویت در کانال انجام نشد")
         return id to (result.optString("role") in setOf("owner", "moderator"))
+    }
+
+    fun myGifts(token: String): List<TgmGift> {
+        val array = get("v1/me/gifts", token).optJSONArray("gifts") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let {
+            TgmGift(it.optString("id"), it.optString("serialNumber"), it.optString("title"), it.optString("artworkKey"))
+        } }
+    }
+
+    fun transferGift(token: String, giftId: String, recipientId: String) {
+        post("v1/gifts/" + giftId + "/transfer", JSONObject().put("recipientId", recipientId), token)
     }
 
     fun notifications(token: String): List<TgmNotification> {
