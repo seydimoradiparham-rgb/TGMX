@@ -225,6 +225,39 @@ class TgmApi(baseUrl: String) {
         return result.optString("id").takeIf(String::isNotBlank) ?: throw IOException("گروه ساخته نشد")
     }
 
+    fun markConversationRead(token: String, conversationId: String) {
+        post("v1/conversations/" + conversationId + "/read", JSONObject(), token)
+    }
+
+    fun pinMessage(token: String, conversationId: String, messageId: String) {
+        val request = Request.Builder().url(base + "v1/conversations/" + conversationId + "/pin/" + messageId)
+            .put("{}".toRequestBody(jsonType)).header("Accept", "application/json")
+            .header("Authorization", "Bearer $token").build()
+        execute(request)
+    }
+
+    fun unpinMessage(token: String, conversationId: String) {
+        val request = Request.Builder().url(base + "v1/conversations/" + conversationId + "/pin")
+            .delete().header("Accept", "application/json")
+            .header("Authorization", "Bearer $token").build()
+        execute(request)
+    }
+
+    fun forwardMessage(token: String, sourceConversationId: String, messageId: String, destinationConversationId: String): String {
+        val result = post("v1/conversations/" + sourceConversationId + "/forward",
+            JSONObject().put("messageId", messageId).put("destinationConversationId", destinationConversationId), token)
+        return result.optJSONObject("message")?.optString("id")?.takeIf(String::isNotBlank)
+            ?: throw IOException("فوروارد پیام ناموفق بود")
+    }
+
+    fun presence(token: String, userId: String): JSONObject = get("v1/users/" + userId + "/presence", token)
+        .optJSONObject("presence") ?: JSONObject()
+
+    fun sendTyping(socket: WebSocket, conversationId: String, typing: Boolean) {
+        socket.send(JSONObject().put("type", if (typing) "typing.start" else "typing.stop")
+            .put("conversationId", conversationId).toString())
+    }
+
     fun connectRealtime(token: String, onEvent: (JSONObject) -> Unit): WebSocket {
         val origin = base.toHttpUrl()
         val socketUrl = origin.newBuilder()
