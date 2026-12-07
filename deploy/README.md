@@ -6,7 +6,7 @@ This Compose stack runs PostgreSQL, private MinIO media storage, the Fastify API
 
 1. Point a domain's DNS A/AAAA records at the server.
 2. Install Docker Engine and the Docker Compose plugin.
-3. Copy `.env.example` to `.env` and set strong unique secrets:
+3. Copy `.env.example` to `.env` and set strong unique secrets. Replace every placeholder, including the PostgreSQL and MinIO credentials:
    - `ZXERGRAM_DOMAIN`: public domain only, no scheme or path.
    - `POSTGRES_PASSWORD`: alphanumeric password (URI-safe).
    - `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD`: private storage credentials.
@@ -31,7 +31,7 @@ Caddy obtains and renews HTTPS certificates automatically when the domain resolv
 - Admin panel: `https://YOUR_DOMAIN/admin/`
 - Readiness: `https://YOUR_DOMAIN/readyz`
 
-The API container applies database migrations on startup and creates the configured initial administrator if it does not already exist. Set `OWNER_PHONE_E164` only after that account has been activated.
+The one-shot `admin-bootstrap` service applies database migrations and idempotently creates the initial administrator if it does not already exist. Its password is not passed to the long-running API service. The API also rechecks migrations on startup. Set `OWNER_PHONE_E164` only after that account has been activated.
 
 ## Scheduled jobs
 
