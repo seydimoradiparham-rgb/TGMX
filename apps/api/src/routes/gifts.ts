@@ -169,33 +169,45 @@ export const giftRoutes: FastifyPluginAsync<GiftRoutesOptions> = async (app, opt
         if (!option.rowCount) { await client.query("ROLLBACK"); return reply.code(400).send({ error: "upgrade_option_unavailable" }); }
         const selected = option.rows[0]!;
         const price = BigInt(selected.upgrade_price_stars);
-        await client.query("INSERT INTO stars_wallets(user_id) VALUES ($1) ON CONFLICT DO NOTHING", [request.user.sub]);
-        const wallet = await client.query<{ balance: string }>(
-          "UPDATE stars_wallets SET balance = balance - $2, updated_at = now() WHERE user_id = $1 AND balance >= $2 RETURNING balance",
-          [request.user.sub, price.toString()]
+        const privileges = await client.query<{ stars_unlimited: boolean }>(
+          "SELECT stars_unlimited FROM users WHERE id = $1 AND status = 'active'", [request.user.sub]
         );
-        if (!wallet.rowCount) { await client.query("ROLLBACK"); return reply.code(409).send({ error: "insufficient_stars_balance" }); }
+        const unlimited = privileges.rows[0]?.stars_unlimited === true;
+        await client.query("INSERT INTO stars_wallets(user_id) VALUES ($1) ON CONFLICT DO NOTHING", [request.user.sub]);
+        let balanceAfter = "0";
+        if (unlimited) {
+          const wallet = await client.query<{ balance: string }>("SELECT balance FROM stars_wallets WHERE user_id = $1", [request.user.sub]);
+          balanceAfter = wallet.rows[0]?.balance ?? "0";
+        } else {
+          const wallet = await client.query<{ balance: string }>(
+            "UPDATE stars_wallets SET balance = balance - $2, updated_at = now() WHERE user_id = $1 AND balance >= $2 RETURNING balance",
+            [request.user.sub, price.toString()]
+          );
+          if (!wallet.rowCount) { await client.query("ROLLBACK"); return reply.code(409).send({ error: "insufficient_stars_balance" }); }
+          balanceAfter = wallet.rows[0]!.balance;
+        }
+        const chargedPrice = unlimited ? 0n : price;
         await client.query(
           "UPDATE user_gifts SET model_key = $2, backdrop_key = $3, symbol_key = $4, current_option_id = $5, upgraded_at = now(), updated_at = now() WHERE id = $1",
           [request.params.giftId, selected.model_key, selected.backdrop_key, selected.symbol_key, selected.id]
         );
         const tx = await client.query<{ id: string }>(
           "INSERT INTO gift_transactions(user_gift_id, gift_type_id, user_id, actor_id, action, amount_stars, idempotency_key, from_option_id, to_option_id, details) VALUES ($1, $2, $3, $3, 'upgrade', $4, $5, $6, $7, jsonb_build_object('model', $8, 'backdrop', $9, 'symbol', $10)) RETURNING id",
-          [request.params.giftId, selected.gift_type_id, request.user.sub, price.toString(), request.body.idempotencyKey, owned.rows[0]!.current_option_id, selected.id, selected.model_key, selected.backdrop_key, selected.symbol_key]
+          [request.params.giftId, selected.gift_type_id, request.user.sub, chargedPrice.toString(), request.body.idempotencyKey, owned.rows[0]!.current_option_id, selected.id, selected.model_key, selected.backdrop_key, selected.symbol_key]
         );
-        if (price > 0n) await client.query(
+        if (chargedPrice > 0n) await client.query(
           "INSERT INTO stars_ledger(user_id, actor_id, delta, balance_after, reason) VALUES ($1, $1, $2, $3, $4)",
-          [request.user.sub, (-price).toString(), wallet.rows[0]!.balance, "TGMX gift upgrade"]
+          [request.user.sub, (-chargedPrice).toString(), balanceAfter, "TGMX gift upgrade"]
         );
         await client.query(
-          "INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'gift.upgraded', 'user_gift', $2, jsonb_build_object('optionId', $3, 'amountStars', $4))",
-          [request.user.sub, request.params.giftId, selected.id, price.toString()]
+          "INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'gift.upgraded', 'user_gift', $2, jsonb_build_object('optionId', $3, 'amountStars', $4, 'unlimitedStars', $5))",
+          [request.user.sub, request.params.giftId, selected.id, chargedPrice.toString(), unlimited]
         );
         await client.query("COMMIT");
         return reply.code(201).send({
           transactionId: tx.rows[0]!.id, giftId: request.params.giftId,
           result: { model: selected.model_key, backdrop: selected.backdrop_key, symbol: selected.symbol_key },
-          balance: wallet.rows[0]!.balance, animation: { type: "collectible_reveal", skippable: true }
+          balance: balanceAfter, unlimitedStars: unlimited, animation: { type: "collectible_reveal", skippable: true }
         });
       } catch (error) {
         await client.query("ROLLBACK").catch(() => undefined);
