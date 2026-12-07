@@ -77,8 +77,8 @@ def main() -> int:
     settings_file = UPSTREAM / "settings.gradle"
     settings = settings_file.read_text(encoding="utf-8")
     if "include ':ZXERGRAMAdapter'" not in settings:
-        settings += "\\ninclude ':ZXERGRAMAdapter'\\n"
-        settings += "project(':ZXERGRAMAdapter').projectDir = file('ZXERGRAMAdapter')\\n"
+        settings += "\ninclude ':ZXERGRAMAdapter'\n"
+        settings += "project(':ZXERGRAMAdapter').projectDir = file('ZXERGRAMAdapter')\n"
         settings_file.write_text(settings, encoding="utf-8")
 
     app_gradle = UPSTREAM / "TMessagesProj_App" / "build.gradle"
@@ -86,8 +86,8 @@ def main() -> int:
     dependency = "implementation project(':ZXERGRAMAdapter')"
     if dependency not in app_content:
         updated, count = re.subn(
-            r"(?m)^(\\s*implementation project\\(':TMessagesProj'\\)\\s*)$",
-            lambda match: match.group(1) + "\\n    " + dependency,
+            r"(?m)^(\s*implementation project\(':TMessagesProj'\)\s*)$",
+            lambda match: match.group(1) + "\n    " + dependency,
             app_content,
             count=1,
         )
