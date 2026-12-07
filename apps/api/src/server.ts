@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { createHash, randomBytes } from "node:crypto";
-import { hashActivationCode, safeHashEqual, PHONE_E164_PATTERN } from "./auth/activation-code.js";
+import { hashActivationCode, safeHashEqual, isAdminRole, PHONE_E164_PATTERN } from "./auth/activation-code.js";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import jwt from "@fastify/jwt";
 import rateLimit from "@fastify/rate-limit";
@@ -219,7 +219,7 @@ app.post<{ Body: { phone: string; password: string } }>(
     const user = result.rows[0];
     const valid = user?.password_hash
       ? await argon2.verify(user.password_hash, password).catch(() => false) : false;
-    if (!user || user.status !== "active" || !["admin", "owner"].includes(user.role) || !valid) {
+    if (!user || user.status !== "active" || !isAdminRole(user.role) || !valid) {
       return reply.code(401).send({ error: "invalid_credentials" });
     }
     return {
