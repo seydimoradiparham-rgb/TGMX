@@ -136,3 +136,6 @@ Therefore the ZXERGRAM gateway must not call `onAuthSuccess` with a fabricated `
 - Code verification returns the canonical server-side display name, not a caller-supplied value for an already active account.
 
 CI workflows have been queued, but the latest GitHub Actions job records show `runner_id = 0`, no steps, and completion within seconds. That indicates the jobs did not acquire a hosted runner; it is not evidence that the source build or tests passed or failed. Re-run/runner availability is still required for real build verification.
+
+
+The authentication seam now also includes `ZxergramSessionCoordinator`: it exposes the verified ZXERGRAM account, proactively refreshes the access token shortly before expiry, and delegates logout to the ZXERGRAM refresh-session revocation endpoint. Token lifetime and issue time are encrypted with the rest of the session payload. This coordinator is intentionally independent of Telegram account state.
