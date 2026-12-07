@@ -21,3 +21,7 @@ export function safeHashEqual(left: string, right: string): boolean {
 export function isAdminRole(role: string): boolean {
   return role === "admin" || role === "owner";
 }
+
+export function canManageTargetRole(actorRole: string, targetRole: string): boolean {
+  return actorRole === "owner" || targetRole === "user";
+}
