@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { createHash, randomBytes } from "node:crypto";
-import { hashActivationCode, safeHashEqual, isAdminRole, canManageTargetRole, PHONE_E164_PATTERN } from "./auth/activation-code.js";
+import { hashActivationCode, safeHashEqual, isAdminRole, canManageTargetRole, isPhoneE164, PHONE_E164_PATTERN } from "./auth/activation-code.js";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import jwt from "@fastify/jwt";
 import rateLimit from "@fastify/rate-limit";
