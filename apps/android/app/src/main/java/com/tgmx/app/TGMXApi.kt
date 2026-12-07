@@ -62,4 +62,13 @@ object TGMXApi {
             .put("phone", phone).put("activationCode", activationCode)
             .put("password", password).put("displayName", displayName))
     }
+    suspend fun marketplaceAssets(token: String): org.json.JSONArray = withContext(Dispatchers.IO) {
+        request("GET", "/v1/marketplace/assets", token = token).optJSONArray("assets") ?: org.json.JSONArray()
+    }
+    suspend fun premiumPlans(token: String): org.json.JSONArray = withContext(Dispatchers.IO) {
+        request("GET", "/v1/premium/plans", token = token).optJSONArray("plans") ?: org.json.JSONArray()
+    }
+    suspend fun createOrder(token: String, assetId: String): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/v1/marketplace/orders", token = token, body = JSONObject().put("assetId", assetId))
+    }
 }

@@ -163,7 +163,7 @@ private fun TGMXRoot() {
                     when (tab) {
                         "chats" -> ChatList(onOpen = { selectedChat = it })
                         "contacts" -> SimplePage("مخاطبین", "مخاطبین TGMX در این بخش نمایش داده می‌شوند.")
-                        "shop" -> StorePage()
+                        "shop" -> StorePage(token = accessToken!!)
                         else -> ProfilePage(onAdmin = { showAdmin = true }, isAdmin = accountRole == "admin", token = accessToken!!)
                     }
                 }
@@ -291,24 +291,74 @@ private fun MessageBubble(text: String, mine: Boolean) {
 }
 
 @Composable
-private fun StorePage() {
+private fun StorePage(token: String) {
+    var assets by remember { mutableStateOf<org.json.JSONArray?>(null) }
+    var plans by remember { mutableStateOf<org.json.JSONArray?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busyAsset by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(token) {
+        try {
+            assets = TGMXApi.marketplaceAssets(token)
+            plans = TGMXApi.premiumPlans(token)
+        } catch (e: Exception) { message = e.message ?: "دریافت فروشگاه ناموفق بود" }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         TopHeader("ویترین TGMX", "امکانات و دارایی‌های اختصاصی")
         Surface(color = SurfaceTwo, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp)) {
                 Text("TGMX PREMIUM", color = Violet, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
-                Spacer(Modifier.height(8.dp))
                 Text("تجربه‌ای فراتر از پیام‌رسانی", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Text("نشان اختصاصی، امکانات بیشتر و شخصی‌سازی پیشرفته.", color = MutedText, fontSize = 13.sp)
-                Spacer(Modifier.height(16.dp))
-                Button(onClick = {}, colors = ButtonDefaults.buttonColors(containerColor = Violet)) { Text("مشاهده پریمیوم") }
+                Text("پلن‌های فعال از سرور دریافت می‌شوند.", color = MutedText, fontSize = 13.sp)
             }
         }
         Spacer(Modifier.height(18.dp))
-        StoreTile("گیفت‌های دیجیتال", "هدیه‌های اختصاصی با مالکیت و تاریخچه مشخص", Icons.Filled.CardGiftcard)
-        StoreTile("یوزرنیم‌های کوتاه", "شناسه‌های خاص چهارحرفی و بیشتر", Icons.Filled.AlternateEmail)
-        StoreTile("شماره‌های خاص", "الگوهای ویژه مثل 888 و ترکیب‌های کمیاب", Icons.Filled.Dialpad)
-        Text("فروشگاه در این نسخه نمایشی است؛ پرداخت واقعی هنوز فعال نیست.", color = MutedText, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp))
+        Text("پلن‌های پریمیوم", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        if (plans == null) Text("در حال دریافت پلن‌ها…", color = MutedText, fontSize = 12.sp)
+        else if (plans!!.length() == 0) Text("فعلاً پلن فعالی تعریف نشده است.", color = MutedText, fontSize = 12.sp)
+        else for (i in 0 until plans!!.length()) {
+            val plan = plans!!.optJSONObject(i) ?: continue
+            Surface(color = SurfaceOne, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                Column(Modifier.padding(14.dp)) {
+                    Text(plan.optString("title"), color = MainText, fontWeight = FontWeight.Bold)
+                    Text(plan.optString("description"), color = MutedText, fontSize = 11.sp)
+                    Text(plan.optString("duration_days") + " روز • " + plan.optString("price_minor") + " " + plan.optString("currency"), color = Violet, fontSize = 12.sp)
+                    Text("خرید آنلاین هنوز فعال نیست؛ فعال‌سازی فعلاً از طریق مدیر انجام می‌شود.", color = MutedText, fontSize = 10.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("دارایی‌های قابل سفارش", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        if (assets == null) Text("در حال دریافت ویترین…", color = MutedText, fontSize = 12.sp)
+        else if (assets!!.length() == 0) Text("هنوز آیتمی برای فروش ثبت نشده است.", color = MutedText, fontSize = 12.sp)
+        else for (i in 0 until assets!!.length()) {
+            val asset = assets!!.optJSONObject(i) ?: continue
+            val id = asset.optString("id")
+            Surface(color = SurfaceOne, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(asset.optString("title"), color = MainText, fontWeight = FontWeight.SemiBold)
+                        Text(asset.optString("description"), color = MutedText, fontSize = 11.sp)
+                        Text(asset.optString("price_minor") + " " + asset.optString("currency"), color = Cyan, fontSize = 12.sp)
+                    }
+                    Button(onClick = {
+                        busyAsset = id
+                        scope.launch {
+                            try {
+                                val order = TGMXApi.createOrder(token, id)
+                                message = "درخواست سفارش ثبت شد. شناسه: " + order.optString("orderId") + " • وضعیت: بررسی مدیر"
+                                assets = TGMXApi.marketplaceAssets(token)
+                            } catch (e: Exception) { message = e.message ?: "ثبت سفارش ناموفق بود" }
+                            finally { busyAsset = null }
+                        }
+                    }, enabled = busyAsset == null) {
+                        Text(if (busyAsset == id) "…" else "درخواست")
+                    }
+                }
+            }
+        }
+        message?.let { Text(it, color = Mint, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp)) }
+        Text("سفارش‌ها در وضعیت بررسی مدیر قرار می‌گیرند؛ پرداخت واقعی در این نسخه فعال نشده است.", color = MutedText, fontSize = 11.sp, modifier = Modifier.padding(top = 14.dp))
     }
 }
 
