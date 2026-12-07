@@ -48,3 +48,14 @@ CREATE TABLE IF NOT EXISTS gift_transfers (
   CHECK (from_user_id <> to_user_id)
 );
 CREATE INDEX IF NOT EXISTS gift_transfers_to_user_idx ON gift_transfers(to_user_id, created_at DESC);
+
+ALTER TABLE channel_details ADD COLUMN IF NOT EXISTS is_official BOOLEAN NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX IF NOT EXISTS channel_details_single_official_idx ON channel_details(is_official) WHERE is_official = true;
+
+CREATE TABLE IF NOT EXISTS reserved_usernames (
+  username TEXT PRIMARY KEY CHECK (username ~ '^[A-Za-z0-9_]{4,32}$'),
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  assigned_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  assigned_at TIMESTAMPTZ
+);
