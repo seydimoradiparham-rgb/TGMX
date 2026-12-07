@@ -99,15 +99,17 @@ export const communityRoutes: FastifyPluginAsync<CommunityOptions> = async (app,
     const q = request.query.q?.trim() ?? "";
     const result = await pool.query(
       `SELECT c.id, c.title, d.slug, d.description,
-              count(cm.user_id)::int AS "memberCount"
+              (SELECT count(*)::int FROM channel_members members
+               WHERE members.conversation_id = d.conversation_id) AS "memberCount",
+              mine.role AS "myRole"
        FROM channel_details d
        JOIN conversations c ON c.id = d.conversation_id
-       LEFT JOIN channel_members cm ON cm.conversation_id = d.conversation_id
+       LEFT JOIN channel_members mine
+         ON mine.conversation_id = d.conversation_id AND mine.user_id = $2
        WHERE d.visibility = 'public'
          AND ($1 = '' OR c.title ILIKE '%' || $1 || '%' OR d.slug ILIKE '%' || $1 || '%')
-       GROUP BY c.id, d.slug, d.description
-       ORDER BY count(cm.user_id) DESC, c.created_at DESC LIMIT 50`,
-      [q]
+       ORDER BY "memberCount" DESC, c.created_at DESC LIMIT 50`,
+      [q, request.user.sub]
     );
     return { channels: result.rows };
   });
@@ -116,7 +118,8 @@ export const communityRoutes: FastifyPluginAsync<CommunityOptions> = async (app,
     const result = await pool.query(
       `SELECT c.id, c.title, d.slug, d.description, d.visibility,
               count(cm.user_id)::int AS "memberCount",
-              bool_or(cm.user_id = $2) AS "isMember"
+              bool_or(cm.user_id = $2) AS "isMember",
+              max(CASE WHEN cm.user_id = $2 THEN cm.role END) AS "myRole"
        FROM channel_details d
        JOIN conversations c ON c.id = d.conversation_id
        LEFT JOIN channel_members cm ON cm.conversation_id = d.conversation_id
@@ -148,7 +151,11 @@ export const communityRoutes: FastifyPluginAsync<CommunityOptions> = async (app,
       await client.query("INSERT INTO conversation_members (conversation_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [channel.conversation_id, request.user.sub]);
       await client.query("INSERT INTO channel_members (conversation_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [channel.conversation_id, request.user.sub]);
       await client.query("COMMIT");
-      return { joined: true, conversationId: channel.conversation_id };
+      const membership = await client.query<{ role: string }>(
+        "SELECT role FROM channel_members WHERE conversation_id = $1 AND user_id = $2",
+        [channel.conversation_id, request.user.sub]
+      );
+      return { joined: true, conversationId: channel.conversation_id, role: membership.rows[0]?.role ?? "subscriber" };
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
       request.log.error({ err: error }, "Channel join failed");
