@@ -1228,7 +1228,7 @@ private fun AttachmentPreview(api: TgmApi, token: String, conversationId: String
 private fun EmojiPackDialog(api: TgmApi, token: String, onDismiss: () -> Unit, onSendEmoji: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var mine by remember { mutableStateOf<List<TgmEmojiPack>>(emptyList()) }
-    var public by remember { mutableStateOf<List<TgmEmojiPack>>(emptyList()) }
+    var publicPacks by remember { mutableStateOf<List<TgmEmojiPack>>(emptyList()) }
     var installed by remember { mutableStateOf<List<TgmEmojiPack>>(emptyList()) }
     var title by remember { mutableStateOf("") }
     var shortName by remember { mutableStateOf("") }
@@ -1238,7 +1238,7 @@ private fun EmojiPackDialog(api: TgmApi, token: String, onDismiss: () -> Unit, o
     fun reload() { scope.launch {
         try {
             val data = withContext(Dispatchers.IO) { Triple(api.myEmojiPacks(token), api.publicEmojiPacks(token), api.installedEmojiPacks(token)) }
-            mine = data.first; public = data.second; installed = data.third
+            mine = data.first; publicPacks = data.second; installed = data.third
         } catch (e: Exception) { error = e.message ?: "دریافت پک‌های ایموجی ناموفق بود." }
     } }
     LaunchedEffect(Unit) { reload() }
@@ -1279,7 +1279,7 @@ private fun EmojiPackDialog(api: TgmApi, token: String, onDismiss: () -> Unit, o
                     }
                 }
                 Text("پک‌های عمومی", color = Color(0xFF67D5C2), fontWeight = FontWeight.Bold)
-                public.filter { item -> installed.none { it.id == item.id } && mine.none { it.id == item.id } }.forEach { pack ->
+                publicPacks.filter { item -> installed.none { it.id == item.id } && mine.none { it.id == item.id } }.forEach { pack ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) { Text(pack.title, color = Color.White); Text(pack.emojis.take(8).joinToString(" "), color = Color(0xFF91A4B9)) }
                         TextButton(onClick = { scope.launch {
