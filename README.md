@@ -1,6 +1,6 @@
 <div align="center">
 
-# TGMX
+# ZXERGRAM
 
 ### Your space. Your conversations. Your identity.
 
@@ -16,7 +16,7 @@
 
 ## ✦ Product vision
 
-TGMX is a standalone messenger—not a Telegram client and not an unofficial client connected to Telegram accounts. TGMX owns its identity system, API, database, media storage, realtime delivery, administration, and digital-goods ledger.
+ZXERGRAM is a standalone messenger—not a Telegram client and not an unofficial client connected to Telegram accounts. TGMX owns its identity system, API, database, media storage, realtime delivery, administration, and digital-goods ledger.
 
 The product aims to reproduce the familiar depth and usability of a modern Telegram-like messenger while using TGMX branding, TGMX accounts, and TGMX-operated infrastructure.
 
