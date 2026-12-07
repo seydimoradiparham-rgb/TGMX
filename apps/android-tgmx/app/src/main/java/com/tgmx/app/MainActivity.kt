@@ -77,11 +77,23 @@ private fun TgmApp(api: TgmApi, store: SecureSessionStore) {
         try {
             user = withContext(Dispatchers.IO) { api.me(current) }
             error = null
-        } catch (e: Exception) {
-            store.clear()
-            token = null
-            user = null
-            error = e.message ?: "نشست قبلی معتبر نیست؛ دوباره وارد شو."
+        } catch (_: Exception) {
+            val refresh = store.readRefreshToken()
+            if (refresh == null) {
+                store.clear(); token = null; user = null
+                error = "نشست قبلی منقضی شده؛ دوباره وارد شو."
+            } else {
+                try {
+                    val rotated = withContext(Dispatchers.IO) { api.refreshSession(refresh) }
+                    store.save(rotated.first, rotated.second)
+                    token = rotated.first
+                    user = withContext(Dispatchers.IO) { api.me(rotated.first) }
+                    error = null
+                } catch (refreshError: Exception) {
+                    store.clear(); token = null; user = null
+                    error = refreshError.message ?: "تمدید نشست ناموفق بود؛ دوباره وارد شو."
+                }
+            }
         } finally { busy = false }
     }
 
@@ -89,6 +101,8 @@ private fun TgmApp(api: TgmApi, store: SecureSessionStore) {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             if (busy && user == null && token != null) CircularProgressIndicator()
             else if (user != null && token != null) InboxScreen(api, token!!, user!!, onSignOut = {
+                val refresh = store.readRefreshToken()
+                if (refresh != null) scope.launch { runCatching { withContext(Dispatchers.IO) { api.logout(refresh) } } }
                 store.clear(); token = null; user = null; loginCode = ""; codeRequested = false; error = null
             })
             else AuthScreen(
@@ -110,9 +124,9 @@ private fun TgmApp(api: TgmApi, store: SecureSessionStore) {
                                 val result = withContext(Dispatchers.IO) {
                                     api.verifyCode(phone, loginCode, displayName)
                                 }
-                                store.save(result.first)
-                                user = result.second
-                                token = result.first
+                                store.save(result.accessToken, result.refreshToken)
+                                user = result.user
+                                token = result.accessToken
                             }
                         } catch (e: Exception) {
                             error = e.message ?: "درخواست انجام نشد."
