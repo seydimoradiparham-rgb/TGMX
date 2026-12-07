@@ -181,7 +181,7 @@ private fun TGMXRoot() {
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     when (tab) {
                         "chats" -> ChatList(token = accessToken!!, realtimeSignal = conversationRefresh, onOpen = { selectedChat = it }, onNewChat = { showNewChat = true })
-                        "contacts" -> SimplePage("مخاطبین", "مخاطبین ZXERGRAM در این بخش نمایش داده می‌شوند.")
+                        "contacts" -> NewChatScreen(token = accessToken!!, onBack = { tab = "chats" }, onCreated = { selectedChat = it }, screenTitle = "مخاطبین")
                         "shop" -> StorePage(token = accessToken!!)
                         else -> ProfilePage(onAdmin = { showAdmin = true }, onLogout = { accessToken = null; accountRole = "user" }, isAdmin = accountRole == "admin", token = accessToken!!)
                     }
@@ -271,7 +271,7 @@ private fun ChatList(token: String, realtimeSignal: Int, onOpen: (ChatItem) -> U
 }
 
 @Composable
-private fun NewChatScreen(token: String, onBack: () -> Unit, onCreated: (ChatItem) -> Unit) {
+private fun NewChatScreen(token: String, onBack: () -> Unit, onCreated: (ChatItem) -> Unit, screenTitle: String = "گفتگوی جدید") {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<org.json.JSONArray?>(null) }
     var busyId by remember { mutableStateOf<String?>(null) }
@@ -284,7 +284,7 @@ private fun NewChatScreen(token: String, onBack: () -> Unit, onCreated: (ChatIte
     Column(Modifier.fillMaxSize().background(Night).padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowForward, "بازگشت", tint = MainText) }
-            Text("گفتگوی جدید", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(screenTitle, color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         }
         Text("با نام نمایشی یا یوزرنیم جستجو کن؛ شماره تلفن کاربران نمایش داده نمی‌شود.", color = MutedText, fontSize = 12.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
