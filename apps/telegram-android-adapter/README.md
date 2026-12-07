@@ -27,6 +27,7 @@ The host must declare Internet permission. On first launch, the native host asks
 - Loads the signed-in user's conversations from the ZXERGRAM API.
 - Searches users and creates direct conversations.
 - Opens message history, sends messages, and marks conversations read.
+- Selects private images, videos, and audio files through Android's document picker, uploads them to object storage using short-lived signed URLs, attaches them to a message, and opens authorized short-lived download URLs.
 - Loads older message pages using the API's timestamp cursor while preserving the visible scroll position.
 - Applies incoming realtime message changes to the current list without rebuilding the chat screen or discarding the composer.
 - Long-presses messages to add a heart reaction, edit your own message, or confirm deletion of your own message.
