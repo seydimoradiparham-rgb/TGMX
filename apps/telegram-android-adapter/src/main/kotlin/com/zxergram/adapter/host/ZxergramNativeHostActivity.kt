@@ -34,6 +34,7 @@ import com.zxergram.adapter.messaging.ZxergramRealtimeGateway
 import okhttp3.WebSocket
 import org.json.JSONObject
 import org.telegram.ui.Components.RecyclerListView
+import org.telegram.ui.Components.EditTextBoldCursor
 import java.util.concurrent.Executors
 
 /**
@@ -317,10 +318,12 @@ class ZxergramNativeHostActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val input = EditText(this).apply {
+        val input = EditTextBoldCursor(this).apply {
             hint = "پیام…"
             setTextColor(Color.WHITE)
             setHintTextColor(MUTED)
+            setHintColor(MUTED)
+            setCursorColor(BLUE)
             setPadding(dp(12), 0, dp(12), 0)
             background = rounded(CARD, 18)
         }
