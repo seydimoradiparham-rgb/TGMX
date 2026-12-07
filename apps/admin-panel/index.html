@@ -106,6 +106,11 @@ async function findUsers(){
    const level=document.createElement("input");level.type="number";level.min="1";level.max="1000";level.value="1";level.style.width="82px";level.title="سطح کاربر";
    const save=document.createElement("button");save.textContent="ثبت سطح";save.onclick=async()=>{try{await call("/v1/admin/users/"+u.id+"/level",{method:"PATCH",body:JSON.stringify({level:Number(level.value)})});$("usersStatus").textContent="سطح کاربر ذخیره شد."}catch(e){$("usersStatus").textContent=e.message}};
    actions.append(level,save);
+   const resetCode=document.createElement("input");resetCode.type="text";resetCode.inputMode="numeric";resetCode.maxLength=8;resetCode.placeholder="کد ورود جدید ۸ رقمی";resetCode.style.width="150px";resetCode.autocomplete="off";
+   const resetExpiry=document.createElement("select");resetExpiry.innerHTML="<option value='24'>۲۴ ساعت</option><option value='72'>۳ روز</option><option value='168'>۷ روز</option>";resetExpiry.style.width="100px";
+   const resetButton=document.createElement("button");resetButton.className="secondary";resetButton.textContent="تغییر کد ورود";
+   resetButton.onclick=async()=>{try{await call("/v1/admin/users/"+u.id+"/activation-code",{method:"POST",body:JSON.stringify({activationCode:resetCode.value.trim(),expiresInHours:Number(resetExpiry.value)})});$("usersStatus").textContent="کد ورود جدید ثبت شد؛ کد را به صاحب حساب تحویل بده. نشست‌های قبلی او باطل شدند.";resetCode.value=""}catch(e){$("usersStatus").textContent=e.message}};
+   actions.append(resetCode,resetExpiry,resetButton);
    const xp=document.createElement("input");xp.type="number";xp.min="1";xp.max="100000";xp.placeholder="XP +";xp.style.width="82px";
    const grantXp=document.createElement("button");grantXp.className="secondary";grantXp.textContent="افزودن XP";
    grantXp.onclick=async()=>{try{const result=await call("/v1/admin/users/"+u.id+"/xp",{method:"POST",body:JSON.stringify({amount:Number(xp.value),reason:"Admin XP adjustment"})});$("usersStatus").textContent="XP ثبت شد؛ مجموع: "+result.totalXp;findUsers()}catch(e){$("usersStatus").textContent=e.message}};
