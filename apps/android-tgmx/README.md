@@ -8,7 +8,7 @@ Native Kotlin + Jetpack Compose prototype for the independent ZXERGRAM service. 
 
 ## Implemented prototype surface
 
-- Persian RTL phone sign-in using an 8-digit, single-use ZXERGRAM activation code relayed by the platform administrator.
+- Persian RTL sign-in using a phone number and an 8-digit, single-use activation code assigned by an administrator in the management panel. No SMS, Telegram OTP, or user-triggered code request is used.
 - Android Keystore AES-GCM encryption for access and refresh tokens; 15-minute access token renewal with rotating 30-day refresh sessions and logout revocation.
 - Inbox, contact search, direct conversations, basic group creation, message history, send/edit/delete, replies, reactions, read markers, pins, and text forwarding.
 - Channel discovery, create/join flows, official-channel shortcut, profile editing, and ZXERGRAM-native verification/major/official/creator badges.
