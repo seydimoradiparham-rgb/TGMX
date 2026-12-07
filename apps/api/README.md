@@ -53,6 +53,17 @@ Phone numbers use E.164 format (for example `+491234567890`). Passwords must be 
 
 Run migrations with `npm run db:migrate`; the runner tracks applied migrations in `schema_migrations`.
 
+## Marketplace and Premium endpoints
+- `GET /v1/marketplace/assets` — list available assets.
+- `POST /v1/marketplace/orders` — reserve an asset and create a pending manual-review order.
+- `POST /v1/admin/marketplace/assets` — add a username, vanity number, or gift asset.
+- `GET /v1/admin/marketplace/orders` — list orders for administrators.
+- `POST /v1/admin/marketplace/orders/:id/review` — approve/reject an order and record ownership.
+- `GET /v1/premium/plans` and `GET /v1/me/premium` — read plans and current entitlement.
+- `POST /v1/admin/premium/plans` and `POST /v1/admin/users/:id/premium` — create plans and grant entitlements.
+
+Orders are pending review; this API does not collect money or integrate a payment gateway. Administrators must verify any manual payment outside the API before approving an order.
+
 ## Security
 Passwords use Argon2id. Activation codes are cryptographically random, stored only as SHA-256 hashes, expire (24 hours by default), and can be consumed once. Sensitive routes are rate-limited; admin authorization is checked server-side; sensitive request fields are redacted from logs.
 
