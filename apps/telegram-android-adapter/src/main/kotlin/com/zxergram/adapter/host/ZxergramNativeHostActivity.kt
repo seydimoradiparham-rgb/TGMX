@@ -53,6 +53,8 @@ class ZxergramNativeHostActivity : Activity() {
     private lateinit var gateway: ZxergramMessagingGateway
     private lateinit var mediaGateway: ZxergramMediaGateway
     private lateinit var realtimeGateway: ZxergramRealtimeGateway
+    private lateinit var stickerGateway: com.zxergram.adapter.messaging.ZxergramStickerGateway
+    private var stickerUploadPackId: String? = null
     private var realtimeSocket: WebSocket? = null
     private var realtimeConnecting = false
     private lateinit var root: LinearLayout
@@ -92,6 +94,7 @@ class ZxergramNativeHostActivity : Activity() {
         gateway = ZxergramMessagingGateway(baseUrl)
         mediaGateway = ZxergramMediaGateway(baseUrl)
         realtimeGateway = ZxergramRealtimeGateway(baseUrl)
+        stickerGateway = com.zxergram.adapter.messaging.ZxergramStickerGateway(baseUrl)
         val account = sessions.currentAccount()
         if (account == null) openLogin() else {
             accountId = account.id
@@ -153,6 +156,10 @@ class ZxergramNativeHostActivity : Activity() {
             val uri = data?.data ?: return
             val conversationId = activeConversationId ?: return
             uploadSelectedAttachment(conversationId, uri)
+        } else if (requestCode == STICKER_REQUEST && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val packId = stickerUploadPackId ?: return
+            uploadSelectedTgs(packId, uri)
         }
     }
 
@@ -191,6 +198,7 @@ class ZxergramNativeHostActivity : Activity() {
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actions.addView(action("گفتگوی جدید") { showNewConversation() }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        actions.addView(action("استیکرها") { showStickerPacks() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         actions.addView(action("خروج") { logout() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         root.addView(actions, matchWrap(top = 8))
         setContentView(root)
@@ -738,6 +746,104 @@ class ZxergramNativeHostActivity : Activity() {
         menu.show()
     }
 
+    /** Native management surface for ZXERGRAM-owned sticker packs. */
+    private fun showStickerPacks() {
+        root = baseRoot()
+        root.addView(telegramActionBar("مدیریت استیکرها"), matchWrap(height = dp(56), bottom = 8))
+        root.addView(action("‹  بازگشت") { showInbox() }, matchWrap(height = 44, bottom = 8))
+        root.addView(action("ساخت پک جدید") { promptCreateStickerPack() }, matchWrap(height = 48, bottom = 8))
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { addView(list) }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(root)
+        list.addView(label("در حال دریافت پک‌ها…", 14f, false, MUTED), matchWrap(top = 16))
+        worker.execute {
+            runCatching { stickerGateway.myPacks(sessions.validAccessToken() ?: error("نشست معتبر نیست")) }
+                .onSuccess { packs -> main.post {
+                    list.removeAllViews()
+                    if (packs.isEmpty()) list.addView(label("هنوز پکی نساخته‌اید.", 14f, false, MUTED), matchWrap(top = 16))
+                    packs.forEach { pack ->
+                        val card = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(12), dp(10), dp(12), dp(10))
+                            background = rounded(CARD, 14)
+                        }
+                        card.addView(label(pack.title, 16f, true, Color.WHITE), matchWrap(bottom = 4))
+                        card.addView(label("@${pack.shortName} · ${pack.stickerCount} استیکر · ${if (pack.published) "منتشرشده" else "پیش‌نویس"}", 12f, false, MUTED), matchWrap(bottom = 8))
+                        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                        controls.addView(action("افزودن TGS") {
+                            stickerUploadPackId = pack.id
+                            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                addCategory(Intent.CATEGORY_OPENABLE)
+                                type = "application/x-tgsticker"
+                            }
+                            startActivityForResult(picker, STICKER_REQUEST)
+                        }, LinearLayout.LayoutParams(0, dp(42), 1f))
+                        if (!pack.published) controls.addView(action("انتشار") {
+                            worker.execute {
+                                runCatching { stickerGateway.publish(sessions.validAccessToken() ?: error("نشست معتبر نیست"), pack.id) }
+                                    .onSuccess { main.post { showStickerPacks() } }
+                                    .onFailure { error -> main.post { showMessage("انتشار ناموفق", error.message ?: "خطا") } }
+                            }
+                        }, LinearLayout.LayoutParams(0, dp(42), 1f))
+                        card.addView(controls, matchWrap())
+                        list.addView(card, matchWrap(bottom = 8))
+                    }
+                } }
+                .onFailure { error -> main.post { list.removeAllViews(); list.addView(label(error.message ?: "خطا در دریافت پک‌ها", 14f, false, ERROR), matchWrap(top = 16)) } }
+        }
+    }
+
+    private fun promptCreateStickerPack() {
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val title = EditText(this).apply { hint = "نام پک"; setTextColor(Color.WHITE) }
+        val shortName = EditText(this).apply { hint = "شناسه انگلیسی، مانند zxergram_fun"; setTextColor(Color.WHITE) }
+        fields.addView(title, matchWrap(bottom = 8))
+        fields.addView(shortName, matchWrap())
+        android.app.AlertDialog.Builder(this)
+            .setTitle("ساخت پک استیکر")
+            .setView(fields)
+            .setNegativeButton("لغو", null)
+            .setPositiveButton("ساخت") { _, _ ->
+                val packTitle = title.text.toString().trim()
+                val packShortName = shortName.text.toString().trim().lowercase()
+                if (packTitle.isBlank() || !Regex("^[a-z0-9_]{4,40}$").matches(packShortName)) {
+                    showMessage("اطلاعات نامعتبر", "نام پک و شناسه ۴ تا ۴۰ حرفی انگلیسی وارد کنید.")
+                } else worker.execute {
+                    runCatching {
+                        stickerGateway.createPack(
+                            sessions.validAccessToken() ?: error("نشست معتبر نیست"),
+                            packTitle,
+                            packShortName
+                        )
+                    }.onSuccess { main.post { showStickerPacks() } }
+                        .onFailure { error -> main.post { showMessage("ساخت پک ناموفق", error.message ?: "خطا") } }
+                }
+            }
+            .show()
+    }
+
+    private fun uploadSelectedTgs(packId: String, uri: android.net.Uri) {
+        worker.execute {
+            runCatching {
+                stickerGateway.uploadTgs(
+                    sessions.validAccessToken() ?: error("نشست معتبر نیست"),
+                    packId,
+                    contentResolver,
+                    uri
+                )
+            }.onSuccess { main.post {
+                android.widget.Toast.makeText(this, "استیکر بارگذاری شد", android.widget.Toast.LENGTH_SHORT).show()
+                showStickerPacks()
+            } }.onFailure { error -> main.post {
+                showMessage("بارگذاری استیکر ناموفق", error.message ?: "فایل TGS معتبر نیست.")
+            } }
+        }
+    }
+
     private fun showNewConversation() {
         root = baseRoot()
         root.addView(telegramActionBar("گفتگوی جدید"), matchWrap(height = dp(56), bottom = 8))
@@ -948,6 +1054,7 @@ worker.execute {
     companion object {
         private const val LOGIN_REQUEST = 701
         private const val MEDIA_REQUEST = 702
+        private const val STICKER_REQUEST = 703
         private const val CONFIG_PREFS = "zxergram_connection"
         private const val CONFIG_API_URL = "api_base_url"
         private const val CHAT_LIST_ID = 0x5A455801
