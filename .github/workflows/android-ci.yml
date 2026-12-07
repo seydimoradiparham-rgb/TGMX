@@ -14,6 +14,10 @@ on:
       - ".gitmodules"
       - ".github/workflows/android-ci.yml"
 
+concurrency:
+  group: zxergram-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
