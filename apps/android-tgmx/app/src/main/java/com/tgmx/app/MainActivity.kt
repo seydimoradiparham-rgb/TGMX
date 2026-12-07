@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,7 +72,7 @@ private fun TgmApp(api: TgmApi, store: SecureSessionStore) {
     Surface(Modifier.fillMaxSize(), color = Color(0xFF0B1018)) {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             if (busy && user == null && token != null) CircularProgressIndicator()
-            else if (user != null) ProfileScreen(user!!, onSignOut = {
+            else if (user != null && token != null) InboxScreen(api, token!!, user!!, onSignOut = {
                 store.clear(); token = null; user = null; password = ""; error = null
             })
             else AuthScreen(
@@ -162,35 +164,168 @@ private fun AuthScreen(
 }
 
 @Composable
-private fun ProfileScreen(user: TgmUser, onSignOut: () -> Unit) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
-        Text("TGMX", color = Color(0xFF67D5C2), fontSize = 30.sp, fontWeight = FontWeight.Black)
-        Spacer(Modifier.height(24.dp))
-        Text("حساب کاربری", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(18.dp))
-        Surface(Modifier.fillMaxWidth(), color = Color(0xFF151D29), shape = RoundedCornerShape(20.dp)) {
-            Column(Modifier.padding(20.dp)) {
-                Text(user.displayName.ifBlank { "کاربر TGMX" }, color = Color.White,
-                    fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(10.dp))
-                Text(user.phone, color = Color(0xFF9BA9BA), fontSize = 14.sp)
-                Spacer(Modifier.height(8.dp))
-                Text("شناسه: ${user.id}", color = Color(0xFF718096), fontSize = 11.sp)
-                Spacer(Modifier.height(8.dp))
-                Text(if (user.role == "admin") "مدیر" else "عضو",
-                    color = Color(0xFF67D5C2), fontSize = 13.sp)
+private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -> Unit) {
+    var conversations by remember { mutableStateOf<List<TgmConversation>>(emptyList()) }
+    var selected by remember { mutableStateOf<TgmConversation?>(null) }
+    var messages by remember { mutableStateOf<List<TgmMessage>>(emptyList()) }
+    var draft by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var showNewChat by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun refreshInbox() {
+        scope.launch {
+            loading = true
+            try { conversations = withContext(Dispatchers.IO) { api.conversations(token) }; error = null }
+            catch (e: Exception) { error = e.message ?: "دریافت گفت‌وگوها ناموفق بود." }
+            finally { loading = false }
+        }
+    }
+
+    LaunchedEffect(token) { refreshInbox() }
+    LaunchedEffect(selected?.id) {
+        val current = selected ?: return@LaunchedEffect
+        loading = true
+        try { messages = withContext(Dispatchers.IO) { api.messages(token, current.id) }; error = null }
+        catch (e: Exception) { error = e.message ?: "دریافت پیام‌ها ناموفق بود." }
+        finally { loading = false }
+    }
+
+    if (selected != null) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { selected = null; messages = emptyList(); refreshInbox() }) { Text("بازگشت") }
+                Text(selected!!.displayTitle, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            }
+            if (error != null) Text(error!!, color = Color(0xFFFF8D8D), fontSize = 12.sp)
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = false) {
+                items(messages, key = { it.id }) { message ->
+                    val mine = message.senderId == me.id
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
+                        Surface(
+                            color = if (mine) Color(0xFF174B49) else Color(0xFF202C3B),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.padding(vertical = 4.dp).widthIn(max = 300.dp)
+                        ) {
+                            Text(message.body, color = Color.White, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(draft, { draft = it }, Modifier.weight(1f),
+                    placeholder = { Text("پیام بنویس...") }, maxLines = 4)
+                Spacer(Modifier.width(8.dp))
+                Button(enabled = draft.isNotBlank() && !loading, onClick = {
+                    val body = draft.trim()
+                    draft = ""
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { api.sendMessage(token, selected!!.id, body) }
+                            messages = withContext(Dispatchers.IO) { api.messages(token, selected!!.id) }
+                            refreshInbox()
+                        } catch (e: Exception) { error = e.message ?: "ارسال پیام ناموفق بود." }
+                    }
+                }) { Text("ارسال") }
             }
         }
-        Spacer(Modifier.height(24.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("ارتباط مستقل", color = Color(0xFF9BA9BA), fontSize = 13.sp)
-            Spacer(Modifier.weight(1f))
-            Text("TGMX API", color = Color(0xFF67D5C2), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("TGMX", color = Color(0xFF67D5C2), fontSize = 30.sp, fontWeight = FontWeight.Black)
+                    Text(me.displayName.ifBlank { me.phone }, color = Color(0xFF9BA9BA), fontSize = 13.sp)
+                }
+                TextButton(onClick = onSignOut) { Text("خروج") }
+            }
+            Spacer(Modifier.height(18.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("گفت‌وگوها", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Button(onClick = { showNewChat = true }) { Text("گفت‌وگوی جدید") }
+            }
+            if (error != null) Text(error!!, color = Color(0xFFFF8D8D), fontSize = 12.sp)
+            if (loading && conversations.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else if (conversations.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("هنوز گفت‌وگویی نداری. یک گفت‌وگوی جدید بساز.", color = Color(0xFF9BA9BA))
+                }
+            } else {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(conversations, key = { it.id }) { conversation ->
+                        Surface(
+                            onClick = { selected = conversation },
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                            color = Color(0xFF151D29), shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text(conversation.displayTitle, color = Color.White, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(5.dp))
+                                Text(conversation.lastMessage ?: "گفت‌وگو را شروع کنید",
+                                    color = Color(0xFF9BA9BA), fontSize = 13.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
         }
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onSignOut, modifier = Modifier.fillMaxWidth().height(50.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF273344),
-                contentColor = Color.White)) { Text("خروج از حساب") }
+        if (showNewChat) NewChatDialog(api, token, onDismiss = { showNewChat = false },
+            onCreated = { id ->
+                showNewChat = false
+                refreshInbox()
+                scope.launch {
+                    try {
+                        val fresh = withContext(Dispatchers.IO) { api.conversations(token) }
+                        conversations = fresh
+                        selected = fresh.firstOrNull { it.id == id }
+                    } catch (e: Exception) { error = e.message ?: "گفت‌وگو ساخته شد اما بارگذاری نشد." }
+                }
+            })
     }
+}
+
+@Composable
+private fun NewChatDialog(
+    api: TgmApi, token: String, onDismiss: () -> Unit, onCreated: (String) -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<TgmContact>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("گفت‌وگوی جدید") },
+        text = {
+            Column {
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
+                    label = { Text("نام یا نام کاربری") }, singleLine = true)
+                Spacer(Modifier.height(8.dp))
+                Button(enabled = query.trim().length >= 2 && !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        try { results = withContext(Dispatchers.IO) { api.searchUsers(token, query.trim()) }; error = null }
+                        catch (e: Exception) { error = e.message ?: "جست‌وجو ناموفق بود." }
+                        finally { busy = false }
+                    }
+                }) { Text(if (busy) "در حال جست‌وجو..." else "جست‌وجو") }
+                if (error != null) Text(error!!, color = Color(0xFFFF8D8D), fontSize = 12.sp)
+                results.forEach { contact ->
+                    TextButton(onClick = {
+                        busy = true
+                        scope.launch {
+                            try {
+                                val id = withContext(Dispatchers.IO) { api.createDirect(token, contact.id) }
+                                onCreated(id)
+                            } catch (e: Exception) { error = e.message ?: "ساخت گفت‌وگو ناموفق بود." }
+                            finally { busy = false }
+                        }
+                    }) { Text(contact.displayName.ifBlank { contact.username ?: "کاربر TGMX" }) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
+    )
 }
