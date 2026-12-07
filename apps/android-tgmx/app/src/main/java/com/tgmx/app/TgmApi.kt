@@ -38,6 +38,8 @@ data class TgmEvent(val id: String, val title: String, val body: String, val sta
 data class TgmGift(val id: String, val serialNumber: String, val title: String, val artworkKey: String)
 data class TgmProgression(val level: Int, val totalXp: Long, val xpInLevel: Long, val xpForNextLevel: Long, val xpRemaining: Long, val levelLocked: Boolean)
 data class TgmStickerPack(val id: String, val title: String, val shortName: String, val description: String, val visibility: String, val published: Boolean, val stickerCount: Int)
+data class TgmStickerItem(val id: String, val filename: String, val contentType: String, val position: Int)
+data class TgmStickerMedia(val url: String, val contentType: String, val filename: String)
 
 class TgmApi(baseUrl: String) {
     @Volatile private var base = baseUrl.trimEnd('/') + "/"
@@ -268,6 +270,26 @@ class TgmApi(baseUrl: String) {
         post("v1/sticker-packs/$packId/install", JSONObject(), token)
     }
 
+    fun stickerPackItems(token: String, packId: String): List<TgmStickerItem> {
+        val array = get("v1/sticker-packs/$packId", token).optJSONArray("stickers") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let {
+            TgmStickerItem(it.optString("id"), it.optString("original_name"), it.optString("content_type"), it.optInt("position"))
+        } }
+    }
+
+    fun stickerMedia(token: String, stickerId: String): TgmStickerMedia {
+        val result = get("v1/stickers/$stickerId/url", token)
+        val url = result.optString("downloadUrl")
+        if (url.isBlank()) throw IOException("لینک استیکر دریافت نشد")
+        return TgmStickerMedia(url, result.optString("contentType"), result.optString("filename"))
+    }
+
+    fun uninstallStickerPack(token: String, packId: String) {
+        val request = Request.Builder().url(base + "v1/sticker-packs/$packId/install")
+            .delete().header("Accept", "application/json")
+            .header("Authorization", "Bearer $token").build()
+        execute(request)
+    }
     fun createStickerPack(token: String, title: String, shortName: String): TgmStickerPack {
         val p = post("v1/sticker-packs", JSONObject().put("title", title.trim())
             .put("shortName", shortName.trim().lowercase()), token).optJSONObject("pack")
