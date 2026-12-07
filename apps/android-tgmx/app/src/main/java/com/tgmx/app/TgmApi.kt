@@ -361,6 +361,18 @@ class TgmApi(baseUrl: String) {
         post("v1/gifts/" + giftId + "/transfer", JSONObject().put("recipientId", recipientId), token)
     }
 
+    fun registerPushDevice(token: String, installationId: String, provider: String, deviceToken: String, deviceLabel: String? = null) {
+        val payload = JSONObject().put("installationId", installationId).put("provider", provider).put("deviceToken", deviceToken)
+        if (deviceLabel != null) payload.put("deviceLabel", deviceLabel)
+        put("v1/me/push-devices", payload, token)
+    }
+
+    fun unregisterPushDevice(token: String, installationId: String) {
+        val request = Request.Builder().url(base + "v1/me/push-devices/" + installationId)
+            .delete().header("Accept", "application/json").header("Authorization", "Bearer $token").build()
+        execute(request)
+    }
+
     fun notifications(token: String): List<TgmNotification> {
         val array = get("v1/me/notifications", token).optJSONArray("notifications") ?: return emptyList()
         return (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let {
