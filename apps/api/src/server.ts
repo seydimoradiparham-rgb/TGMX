@@ -381,15 +381,17 @@ app.post<{ Body: { phone: string; password: string } }>(
 app.get("/v1/me", { preHandler: authenticate }, async (request, reply) => {
   const result = await pool.query<{
     id: string; phone_e164: string; display_name: string; role: Role; status: string; level: number;
-    stars_unlimited: boolean; premium_unlimited: boolean
+    stars_unlimited: boolean; premium_unlimited: boolean;
+    badge_verified: boolean; badge_major: boolean; badge_official: boolean; badge_creator: boolean
   }>(
-    "SELECT id, phone_e164, display_name, role, status, level, stars_unlimited, premium_unlimited FROM users WHERE id = $1",
+    "SELECT id, phone_e164, display_name, role, status, level, stars_unlimited, premium_unlimited, badge_verified, badge_major, badge_official, badge_creator FROM users WHERE id = $1",
     [request.user.sub]
   );
   const user = result.rows[0];
   if (!user || user.status !== "active") return reply.code(401).send({ error: "unauthorized" });
   return { id: user.id, phone: user.phone_e164, displayName: user.display_name, role: user.role,
-    level: user.level, starsUnlimited: user.stars_unlimited, premiumUnlimited: user.premium_unlimited };
+    level: user.level, starsUnlimited: user.stars_unlimited, premiumUnlimited: user.premium_unlimited,
+    badges: { verified: user.badge_verified, major: user.badge_major, official: user.badge_official, creator: user.badge_creator } };
 });
 
 app.post<{ Body: { phone: string; displayName?: string } }>(
@@ -944,7 +946,7 @@ app.get<{ Querystring: { q?: string; status?: string; limit?: string; offset?: s
     const offset = Math.max(Number(request.query.offset ?? 0), 0);
     const q = request.query.q?.trim() ?? "";
     const result = await pool.query(
-      `SELECT id, phone_e164, display_name, role, status, created_at
+      `SELECT id, phone_e164, display_name, role, status, created_at, level, badge_verified AS verified, badge_major AS major, badge_official AS official, badge_creator AS creator
        FROM users
        WHERE ($1 = '' OR phone_e164 ILIKE '%' || $1 || '%' OR display_name ILIKE '%' || $1 || '%')
          AND ($2::text IS NULL OR status = $2)
