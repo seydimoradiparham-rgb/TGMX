@@ -33,18 +33,6 @@ class ZxergramAuthGateway(
     }
 
     @Throws(IOException::class, AuthApiException::class)
-    fun requestCode(phoneE164: String): CodeRequest {
-        require(phoneE164.matches(Regex("^\\+[1-9][0-9]{7,14}$"))) {
-            "Phone number must be in E.164 format"
-        }
-        val json = post("/v1/auth/request-code", JSONObject().put("phone", phoneE164))
-        return CodeRequest(
-            requestId = json.optString("requestId").takeIf(String::isNotBlank),
-            expiresInSeconds = json.optInt("expiresInSeconds", 0)
-        )
-    }
-
-    @Throws(IOException::class, AuthApiException::class)
     fun verifyCode(phoneE164: String, code: String, displayName: String = ""): AuthSession {
         require(phoneE164.matches(Regex("^\\+[1-9][0-9]{7,14}$")))
         require(code.matches(Regex("^[0-9]{8}$"))) {
@@ -56,7 +44,7 @@ class ZxergramAuthGateway(
         )
         val access = json.optString("accessToken")
         val refresh = json.optString("refreshToken")
-        val expires = json.optLong("accessTokenExpiresIn", 900L)
+        val expires = json.optLong("expiresIn", 900L)
         if (access.isBlank() || refresh.isBlank()) {
             throw AuthApiException(200, "Malformed authentication response")
         }
@@ -82,7 +70,7 @@ class ZxergramAuthGateway(
         }
         val access = json.optString("accessToken")
         val refresh = json.optString("refreshToken")
-        val expires = json.optLong("accessTokenExpiresIn", 900L)
+        val expires = json.optLong("expiresIn", 900L)
         if (access.isBlank() || refresh.isBlank()) {
             sessions.clear()
             throw AuthApiException(200, "Malformed refresh response")
@@ -140,10 +128,6 @@ class ZxergramAuthGateway(
     }
 }
 
-data class CodeRequest(
-    val requestId: String?,
-    val expiresInSeconds: Int
-)
 
 data class AuthSession(
     val accessToken: String,
