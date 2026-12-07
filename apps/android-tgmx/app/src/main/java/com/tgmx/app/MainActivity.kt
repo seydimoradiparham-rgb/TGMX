@@ -40,6 +40,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.OffsetDateTime
 import okhttp3.WebSocket
+import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.tasks.await
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,6 +72,19 @@ private fun TgmApp(api: TgmApi, store: SecureSessionStore) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    LaunchedEffect(token) {
+        val activeToken = token ?: return@LaunchedEffect
+        val firebaseApp = ZxergramFirebase.app(context) ?: return@LaunchedEffect
+        runCatching {
+            val fcmToken = FirebaseMessaging.getInstance(firebaseApp).token.await()
+            ZxergramFirebase.saveToken(context, fcmToken)
+            withContext(Dispatchers.IO) {
+                api.registerPushDevice(activeToken, ZxergramFirebase.installationId(context), "fcm", fcmToken, "Android")
+            }
+        }
+    }
 
     LaunchedEffect(token) {
         val current = token ?: return@LaunchedEffect
