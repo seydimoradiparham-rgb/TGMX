@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -133,13 +135,15 @@ private fun AuthScreen(
         verticalArrangement = Arrangement.Center
     ) {
         Surface(
-            color = Color(0xFF1E9B91),
+            color = Color.Black,
             shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.size(76.dp)
+            modifier = Modifier.size(84.dp)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text("T", color = Color.White, fontSize = 42.sp, fontWeight = FontWeight.Black)
-            }
+            Image(
+                painter = painterResource(R.drawable.ic_zxergram_mark),
+                contentDescription = "ZXERGRAM",
+                modifier = Modifier.padding(5.dp)
+            )
         }
         Spacer(Modifier.height(20.dp))
         Text("ZXERGRAM", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
