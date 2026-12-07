@@ -127,7 +127,7 @@ private fun TGMXRoot() {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         when {
             selectedChat != null -> ChatScreen(chat = selectedChat!!, onBack = { selectedChat = null })
-            showAdmin && accountRole == "admin" -> AdminDashboard(onBack = { showAdmin = false })
+            showAdmin && accountRole == "admin" -> AdminDashboard(token = accessToken!!, onBack = { showAdmin = false })
             else -> Scaffold(
                 containerColor = Night,
                 bottomBar = {
@@ -148,7 +148,7 @@ private fun TGMXRoot() {
                         "chats" -> ChatList(onOpen = { selectedChat = it })
                         "contacts" -> SimplePage("مخاطبین", "مخاطبین TGMX در این بخش نمایش داده می‌شوند.")
                         "shop" -> StorePage()
-                        else -> ProfilePage(onAdmin = { showAdmin = true }, isAdmin = accountRole == "admin")
+                        else -> ProfilePage(onAdmin = { showAdmin = true }, isAdmin = accountRole == "admin", token = accessToken!!)
                     }
                 }
             }
@@ -312,7 +312,7 @@ private fun StoreTile(title: String, subtitle: String, icon: androidx.compose.ui
 }
 
 @Composable
-private fun ProfilePage(onAdmin: () -> Unit, isAdmin: Boolean) {
+private fun ProfilePage(onAdmin: () -> Unit, isAdmin: Boolean, token: String) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         TopHeader("پروفایل", "مدیریت هویت و حریم خصوصی")
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -327,6 +327,24 @@ private fun ProfilePage(onAdmin: () -> Unit, isAdmin: Boolean) {
             }
         }
         Spacer(Modifier.height(26.dp))
+        var starsBalance by remember { mutableStateOf("…") }
+        var starsError by remember { mutableStateOf<String?>(null) }
+        var starsRefresh by remember { mutableIntStateOf(0) }
+        LaunchedEffect(token, starsRefresh) {
+            try { starsBalance = TGMXApi.getStars(token).optString("balance", "0"); starsError = null }
+            catch (e: Exception) { starsError = e.message ?: "خطا در دریافت موجودی" }
+        }
+        Surface(color = SurfaceTwo, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 18.dp)) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Stars, null, tint = Violet, modifier = Modifier.size(28.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("موجودی TGMX Stars", color = MainText, fontWeight = FontWeight.SemiBold)
+                    Text(starsError ?: (starsBalance + " Stars"), color = if (starsError == null) Cyan else Color(0xFFFF8B8B), fontSize = 12.sp)
+                }
+                IconButton(onClick = { starsRefresh++ }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = Cyan) }
+            }
+        }
         StoreTile("حریم خصوصی", "شماره، آخرین بازدید و کنترل‌های حساب", Icons.Filled.Lock)
         StoreTile("گیفت‌های من", "دارایی‌ها و هدیه‌های دریافت‌شده", Icons.Filled.CardGiftcard)
         StoreTile("دستگاه‌ها و نشست‌ها", "مدیریت ورودهای فعال", Icons.Filled.Devices)
@@ -342,7 +360,19 @@ private fun ProfilePage(onAdmin: () -> Unit, isAdmin: Boolean) {
 }
 
 @Composable
-private fun AdminDashboard(onBack: () -> Unit) {
+private fun AdminDashboard(token: String, onBack: () -> Unit) {
+    var overview by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var query by remember { mutableStateOf("") }
+    var users by remember { mutableStateOf<org.json.JSONArray?>(null) }
+    var selectedUserId by remember { mutableStateOf<String?>(null) }
+    var selectedUserLabel by remember { mutableStateOf("") }
+    var delta by remember { mutableStateOf("") }
+    var reason by remember { mutableStateOf("") }
+    var actionMessage by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var history by remember { mutableStateOf<org.json.JSONArray?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(token) { try { overview = TGMXApi.adminOverview(token) } catch (e: Exception) { actionMessage = e.message ?: "دریافت داشبورد ناموفق بود" } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowForward, "بازگشت", tint = MainText) }
@@ -355,16 +385,16 @@ private fun AdminDashboard(onBack: () -> Unit) {
         Surface(color = SurfaceTwo, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp)) {
                 Text("نمای کلی سرویس", color = MainText, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Text("وضعیت نمونه برای طراحی داشبورد", color = MutedText, fontSize = 11.sp)
+                Text(if (overview == null) "در حال دریافت اطلاعات سرور…" else "اطلاعات زنده از سرور", color = MutedText, fontSize = 11.sp)
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AdminStat("کاربران", "1,284", "+8.4%", Modifier.weight(1f))
-                    AdminStat("فعال امروز", "846", "آنلاین", Modifier.weight(1f))
+                    AdminStat("کاربران", overview?.optJSONObject("users")?.optString("total", "—") ?: "—", "کل حساب‌ها", Modifier.weight(1f))
+                    AdminStat("کاربران فعال", overview?.optJSONObject("users")?.optString("active", "—") ?: "—", "فعال", Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AdminStat("در انتظار", "12", "فعال‌سازی", Modifier.weight(1f))
-                    AdminStat("درخواست‌ها", "7", "بازار", Modifier.weight(1f))
+                    AdminStat("در انتظار", overview?.optJSONObject("users")?.optString("pending_activation", "—") ?: "—", "فعال‌سازی", Modifier.weight(1f))
+                    AdminStat("سفارش‌ها", overview?.optJSONObject("marketplace")?.optString("pending", "—") ?: "—", "بازار", Modifier.weight(1f))
                 }
             }
         }
