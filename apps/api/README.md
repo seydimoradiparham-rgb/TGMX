@@ -71,7 +71,11 @@ Phone codes are not SMS OTPs and are not Telegram login codes. The administrator
 - `GET /v1/realtime`: authenticated WebSocket for message and typing events.
 - `/v1/me/profile`, `/v1/users/search`: profile and contact discovery.
 - `/v1/channels`: create, discover, join, and manage channel posts.
-- `/v1/messages/:messageId/reactions`: message reactions.
+- `GET /v1/messages/:messageId/reactions`: aggregate counts and whether the current member reacted with each emoji.
+- `PUT /v1/messages/:messageId/reactions` with `{ "emoji": "👍" }`: add the authenticated member's reaction (idempotent).
+- `DELETE /v1/messages/:messageId/reactions?emoji=👍`: remove only the authenticated member's matching reaction.
+
+Reaction reads and writes require active conversation membership and a non-deleted message. Supported reactions are 👍 ❤️ 😂 😮 😢 🔥 👏 🎉. Add/remove operations publish `message.reaction` events to conversation members; writes are rate-limited.
 
 The current presence store is process-local and needs a distributed adapter before multi-instance production use.
 
