@@ -1193,7 +1193,7 @@ app.get<{ Querystring: { q?: string; status?: string; limit?: string; offset?: s
     const offset = Math.max(Number(request.query.offset ?? 0), 0);
     const q = request.query.q?.trim() ?? "";
     const result = await pool.query(
-      `SELECT id, phone_e164, display_name, role, status, created_at, level, badge_verified AS verified, badge_major AS major, badge_official AS official, badge_creator AS creator
+      `SELECT id, phone_e164, display_name, role, status, created_at, level, level_locked AS "levelLocked", COALESCE((SELECT total_xp FROM user_xp_totals x WHERE x.user_id = users.id), 0)::text AS "totalXp", badge_verified AS verified, badge_major AS major, badge_official AS official, badge_creator AS creator
        FROM users
        WHERE ($1 = '' OR phone_e164 ILIKE '%' || $1 || '%' OR display_name ILIKE '%' || $1 || '%')
          AND ($2::text IS NULL OR status = $2)
