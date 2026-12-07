@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
 
@@ -83,6 +84,9 @@ private val sampleChats = listOf(
 
 @Composable
 private fun LoginScreen(onAuthenticated: (String, String) -> Unit) {
+    val context = LocalContext.current
+    val settings = remember { context.getSharedPreferences("tgmx_settings", 0) }
+    var apiUrl by remember { mutableStateOf(settings.getString("api_url", BuildConfig.TGMX_API_BASE_URL) ?: BuildConfig.TGMX_API_BASE_URL) }
     var phone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var activationCode by remember { mutableStateOf("") }
@@ -101,6 +105,7 @@ private fun LoginScreen(onAuthenticated: (String, String) -> Unit) {
                 TextButton(onClick = { activationMode = true; error = null }, modifier = Modifier.weight(1f)) { Text("فعال‌سازی حساب", color = if (activationMode) Cyan else MutedText) }
             }
             Spacer(Modifier.height(12.dp))
+            OutlinedTextField(value = apiUrl, onValueChange = { apiUrl = it.take(240) }, label = { Text("آدرس HTTPS سرور TGMX") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره با کد کشور") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             if (activationMode) {
                 OutlinedTextField(value = activationCode, onValueChange = { activationCode = it.take(128) }, label = { Text("کد فعال‌سازی") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -113,6 +118,8 @@ private fun LoginScreen(onAuthenticated: (String, String) -> Unit) {
                 error = null
                 scope.launch {
                     try {
+                        TGMXApi.configureBaseUrl(apiUrl)
+                        settings.edit().putString("api_url", apiUrl.trim()).apply()
                         val response = if (activationMode) TGMXApi.activate(phone.trim(), activationCode.trim(), password, displayName.trim())
                             else TGMXApi.login(phone.trim(), password)
                         onAuthenticated(response.getString("accessToken"), response.getJSONObject("user").optString("role", "user"))

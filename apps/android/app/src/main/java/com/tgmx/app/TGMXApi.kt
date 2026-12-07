@@ -8,7 +8,16 @@ import java.net.URL
 
 /** HTTPS-only API client; tokens remain in memory in this initial client integration. */
 object TGMXApi {
-    private val baseUrl get() = BuildConfig.TGMX_API_BASE_URL.trimEnd('/')
+    @Volatile private var configuredBaseUrl: String? = null
+    private val baseUrl get() = (configuredBaseUrl ?: BuildConfig.TGMX_API_BASE_URL).trimEnd('/')
+
+    fun configureBaseUrl(value: String) {
+        val normalized = value.trim().trimEnd('/')
+        require(normalized.startsWith("https://") && normalized.length <= 240 && !normalized.contains(' ')) {
+            "آدرس سرور باید HTTPS معتبر باشد"
+        }
+        configuredBaseUrl = normalized
+    }
 
     private fun request(method: String, path: String, token: String? = null, body: JSONObject? = null): JSONObject {
         require(baseUrl.startsWith("https://")) { "API URL must use HTTPS" }
