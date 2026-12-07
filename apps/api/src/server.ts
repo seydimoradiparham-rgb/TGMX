@@ -1068,7 +1068,7 @@ app.get<{ Params: { id: string }; Querystring: { limit?: string } }>(
 app.post<{ Params: { id: string }; Body: { delta: number; reason: string } }>(
   "/v1/admin/users/:id/stars",
   {
-    preHandler: requireAdmin,
+    preHandler: requireOwner,
     config: { rateLimit: { max: 30, timeWindow: "1 hour" } },
     schema: { body: { type: "object", additionalProperties: false, required: ["delta", "reason"], properties: {
       delta: { type: "integer", minimum: -1000000000, maximum: 1000000000, not: { const: 0 } },
