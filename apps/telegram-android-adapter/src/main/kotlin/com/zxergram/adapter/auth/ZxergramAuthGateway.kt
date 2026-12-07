@@ -124,9 +124,20 @@ class ZxergramAuthGateway(
             val response = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }
                 .orEmpty()
             if (status !in 200..299) {
-                val message = runCatching { JSONObject(response).optString("message") }
+                val errorCode = runCatching { JSONObject(response).optString("error") }
                     .getOrDefault("")
-                    .ifBlank { "ZXERGRAM authentication request failed" }
+                val message = when (errorCode) {
+                    "invalid_or_expired_code" -> "شماره یا کد ورود نادرست است یا اعتبار کد تمام شده است."
+                    "invalid_credentials" -> "شماره تلفن یا رمز عبور مدیر نادرست است."
+                    "unauthorized", "invalid_refresh_token", "refresh_token_expired",
+                    "refresh_token_reuse_detected" -> "نشست شما معتبر نیست؛ دوباره وارد شوید."
+                    "forbidden", "owner_only" -> "اجازه انجام این کار را ندارید."
+                    "phone_already_exists" -> "برای این شماره قبلاً حساب ساخته شده است."
+                    "too_many_requests" -> "تعداد تلاش‌ها زیاد است؛ کمی بعد دوباره امتحان کنید."
+                    "internal_error" -> "خطای داخلی سرور رخ داد؛ بعداً دوباره تلاش کنید."
+                    else -> if (status == 429) "تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره تلاش کنید."
+                            else "ارتباط با سرور ZXERGRAM ناموفق بود (HTTP $status)."
+                }
                 throw AuthApiException(status, message)
             }
             return try {
