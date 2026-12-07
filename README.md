@@ -51,7 +51,7 @@ The Android migration plan is documented in [ADR-0001](docs/architecture/ADR-000
 ## Repository map
 
 - `apps/api` — authentication, conversations, messaging, service endpoints.
-- `apps/android` — current Android prototype; migration target is described in the architecture ADR.
+- `apps/android` — current Android prototype; `vendor/telegram-android` pins the official upstream source used as the UI/application baseline.
 - `docs/architecture` — system boundaries and migration decisions.
 - `docs/product` — product behavior and economy rules.
 - `docs` — design system, roadmap, security notes.
@@ -80,10 +80,13 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [x] Username/vanity-number inventory and marketplace ownership ledger foundation.
 - [x] Initial Android Compose prototype for activation, conversations, profile, Stars, Premium, and gift ownership.
 - [x] Admin endpoints for account provisioning/status, Stars ledger adjustments, gift catalog, Premium plans, marketplace inventory, and order review.
-- [ ] Telegram-Android-derived TGMX client migration and independent transport/domain layer.
+- [x] Pin official Telegram Android source as a Git submodule at a reviewed commit; verify its presence and GPL notice in CI.
+- [x] Native TGMX gift catalog, user ownership, admin grants, selectable upgrade options, separate upgrade prices, and transactional Stars ledger deductions.
+- [x] Gift acquisition and upgrade idempotency; preview returns exact model/backdrop/symbol before confirmation.
+- [ ] Replace Telegram-specific authentication, MTProto/API networking, synchronization, media, and push with TGMX-owned modules.
+- [ ] Integrate TGMX gift collection and reveal animation into the migrated Android UI.
 - [ ] Media upload/download authorization, push notifications, refresh-token rotation, durable realtime, and production hardening.
-- [ ] Gift purchase/upgrade UX and server-side transaction workflows.
-- [ ] Payment-provider integration (disabled pending review).
+- [ ] Payment-provider integration (disabled pending provider, legal, policy, and age-safety review).
 
 The checked items describe the current prototype/foundation, not production readiness. Do not deploy publicly until the outstanding security, reliability, privacy, and operational work is completed.
 
