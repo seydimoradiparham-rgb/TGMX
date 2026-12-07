@@ -757,7 +757,10 @@ class ZxergramNativeHostActivity : Activity() {
         worker.execute {
             runCatching {
                 val token = sessions.validAccessToken() ?: error("نشست معتبر نیست")
-                stickerGateway.installedPacks(token).flatMap { pack ->
+                val availablePacks = (
+                    stickerGateway.installedPacks(token) + stickerGateway.myPacks(token)
+                ).distinctBy { it.id }
+                availablePacks.flatMap { pack ->
                     stickerGateway.pack(token, pack.id).stickers.map { sticker -> pack to sticker }
                 }
             }.onSuccess { choices ->
