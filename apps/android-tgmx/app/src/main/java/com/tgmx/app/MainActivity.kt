@@ -307,6 +307,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     var forwardingMessage by remember { mutableStateOf<TgmMessage?>(null) }
     var replyingToMessage by remember { mutableStateOf<TgmMessage?>(null) }
     var showStickerPicker by remember { mutableStateOf(false) }
+    var showEmojiPacks by remember { mutableStateOf(false) }
     var stickerSearch by remember { mutableStateOf("") }
     var selectedStickerPack by remember { mutableStateOf("پیشنهادی") }
     var isRecordingVoice by remember { mutableStateOf(false) }
@@ -507,6 +508,20 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
         onDispose { realtimeSocket = null; socket.close(1000, "screen closed") }
     }
 
+    if (showEmojiPacks) {
+        EmojiPackDialog(api, token, onDismiss = { showEmojiPacks = false }, onSendEmoji = { emoji ->
+            val active = selected
+            if (active != null) scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { api.sendMessage(token, active.id, emoji) }
+                    messages = withContext(Dispatchers.IO) { api.messages(token, active.id) }
+                    refreshInbox()
+                    showEmojiPacks = false
+                } catch (e: Exception) { error = e.message ?: "ارسال ایموجی ناموفق بود." }
+            }
+        })
+    }
+
     if (showStickerPicker) {
         ZestickerManagerDialog(api, token, onDismiss = { showStickerPicker = false }, onSendSticker = { sticker ->
             val active = selected
@@ -687,6 +702,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                         else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }) { Text(if (isRecordingVoice) "پایان ضبط" else "ضبط صدا") }
                     TextButton(onClick = { showStickerPicker = true }) { Text("Zesticker") }
+                    TextButton(onClick = { showEmojiPacks = true }) { Text("Emoji") }
                     TextButton(onClick = { attachmentPicker.launch("image/gif") }) { Text("GIF") }
                     TextButton(onClick = { attachmentPicker.launch("*/*") }) { Text("پیوست") }
                     OutlinedTextField(draft, { value ->
@@ -1196,6 +1212,76 @@ private fun GiftCollectionDialog(api: TgmApi, token: String, onDismiss: () -> Un
         }, confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } })
 }
 
+
+@Composable
+private fun EmojiPackDialog(api: TgmApi, token: String, onDismiss: () -> Unit, onSendEmoji: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var mine by remember { mutableStateOf<List<TgmEmojiPack>>(emptyList()) }
+    var public by remember { mutableStateOf<List<TgmEmojiPack>>(emptyList()) }
+    var installed by remember { mutableStateOf<List<TgmEmojiPack>>(emptyList()) }
+    var title by remember { mutableStateOf("") }
+    var shortName by remember { mutableStateOf("") }
+    var emojiText by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun reload() { scope.launch {
+        try {
+            val data = withContext(Dispatchers.IO) { Triple(api.myEmojiPacks(token), api.publicEmojiPacks(token), api.installedEmojiPacks(token)) }
+            mine = data.first; public = data.second; installed = data.third
+        } catch (e: Exception) { error = e.message ?: "دریافت پک‌های ایموجی ناموفق بود." }
+    } }
+    LaunchedEffect(Unit) { reload() }
+    AlertDialog(onDismissRequest = onDismiss,
+        title = { Text("Emoji Packs · پک‌های ایموجی", color = Color.White, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 500.dp).verticalScroll(rememberScrollState())) {
+                Text("ساخت پک مستقل ایموجی", color = Color(0xFF67D5C2), fontWeight = FontWeight.Bold)
+                OutlinedTextField(title, { title = it.take(64) }, Modifier.fillMaxWidth(), label = { Text("نام پک") }, singleLine = true)
+                OutlinedTextField(shortName, { shortName = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '_' }.take(40) }, Modifier.fillMaxWidth(), label = { Text("شناسه انگلیسی") }, singleLine = true)
+                OutlinedTextField(emojiText, { emojiText = it.take(1500) }, Modifier.fillMaxWidth(), label = { Text("ایموجی‌ها را با فاصله یا ویرگول جدا کن") }, minLines = 2)
+                Button(enabled = !busy && title.isNotBlank() && shortName.length in 4..40 && emojiText.isNotBlank(), onClick = {
+                    val items = emojiText.split(Regex("[,\\s]+")).filter { it.isNotBlank() }.distinct().take(100)
+                    scope.launch {
+                        busy = true; error = null
+                        try {
+                            val pack = withContext(Dispatchers.IO) { api.createEmojiPack(token, title, shortName, items) }
+                            withContext(Dispatchers.IO) { api.publishEmojiPack(token, pack.id) }
+                            title = ""; shortName = ""; emojiText = ""; reload()
+                        } catch (e: Exception) { error = e.message ?: "ساخت پک ایموجی ناموفق بود." }
+                        finally { busy = false }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("ساخت و انتشار پک") }
+                Spacer(Modifier.height(12.dp))
+                Text("پک‌های من", color = Color(0xFF67D5C2), fontWeight = FontWeight.Bold)
+                mine.forEach { pack ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(pack.title, color = Color.White, modifier = Modifier.weight(1f))
+                        Text(pack.emojis.joinToString(" "), color = Color(0xFFCBD5E1), fontSize = 16.sp)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("ایموجی‌های نصب‌شده · برای ارسال لمس کن", color = Color(0xFF67D5C2), fontWeight = FontWeight.Bold)
+                installed.forEach { pack ->
+                    Text(pack.title, color = Color.White, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        pack.emojis.forEach { emoji -> TextButton(onClick = { onSendEmoji(emoji) }, contentPadding = PaddingValues(2.dp)) { Text(emoji, fontSize = 22.sp) } }
+                    }
+                }
+                Text("پک‌های عمومی", color = Color(0xFF67D5C2), fontWeight = FontWeight.Bold)
+                public.filter { item -> installed.none { it.id == item.id } && mine.none { it.id == item.id } }.forEach { pack ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) { Text(pack.title, color = Color.White); Text(pack.emojis.take(8).joinToString(" "), color = Color(0xFF91A4B9)) }
+                        TextButton(onClick = { scope.launch {
+                            try { withContext(Dispatchers.IO) { api.installEmojiPack(token, pack.id) }; reload() }
+                            catch (e: Exception) { error = e.message ?: "نصب پک ناموفق بود." }
+                        } }) { Text("نصب") }
+                    }
+                }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (error != null) Text(error!!, color = Color(0xFFFF8D8D), fontSize = 12.sp)
+            }
+        }, confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } })
+}
 
 @Composable
 private fun StickerMessage(api: TgmApi, token: String, stickerId: String) {
