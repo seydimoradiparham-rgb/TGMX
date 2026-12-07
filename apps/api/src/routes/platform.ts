@@ -176,4 +176,95 @@ export const platformRoutes: FastifyPluginAsync<PlatformOptions> = async (app, o
     );
     return { user: result.rows[0] };
   });
+
+  app.post<{ Params: { id: string } }>("/v1/owner/channels/:id/official", {
+    preHandler: requireOwner,
+    schema: { params: { type: "object", required: ["id"], properties: { id: { type: "string", format: "uuid" } } } }
+  }, async (request, reply) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const target = await client.query("SELECT conversation_id FROM channel_details WHERE conversation_id = $1 FOR UPDATE", [request.params.id]);
+      if (!target.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "channel_not_found" }); }
+      await client.query("UPDATE channel_details SET is_official = false WHERE is_official = true");
+      await client.query("UPDATE channel_details SET is_official = true WHERE conversation_id = $1", [request.params.id]);
+      await client.query("INSERT INTO audit_events(actor_id, action, subject_type, subject_id) VALUES ($1, 'channel.set_official', 'conversation', $2)", [request.user.sub, request.params.id]);
+      await client.query("COMMIT");
+      return { officialChannelId: request.params.id };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "Official channel assignment failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally { client.release(); }
+  });
+
+  app.get("/v1/channels/official", { preHandler: authenticate }, async (request, reply) => {
+    const result = await pool.query(
+      `SELECT c.id, c.title, d.slug, d.description,
+              EXISTS(SELECT 1 FROM channel_members cm WHERE cm.conversation_id = c.id AND cm.user_id = $1) AS "isMember"
+       FROM channel_details d JOIN conversations c ON c.id = d.conversation_id
+       WHERE d.is_official = true LIMIT 1`,
+      [request.user.sub]
+    );
+    if (!result.rowCount) return reply.code(404).send({ error: "official_channel_not_configured" });
+    return { channel: result.rows[0] };
+  });
+
+  app.post<{ Body: { username: string; userId: string } }>("/v1/owner/usernames/assign", {
+    preHandler: requireOwner,
+    schema: { body: { type: "object", additionalProperties: false, required: ["username", "userId"], properties: {
+      username: { type: "string", pattern: "^[A-Za-z0-9_]{4,32}$" },
+      userId: { type: "string", format: "uuid" }
+    } } }
+  }, async (request, reply) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const target = await client.query("SELECT id FROM users WHERE id = $1 AND status = 'active' FOR UPDATE", [request.body.userId]);
+      if (!target.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "user_not_found" }); }
+      await client.query("INSERT INTO reserved_usernames(username, created_by) VALUES ($1, $2) ON CONFLICT (username) DO NOTHING", [request.body.username, request.user.sub]);
+      const reservation = await client.query("SELECT assigned_user_id FROM reserved_usernames WHERE lower(username) = lower($1) FOR UPDATE", [request.body.username]);
+      if (reservation.rows[0]?.assigned_user_id && reservation.rows[0].assigned_user_id !== request.body.userId) {
+        await client.query("ROLLBACK");
+        return reply.code(409).send({ error: "username_already_assigned" });
+      }
+      const updated = await client.query("UPDATE users SET username = $2, updated_at = now() WHERE id = $1 RETURNING id, username", [request.body.userId, request.body.username]);
+      await client.query("UPDATE reserved_usernames SET assigned_user_id = $2, assigned_at = now() WHERE lower(username) = lower($1)", [request.body.username, request.body.userId]);
+      await client.query("INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'username.reserved_assigned', 'user', $2, jsonb_build_object('username', $3))", [request.user.sub, request.body.userId, request.body.username]);
+      await client.query("COMMIT");
+      return { assignment: updated.rows[0] };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      if ((error as { code?: string }).code === "23505") return reply.code(409).send({ error: "username_taken" });
+      request.log.error({ err: error }, "Reserved username assignment failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally { client.release(); }
+  });
+
+  app.post<{ Params: { giftId: string }; Body: { recipientId: string } }>("/v1/gifts/:giftId/transfer", {
+    preHandler: authenticate,
+    config: { rateLimit: { max: 10, timeWindow: "1 hour" } },
+    schema: { params: { type: "object", required: ["giftId"], properties: { giftId: { type: "string", format: "uuid" } } },
+      body: { type: "object", additionalProperties: false, required: ["recipientId"], properties: { recipientId: { type: "string", format: "uuid" } } } }
+  }, async (request, reply) => {
+    if (request.body.recipientId === request.user.sub) return reply.code(400).send({ error: "cannot_transfer_to_self" });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const recipient = await client.query("SELECT id FROM users WHERE id = $1 AND status = 'active' FOR SHARE", [request.body.recipientId]);
+      if (!recipient.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "recipient_not_found" }); }
+      const gift = await client.query("SELECT id FROM user_gifts WHERE id = $1 AND owner_id = $2 AND status = 'active' FOR UPDATE", [request.params.giftId, request.user.sub]);
+      if (!gift.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "gift_not_owned_or_inactive" }); }
+      await client.query("UPDATE user_gifts SET owner_id = $2, updated_at = now() WHERE id = $1", [request.params.giftId, request.body.recipientId]);
+      const transfer = await client.query("INSERT INTO gift_transfers(gift_id, from_user_id, to_user_id) VALUES ($1, $2, $3) RETURNING id", [request.params.giftId, request.user.sub, request.body.recipientId]);
+      await client.query("INSERT INTO app_notifications(user_id, kind, title, body, payload) VALUES ($1, 'gift_received', 'یک هدیه دریافت کردی', 'یک گیفت جدید به مجموعه‌ات اضافه شد', jsonb_build_object('giftId', $2, 'fromUserId', $3))", [request.body.recipientId, request.params.giftId, request.user.sub]);
+      await client.query("INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'gift.transferred', 'user_gift', $2, jsonb_build_object('toUserId', $3, 'transferId', $4))", [request.user.sub, request.params.giftId, request.body.recipientId, transfer.rows[0]!.id]);
+      await client.query("COMMIT");
+      return { transferred: true, transferId: transfer.rows[0]!.id, giftId: request.params.giftId };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "Gift transfer failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally { client.release(); }
+  });
 };
