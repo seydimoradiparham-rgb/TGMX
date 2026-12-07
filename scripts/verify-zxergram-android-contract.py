@@ -102,7 +102,7 @@ def main() -> int:
             "Inbox must render ZXERGRAM rows with Telegram's native avatar drawable")
     require("Theme.createSelectorDrawable" in dialog_row,
             "Inbox row must use Telegram's pressed-state selector")
-    require("TLRPC." not in dialog_row and "DialogCell" not in dialog_row,
+    require("TLRPC." not in dialog_row and "org.telegram.tgnet" not in dialog_row,
             "ZXERGRAM dialog row must not depend on Telegram protocol models")
     require('implementation(project(":TMessagesProj"))' in module_gradle,
             "Adapter must compile against the pinned Telegram Android UI module")
