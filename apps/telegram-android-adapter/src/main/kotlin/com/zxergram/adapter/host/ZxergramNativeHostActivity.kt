@@ -299,6 +299,11 @@ class ZxergramNativeHostActivity : Activity() {
             background = rounded(CARD, 10)
         }
         activeReplyPreview = replyPreview
+        replyPreview.isClickable = true
+        replyPreview.setOnClickListener {
+            activeReplyTarget = null
+            replyPreview.visibility = View.GONE
+        }
         root.addView(replyPreview, matchWrap(top = 6, bottom = 4))
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -315,19 +320,22 @@ class ZxergramNativeHostActivity : Activity() {
         composer.addView(action("ارسال") {
             val body = input.text.toString().trim()
             if (body.isNotEmpty()) {
-                input.setText("")
+                val replyToId = activeReplyTarget?.id
                 worker.execute {
                     runCatching {
                         gateway.sendMessage(
                             sessions.validAccessToken() ?: error("نشست معتبر نیست"),
                             conversationId,
                             body,
-                            activeReplyTarget?.id
+                            replyToId
                         )
                     }.onSuccess {
                         main.post {
-                            activeReplyTarget = null
-                            activeReplyPreview?.visibility = View.GONE
+                            if (input.text.toString() == body) input.setText("")
+                            if (activeReplyTarget?.id == replyToId) {
+                                activeReplyTarget = null
+                                activeReplyPreview?.visibility = View.GONE
+                            }
                             renderMessages(conversationId, adapter, messages)
                         }
                     }.onFailure { error ->
