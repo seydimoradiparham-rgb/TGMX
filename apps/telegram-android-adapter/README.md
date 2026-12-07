@@ -27,6 +27,7 @@ The host must declare Internet permission. On first launch, the native host asks
 - Loads the signed-in user's conversations from the ZXERGRAM API.
 - Searches users and creates direct conversations.
 - Opens message history, sends messages, and marks conversations read.
+- Loads older message pages using the API's timestamp cursor while preserving the visible scroll position.
 - Long-presses messages to add a heart reaction, edit your own message, or confirm deletion of your own message.
 - Logs out through the ZXERGRAM auth gateway.
 
