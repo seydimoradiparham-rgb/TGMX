@@ -1,20 +1,25 @@
-name: Android checks
+name: ZXERGRAM Android builds
 
 on:
   push:
     paths:
       - "apps/android/**"
+      - "vendor/telegram-android"
+      - ".gitmodules"
       - ".github/workflows/android-ci.yml"
   pull_request:
     paths:
       - "apps/android/**"
+      - "vendor/telegram-android"
+      - ".gitmodules"
       - ".github/workflows/android-ci.yml"
 
 permissions:
   contents: read
 
 jobs:
-  android:
+  prototype-smoke-test:
+    name: Existing Compose prototype smoke test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,15 +30,102 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Assemble debug APK
+      - name: Assemble prototype
         working-directory: apps/android
         run: gradle assembleDebug
-      - name: Verify debug APK
+      - name: Verify prototype APK
         run: test -s apps/android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Upload debug APK
+      - name: Upload prototype APK
         uses: actions/upload-artifact@v4
         with:
-          name: zxergram-debug-apk
-          path: ${{ github.workspace }}/apps/android/app/build/outputs/apk/debug/app-debug.apk
+          name: zxergram-prototype-debug-apk
+          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  telegram-source:
+    name: Build Telegram-derived ZXERGRAM app
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout with all upstream native submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK, NDK and CMake
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Apply ZXERGRAM build identity and safe API placeholders
+        working-directory: vendor/telegram-android
+        env:
+          ZXERGRAM_API_ID: ${{ secrets.ZXERGRAM_API_ID }}
+          ZXERGRAM_API_HASH: ${{ secrets.ZXERGRAM_API_HASH }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          props = Path("gradle.properties")
+          data = props.read_text(encoding="utf-8")
+          if re.search(r"^APP_PACKAGE=", data, re.M):
+              data = re.sub(r"^APP_PACKAGE=.*$", "APP_PACKAGE=com.zxergram.app", data, flags=re.M)
+          else:
+              data += "\nAPP_PACKAGE=com.zxergram.app\n"
+          props.write_text(data, encoding="utf-8")
+
+          build_vars = Path("TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java")
+          data = build_vars.read_text(encoding="utf-8")
+          api_id = os.environ.get("ZXERGRAM_API_ID", "").strip()
+          api_hash = os.environ.get("ZXERGRAM_API_HASH", "").strip()
+          # Never reuse Telegram's public app credentials in a third-party client.
+          # The safe placeholders permit compilation only; login requires the user's own API credentials.
+          if not api_id or not api_hash:
+              api_id, api_hash = "1", "00000000000000000000000000000000"
+          if not api_id.isdigit() or len(api_hash) != 32:
+              raise SystemExit("ZXERGRAM_API_ID must be numeric and ZXERGRAM_API_HASH must be 32 characters.")
+          data = re.sub(r"public static int APP_ID = \d+;", f"public static int APP_ID = {api_id};", data)
+          data = re.sub(r'public static String APP_HASH = "[^"]*";', f'public static String APP_HASH = "{api_hash}";', data)
+          data = data.replace("public static boolean IS_BILLING_UNAVAILABLE = false;", "public static boolean IS_BILLING_UNAVAILABLE = true;")
+          data = data.replace("public static boolean SUPPORTS_PASSKEYS = true;", "public static boolean SUPPORTS_PASSKEYS = false;")
+          data = data.replace("public static boolean SUPPORTS_FPNV = true;", "public static boolean SUPPORTS_FPNV = false;")
+          data = data.replace("public static boolean CHECK_UPDATES = true;", "public static boolean CHECK_UPDATES = false;")
+          build_vars.write_text(data, encoding="utf-8")
+
+          strings = Path("TMessagesProj/src/main/res/values/strings.xml")
+          data = strings.read_text(encoding="utf-8")
+          data = re.sub(r'(<string name="AppName">).*?(</string>)', r'\1ZXERGRAM\2', data, count=1)
+          data = re.sub(r'(<string name="AppNameBeta">).*?(</string>)', r'\1ZXERGRAM\2', data, count=1)
+          strings.write_text(data, encoding="utf-8")
+          PY
+
+      - name: Build Telegram-derived APK
+        working-directory: vendor/telegram-android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :TMessagesProj_App:assembleAfatDebug
+
+      - name: Verify Telegram-derived APK
+        run: |
+          APK="$(find vendor/telegram-android/TMessagesProj_App/build/outputs/apk -type f -name '*.apk' | head -n 1)"
+          test -n "$APK"
+          test -s "$APK"
+          echo "ZXERGRAM_TELEGRAM_APK=$APK" >> "$GITHUB_ENV"
+
+      - name: Upload Telegram-derived APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: zxergram-telegram-source-debug-apk
+          path: ${{ env.ZXERGRAM_TELEGRAM_APK }}
           if-no-files-found: error
           retention-days: 7
