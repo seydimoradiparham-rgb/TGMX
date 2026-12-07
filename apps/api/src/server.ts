@@ -1,5 +1,6 @@
 import "dotenv/config";
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import { hashActivationCode, safeHashEqual, PHONE_E164_PATTERN } from "./auth/activation-code.js";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import jwt from "@fastify/jwt";
 import rateLimit from "@fastify/rate-limit";
@@ -47,12 +48,9 @@ await app.register(websocket);
 await app.register(jwt, { secret: jwtSecret, sign: { expiresIn: "15m" } });
 await app.register(rateLimit, { global: true, max: 120, timeWindow: "1 minute" });
 
-const phonePattern = "^\\+[1-9][0-9]{7,14}$";
+const phonePattern = PHONE_E164_PATTERN;
 const passwordSchema = { type: "string", minLength: 10, maxLength: 128 } as const;
 
-function hashOtpCode(code: string): string {
-  return createHmac("sha256", jwtSecret!).update(code, "utf8").digest("hex");
-}
 async function issueSession(userId: string, role: Role, request?: FastifyRequest) {
   const refreshToken = randomBytes(48).toString("base64url");
   const tokenHash = createHash("sha256").update(refreshToken).digest("hex");
@@ -68,11 +66,6 @@ async function issueSession(userId: string, role: Role, request?: FastifyRequest
     expiresIn: 900,
     refreshExpiresIn: 2592000
   };
-}
-function safeHashEqual(left: string, right: string): boolean {
-  const a = Buffer.from(left, "hex");
-  const b = Buffer.from(right, "hex");
-  return a.length === b.length && timingSafeEqual(a, b);
 }
 async function authenticate(request: FastifyRequest, reply: FastifyReply): Promise<void> {
   try {
@@ -166,7 +159,7 @@ app.post<{ Body: { phone: string; code: string; displayName?: string } }>(
          ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, [account.id]
       );
       const stored = codeResult.rows[0];
-      if (!stored || stored.attempts >= 5 || !safeHashEqual(stored.code_hash, hashOtpCode(request.body.code))) {
+      if (!stored || stored.attempts >= 5 || !safeHashEqual(stored.code_hash, hashActivationCode(request.body.code, jwtSecret!))) {
         if (stored) {
           await client.query(
             "UPDATE activation_codes SET attempts = attempts + 1, consumed_at = CASE WHEN attempts + 1 >= 5 THEN now() ELSE consumed_at END WHERE id = $1",
@@ -185,7 +178,7 @@ app.post<{ Body: { phone: string; code: string; displayName?: string } }>(
       }
       await client.query(
         `INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details)
-         VALUES ($1, 'account.otp_verified', 'user', $1, '{}'::jsonb)`, [account.id]
+         VALUES ($1, 'account.activation_code_verified', 'user', $1, '{}'::jsonb)`, [account.id]
       );
       await client.query("COMMIT");
       return {
@@ -226,7 +219,7 @@ app.post<{ Body: { phone: string; password: string } }>(
     const user = result.rows[0];
     const valid = user?.password_hash
       ? await argon2.verify(user.password_hash, password).catch(() => false) : false;
-    if (!user || user.status !== "active" || !valid) {
+    if (!user || user.status !== "active" || !["admin", "owner"].includes(user.role) || !valid) {
       return reply.code(401).send({ error: "invalid_credentials" });
     }
     return {
@@ -337,7 +330,7 @@ app.post<{ Body: { phone: string; activationCode: string; displayName?: string; 
       await client.query(
         `INSERT INTO activation_codes (user_id, code_hash, expires_at, created_by)
          VALUES ($1, $2, now() + ($3::int * interval '1 hour'), $4)`,
-        [userId, hashOtpCode(activationCode), expiresInHours, request.user.sub]
+        [userId, hashActivationCode(activationCode, jwtSecret!), expiresInHours, request.user.sub]
       );
       await client.query(
         `INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details)
@@ -1120,7 +1113,7 @@ app.post<{ Params: { id: string }; Body: { activationCode: string; expiresInHour
       await client.query(
         `INSERT INTO activation_codes (user_id, code_hash, expires_at, created_by)
          VALUES ($1, $2, now() + ($3::int * interval '1 hour'), $4)`,
-        [request.params.id, hashOtpCode(request.body.activationCode), expiresInHours, request.user.sub]
+        [request.params.id, hashActivationCode(request.body.activationCode, jwtSecret!), expiresInHours, request.user.sub]
       );
       await client.query(
         "UPDATE refresh_sessions SET revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1",
