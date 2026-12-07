@@ -586,9 +586,9 @@ app.get<{ Params: { id: string }; Querystring: { before?: string; limit?: string
   );
   return { messages: result.rows.reverse(), hasMore: result.rowCount === limit };
 });
-app.post<{ Params: { id: string }; Body: { body: string } }>("/v1/conversations/:id/messages", {
+app.post<{ Params: { id: string }; Body: { body: string; replyToMessageId?: string } }>("/v1/conversations/:id/messages", {
   preHandler: authenticate, config: { rateLimit: { max: 60, timeWindow: "1 minute" } },
-  schema: { body: { type: "object", additionalProperties: false, required: ["body"], properties: { body: { type: "string", minLength: 1, maxLength: 4096 } } } }
+  schema: { body: { type: "object", additionalProperties: false, required: ["body"], properties: { body: { type: "string", minLength: 1, maxLength: 4096 }, replyToMessageId: { type: "string", format: "uuid" } } } }
 }, async (request, reply) => {
   const client = await pool.connect();
   try {
@@ -603,7 +603,19 @@ app.post<{ Params: { id: string }; Body: { body: string } }>("/v1/conversations/
       await client.query("ROLLBACK");
       return reply.code(403).send({ error: "channel_post_permission_required" });
     }
-    const inserted = await client.query<MessageRow>("INSERT INTO messages (conversation_id, sender_id, body) VALUES ($1, $2, $3) RETURNING id, conversation_id, sender_id, body, created_at, edited_at", [request.params.id, request.user.sub, request.body.body.trim()]);
+    if (request.body.replyToMessageId) {
+      const parent = await client.query(
+        "SELECT 1 FROM messages WHERE id = $1 AND conversation_id = $2 AND deleted_at IS NULL",
+        [request.body.replyToMessageId, request.params.id]
+      );
+      if (!parent.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "reply_target_not_found" }); }
+    }
+    const inserted = await client.query<MessageRow>(
+      `INSERT INTO messages (conversation_id, sender_id, body, reply_to_message_id)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, conversation_id, sender_id, body, created_at, edited_at, reply_to_message_id`,
+      [request.params.id, request.user.sub, request.body.body.trim(), request.body.replyToMessageId ?? null]
+    );
     const recipients = await client.query<{ user_id: string }>("SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2", [request.params.id, request.user.sub]);
     await client.query("COMMIT");
     const message = inserted.rows[0]!;
