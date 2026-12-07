@@ -92,6 +92,7 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [x] Owner/admin role model, manually assigned account levels, unlimited Stars/Premium privileges, and owner-only Stars ledger issuance.
 - [x] Owner controls for appointing admins, reserving/assigning special usernames, and selecting the official channel.
 - [x] Admin-managed ZXERGRAM-native verified, major, official, and creator profile badges with audit logging and Android profile display.
+- [x] Message read receipts, conversation pinning, text forwarding, online/last-seen privacy endpoint, and verified realtime typing events.
 - [x] In-app event announcements, event reminders, and notification inbox; a scheduled reminder dispatcher is available.
 - [x] Gift transfers between users with transactional ownership updates and recipient notifications.
 - [x] Android UI for message edit/delete/reactions, events/reminders, notifications, official channel entry, account levels, gift transfers, and private media attachments.
