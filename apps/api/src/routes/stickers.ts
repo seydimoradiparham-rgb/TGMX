@@ -16,7 +16,7 @@ const s3 = new S3Client({
     ? { accessKeyId: process.env.S3_ACCESS_KEY_ID, secretAccessKey: process.env.S3_SECRET_ACCESS_KEY } : undefined
 });
 const maxStickerBytes = 5 * 1024 * 1024;
-const allowed = new Set(["image/png", "image/webp", "application/x-tgsticker"]);
+const allowed = new Set(["image/png", "image/jpeg", "image/webp", "application/x-tgsticker"]);
 const safeName = (name: string) => name.replace(/[\\/]/g, "_").replace(/[\u0000-\u001f]/g, "_").slice(0, 180);
 
 function validateSticker(bytes: Buffer, type: string) {
@@ -24,7 +24,7 @@ function validateSticker(bytes: Buffer, type: string) {
     if (bytes.length < 24 || bytes.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") throw new Error("invalid_png");
     return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20), durationMs: null };
   }
-  if (type === "image/webp") {
+  if (type === "image/jpeg") {\n    if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[bytes.length-2] !== 0xff || bytes[bytes.length-1] !== 0xd9) throw new Error("invalid_jpeg");\n    return { width: null, height: null, durationMs: null };\n  }\n  if (type === "image/webp") {
     if (bytes.length < 30 || bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WEBP") throw new Error("invalid_webp");
     return { width: null, height: null, durationMs: null };
   }
