@@ -71,4 +71,7 @@ object TGMXApi {
     suspend fun createOrder(token: String, assetId: String): JSONObject = withContext(Dispatchers.IO) {
         request("POST", "/v1/marketplace/orders", token = token, body = JSONObject().put("assetId", assetId))
     }
+    suspend fun me(token: String): JSONObject = withContext(Dispatchers.IO) {
+        request("GET", "/v1/me", token = token)
+    }
 }

@@ -69,7 +69,8 @@ private data class ChatItem(
     val time: String,
     val unread: Int,
     val initials: String,
-    val online: Boolean
+    val online: Boolean,
+    val id: String? = null
 )
 
 private val sampleChats = listOf(
@@ -142,7 +143,7 @@ private fun TGMXRoot() {
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         when {
-            selectedChat != null -> ChatScreen(chat = selectedChat!!, onBack = { selectedChat = null })
+            selectedChat != null -> ChatScreen(chat = selectedChat!!, token = accessToken!!, onBack = { selectedChat = null })
             showAdmin && accountRole == "admin" -> AdminDashboard(token = accessToken!!, onBack = { showAdmin = false })
             else -> Scaffold(
                 containerColor = Night,
@@ -161,7 +162,7 @@ private fun TGMXRoot() {
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     when (tab) {
-                        "chats" -> ChatList(onOpen = { selectedChat = it })
+                        "chats" -> ChatList(token = accessToken!!, onOpen = { selectedChat = it })
                         "contacts" -> SimplePage("مخاطبین", "مخاطبین TGMX در این بخش نمایش داده می‌شوند.")
                         "shop" -> StorePage(token = accessToken!!)
                         else -> ProfilePage(onAdmin = { showAdmin = true }, isAdmin = accountRole == "admin", token = accessToken!!)
@@ -187,94 +188,117 @@ private fun TopHeader(title: String, subtitle: String? = null, action: @Composab
 }
 
 @Composable
-private fun ChatList(onOpen: (ChatItem) -> Unit) {
+private fun ChatList(token: String, onOpen: (ChatItem) -> Unit) {
+    var chats by remember { mutableStateOf<List<ChatItem>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var refresh by remember { mutableIntStateOf(0) }
+    LaunchedEffect(token, refresh) {
+        loading = true
+        try {
+            val result = TGMXApi.conversations(token)
+            val mapped = mutableListOf<ChatItem>()
+            for (i in 0 until result.length()) {
+                val item = result.optJSONObject(i) ?: continue
+                val last = item.optJSONObject("last_message")
+                val title = item.optString("title").takeIf { it.isNotBlank() } ?: "گفتگوی TGMX"
+                mapped += ChatItem(name = title, message = last?.optString("body") ?: "هنوز پیامی ارسال نشده",
+                    time = last?.optString("created_at")?.take(16)?.replace("T", " ") ?: "",
+                    unread = 0, initials = title.take(1), online = false, id = item.optString("id"))
+            }
+            chats = mapped
+            error = null
+        } catch (e: Exception) { error = e.message ?: "دریافت گفتگوها ناموفق بود" }
+        finally { loading = false }
+    }
     Column(Modifier.fillMaxSize()) {
         TopHeader("گفتگوها", "ارتباطاتت، در فضای خودت", {
-            IconButton(onClick = {}) { Icon(Icons.Filled.Search, "جستجو", tint = MainText) }
-            IconButton(onClick = {}) { Icon(Icons.Filled.Edit, "گفتگوی جدید", tint = Cyan) }
+            IconButton(onClick = { refresh++ }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = MainText) }
         })
-        Surface(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            color = SurfaceOne, shape = RoundedCornerShape(18.dp)
-        ) {
+        Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = SurfaceOne, shape = RoundedCornerShape(18.dp)) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Bolt, null, tint = Cyan)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text("TGMX مستقل؛ ارتباط بدون مرز", color = MainText, fontWeight = FontWeight.SemiBold)
-                    Text("حساب‌ها و گفتگوهای اختصاصی خودت", color = MutedText, fontSize = 11.sp)
+                    Text("گفتگوهای دریافت‌شده از سرور اختصاصی", color = MutedText, fontSize = 11.sp)
                 }
-                Icon(Icons.Filled.ChevronLeft, null, tint = MutedText)
             }
         }
-        Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("همه پیام‌ها", color = MainText, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            Text("جدیدترین", color = Cyan, fontSize = 12.sp)
-        }
-        LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-            items(sampleChats) { chat ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { onOpen(chat) }.padding(horizontal = 18.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box {
+        when {
+            loading -> Text("در حال دریافت گفتگوها…", color = MutedText, modifier = Modifier.padding(20.dp))
+            error != null -> Text(error!!, color = Color(0xFFFF8B8B), modifier = Modifier.padding(20.dp))
+            chats.isEmpty() -> Text("هنوز گفتگویی نداری. وقتی گفتگوی جدیدی برای حسابت ساخته شود اینجا نمایش داده می‌شود.", color = MutedText, modifier = Modifier.padding(20.dp))
+            else -> LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+                items(chats) { chat ->
+                    Row(Modifier.fillMaxWidth().clickable { onOpen(chat) }.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(52.dp).clip(CircleShape).background(SurfaceTwo), contentAlignment = Alignment.Center) {
                             Text(chat.initials, color = Cyan, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         }
-                        if (chat.online) Box(Modifier.size(11.dp).align(Alignment.BottomStart).clip(CircleShape).background(Mint))
-                    }
-                    Spacer(Modifier.width(13.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(chat.name, color = MainText, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        Text(chat.message, color = MutedText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(chat.time, color = MutedText, fontSize = 10.sp)
-                        if (chat.unread > 0) {
-                            Spacer(Modifier.height(6.dp))
-                            Box(Modifier.defaultMinSize(minWidth = 20.dp).clip(CircleShape).background(Cyan).padding(horizontal = 6.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
-                                Text(chat.unread.toString(), color = Night, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            }
+                        Spacer(Modifier.width(13.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(chat.name, color = MainText, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(chat.message, color = MutedText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                        Text(chat.time, color = MutedText, fontSize = 10.sp)
                     }
+                    HorizontalDivider(color = SurfaceOne, modifier = Modifier.padding(start = 82.dp, end = 18.dp))
                 }
-                HorizontalDivider(color = SurfaceOne, modifier = Modifier.padding(start = 82.dp, end = 18.dp))
             }
         }
     }
 }
 
 @Composable
-private fun ChatScreen(chat: ChatItem, onBack: () -> Unit) {
+private fun ChatScreen(chat: ChatItem, token: String, onBack: () -> Unit) {
     var draft by remember { mutableStateOf("") }
+    var messages by remember { mutableStateOf<org.json.JSONArray?>(null) }
+    var userId by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var sending by remember { mutableStateOf(false) }
+    var refresh by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(token, chat.id, refresh) {
+        try {
+            userId = TGMXApi.me(token).optString("id")
+            messages = TGMXApi.messages(token, chat.id ?: "")
+            error = null
+        } catch (e: Exception) { error = e.message ?: "دریافت پیام‌ها ناموفق بود" }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(SurfaceOne).padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowForward, "بازگشت", tint = MainText) }
             Column(Modifier.weight(1f)) {
                 Text(chat.name, color = MainText, fontWeight = FontWeight.Bold)
-                Text(if (chat.online) "آنلاین" else "آخرین بازدید اخیراً", color = if (chat.online) Mint else MutedText, fontSize = 11.sp)
+                Text("گفتگوی ذخیره‌شده روی سرور TGMX", color = MutedText, fontSize = 11.sp)
             }
-            IconButton(onClick = {}) { Icon(Icons.Filled.MoreVert, "بیشتر", tint = MainText) }
+            IconButton(onClick = { refresh++ }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = Cyan) }
         }
-        Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.Bottom) {
-            Text("امروز", color = MutedText, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(12.dp))
-            MessageBubble("سلام! به TGMX خوش اومدی.", false)
-            MessageBubble("اینجا گفتگوها روی زیرساخت مستقل خودمون انجام می‌شن.", false)
-            MessageBubble("خیلی خوبه، منتظر امکانات جدیدم ✨", true)
+        if (error != null) Text(error!!, color = Color(0xFFFF8B8B), modifier = Modifier.padding(12.dp))
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.Bottom) {
+            val rows = messages
+            if (rows == null || rows.length() == 0) Text("شروع گفتگو", color = MutedText, modifier = Modifier.align(Alignment.CenterHorizontally))
+            else for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                MessageBubble(row.optString("body"), row.optString("sender_id") == userId)
+            }
         }
         Row(Modifier.fillMaxWidth().background(SurfaceOne).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = {}) { Icon(Icons.Filled.Add, "پیوست", tint = Cyan) }
-            OutlinedTextField(
-                value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
-                placeholder = { Text("پیام بنویس…", color = MutedText) },
-                shape = RoundedCornerShape(24.dp), singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Cyan, unfocusedBorderColor = SurfaceTwo,
-                    focusedTextColor = MainText, unfocusedTextColor = MainText
-                )
-            )
-            IconButton(onClick = { draft = "" }) { Icon(Icons.Filled.Send, "ارسال", tint = Cyan) }
+            OutlinedTextField(value = draft, onValueChange = { draft = it.take(4096) }, modifier = Modifier.weight(1f), placeholder = { Text("پیام بنویس…", color = MutedText) }, shape = RoundedCornerShape(24.dp), singleLine = true)
+            IconButton(enabled = draft.isNotBlank() && !sending && chat.id != null, onClick = {
+                val body = draft.trim()
+                if (body.isNotEmpty()) {
+                    sending = true
+                    scope.launch {
+                        try {
+                            TGMXApi.sendMessage(token, chat.id!!, body)
+                            draft = ""
+                            refresh++
+                        } catch (e: Exception) { error = e.message ?: "ارسال پیام ناموفق بود" }
+                        finally { sending = false }
+                    }
+                }
+            }) { Icon(Icons.Filled.Send, "ارسال", tint = if (draft.isNotBlank()) Cyan else MutedText) }
         }
     }
 }
