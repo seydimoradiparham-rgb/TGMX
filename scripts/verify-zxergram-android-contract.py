@@ -198,6 +198,9 @@ def main() -> int:
     require("ZxergramStickerGateway" in host and "showStickerPacks()" in host and
             "promptCreateStickerPack()" in host and "uploadSelectedTgs(" in host,
             "Native host must expose sticker pack creation and TGS upload")
+    require("stickerGateway.installedPacks(token) + stickerGateway.myPacks(token)" in host and
+            ".distinctBy { it.id }" in host,
+            "Sticker picker must include both installed packs and the current user's own packs")
     require("application/x-tgsticker" in stickers and
             "stickerGateway.publish(" in host and "stickerGateway.myPacks(" in host,
             "TGS sticker upload, listing and publishing must be wired")
