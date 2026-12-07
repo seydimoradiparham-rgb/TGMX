@@ -175,3 +175,10 @@ The standalone host now supports selecting multiple search results and creating 
 ## Native host realtime wiring
 
 The independent host now authenticates a WSS connection to `GET /v1/realtime` after a ZXERGRAM session is available. Message-created, edited, deleted and conversation-read events refresh the active conversation or inbox. The host closes the socket on logout and Activity destruction and retries connection when the Activity resumes after a dropped socket. This currently relies on the API's in-process socket fan-out and is not durable or horizontally distributed.
+
+
+## First genuine Telegram UI component reused by the ZXERGRAM host
+
+The adapter Gradle module now depends on the pinned upstream `:TMessagesProj` project, and `ZxergramNativeHostActivity` uses Telegram's own `org.telegram.ui.ActionBar.ActionBar` for the inbox, chat, new-conversation and configuration/error headers. This is a real upstream UI widget, not a Compose imitation. The screen data, authentication and navigation remain ZXERGRAM-owned; the host does not create `TLRPC` users or initialize `ConnectionsManager`.
+
+This is only the first visual integration slice. The list rows, message timeline, composer, contextual menus, gestures and navigation still use the temporary host implementation and must be replaced with their upstream UI equivalents in staged work. The upstream `DialogCell` itself accepts `TLRPC.Dialog` / `MessageObject`, so it cannot safely be fed fabricated Telegram models; a ZXERGRAM-native row adapter using the same upstream theme, avatar and layout primitives is required.
