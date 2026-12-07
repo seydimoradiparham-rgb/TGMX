@@ -4,7 +4,7 @@ set -euo pipefail
 source_dir="vendor/telegram-android"
 expected="7606ec2c479e52973bb7f6bee76ce30dfa925370"
 
-test -d "$source_dir/.git"
+test -e "$source_dir/.git"
 actual="$(git -C "$source_dir" rev-parse HEAD)"
 if [[ "$actual" != "$expected" ]]; then
   echo "Unexpected Android upstream revision: $actual (expected $expected)" >&2
