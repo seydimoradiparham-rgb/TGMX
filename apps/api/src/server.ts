@@ -174,11 +174,13 @@ app.post<{ Body: { phone: string; code: string; displayName?: string } }>(
         return reply.code(400).send({ error: "invalid_or_expired_code" });
       }
       await client.query("UPDATE activation_codes SET consumed_at = now() WHERE id = $1", [stored.id]);
+      let canonicalDisplayName = account.display_name;
       if (account.status === "pending_activation") {
-        await client.query(
-          "UPDATE users SET status = 'active', display_name = COALESCE(NULLIF($2, ''), display_name), updated_at = now() WHERE id = $1",
+        const activated = await client.query<{ display_name: string }>(
+          "UPDATE users SET status = 'active', display_name = COALESCE(NULLIF($2, ''), display_name), updated_at = now() WHERE id = $1 RETURNING display_name",
           [account.id, request.body.displayName ?? ""]
         );
+        canonicalDisplayName = activated.rows[0]!.display_name;
       }
       await client.query(
         `INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details)
@@ -188,7 +190,7 @@ app.post<{ Body: { phone: string; code: string; displayName?: string } }>(
       return {
         ...(await issueSession(account.id, account.role, request)),
         user: { id: account.id, phone: request.body.phone,
-          displayName: request.body.displayName ?? account.display_name, role: account.role }
+          displayName: canonicalDisplayName, role: account.role }
       };
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
