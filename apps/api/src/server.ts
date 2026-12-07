@@ -875,9 +875,10 @@ app.get("/v1/realtime", { preHandler: authenticate, websocket: true }, (socket, 
      ON CONFLICT(user_id) DO UPDATE SET is_online = true, last_seen_at = now(), updated_at = now()`,
     [userId]
   );
-  socket.on("message", (raw) => {
+  socket.on("message", (raw: unknown) => {
     try {
-      const event = JSON.parse(raw.toString()) as { type?: string; conversationId?: string };
+      const rawText = Buffer.isBuffer(raw) ? raw.toString("utf8") : String(raw);
+      const event = JSON.parse(rawText) as { type?: string; conversationId?: string };
       if (!["typing.start", "typing.stop"].includes(event.type ?? "") || !event.conversationId) return;
       void (async () => {
         if (!await assertConversationMember(event.conversationId!, userId)) return;
