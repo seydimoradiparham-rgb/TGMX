@@ -295,6 +295,8 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     var progression by remember { mutableStateOf<TgmProgression?>(null) }
     var selected by remember { mutableStateOf<TgmConversation?>(null) }
     var messages by remember { mutableStateOf<List<TgmMessage>>(emptyList()) }
+    var hasMoreMessages by remember { mutableStateOf(false) }
+    var loadingOlderMessages by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf("") }
     var editingMessage by remember { mutableStateOf<TgmMessage?>(null) }
     var editDraft by remember { mutableStateOf("") }
@@ -443,11 +445,36 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
         runCatching { withContext(Dispatchers.IO) { api.progression(token) } }
             .onSuccess { progression = it }
     }
+    fun loadOlderMessages() {
+        val current = selected ?: return
+        val cursor = messages.firstOrNull()?.createdAt ?: return
+        if (!hasMoreMessages || loadingOlderMessages) return
+        scope.launch {
+            loadingOlderMessages = true
+            try {
+                val page = withContext(Dispatchers.IO) { api.messagesPage(token, current.id, cursor) }
+                messages = page.messages + messages
+                hasMoreMessages = page.hasMore
+            } catch (e: Exception) {
+                error = e.message ?: "بارگذاری پیام‌های قدیمی‌تر ناموفق بود."
+            } finally { loadingOlderMessages = false }
+        }
+    }
+
     LaunchedEffect(selected?.id) {
         val current = selected ?: return@LaunchedEffect
         loading = true
-        try { messages = withContext(Dispatchers.IO) { api.messages(token, current.id) }; withContext(Dispatchers.IO) { api.markConversationRead(token, current.id) }; messages = withContext(Dispatchers.IO) { api.messages(token, current.id) }; error = null }
-        catch (e: Exception) { error = e.message ?: "دریافت پیام‌ها ناموفق بود." }
+        hasMoreMessages = false
+        try {
+            val page = withContext(Dispatchers.IO) { api.messagesPage(token, current.id) }
+            messages = page.messages
+            hasMoreMessages = page.hasMore
+            withContext(Dispatchers.IO) { api.markConversationRead(token, current.id) }
+            val refreshed = withContext(Dispatchers.IO) { api.messagesPage(token, current.id) }
+            messages = refreshed.messages
+            hasMoreMessages = refreshed.hasMore
+            error = null
+        } catch (e: Exception) { error = e.message ?: "دریافت پیام‌ها ناموفق بود." }
         finally { loading = false }
     }
 
@@ -581,6 +608,12 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
             if (error != null) Text(error!!, color = Color(0xFFFF8D8D), fontSize = 12.sp)
             if (typingUserId != null && typingUserId != me.id) {
                 Text("در حال نوشتن…", color = Color(0xFF67D5C2), fontSize = 11.sp)
+            }
+            if (hasMoreMessages) {
+                TextButton(onClick = { loadOlderMessages() }, enabled = !loadingOlderMessages,
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text(if (loadingOlderMessages) "در حال بارگذاری…" else "پیام‌های قدیمی‌تر")
+                }
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout = false) {
                 items(messages, key = { it.id }) { message ->
