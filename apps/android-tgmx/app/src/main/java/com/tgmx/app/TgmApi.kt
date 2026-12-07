@@ -27,7 +27,7 @@ data class TgmMessage(
 )
 data class TgmReaction(val emoji: String, val count: Int, val reactedByMe: Boolean)
 data class TgmChannel(val id: String, val title: String, val slug: String, val description: String, val memberCount: Int)
-data class TgmProfile(val id: String, val phone: String, val displayName: String, val username: String?, val bio: String)
+data class TgmProfile(val id: String, val phone: String, val displayName: String, val username: String?, val bio: String, val verified: Boolean = false, val major: Boolean = false, val official: Boolean = false, val creator: Boolean = false)
 data class TgmNotification(val id: String, val kind: String, val title: String, val body: String, val read: Boolean)
 data class TgmEvent(val id: String, val title: String, val body: String, val startsAt: String, val reminderSet: Boolean)
 data class TgmGift(val id: String, val serialNumber: String, val title: String, val artworkKey: String)
@@ -244,7 +244,7 @@ class TgmApi(baseUrl: String) {
     fun profile(token: String): TgmProfile {
         val p = get("v1/me/profile", token).optJSONObject("profile") ?: throw IOException("پروفایل دریافت نشد")
         return TgmProfile(p.optString("id"), p.optString("phone"), p.optString("displayName"),
-            p.optString("username").takeIf(String::isNotBlank), p.optString("bio"))
+            p.optString("username").takeIf(String::isNotBlank), p.optString("bio"), p.optBoolean("verified"),\n            p.optBoolean("major"), p.optBoolean("official"), p.optBoolean("creator"))
     }
 
     fun updateProfile(token: String, displayName: String, username: String, bio: String): TgmProfile {
