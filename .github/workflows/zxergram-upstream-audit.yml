@@ -1,0 +1,41 @@
+name: ZXERGRAM upstream coupling audit
+
+on:
+  push:
+    paths:
+      - ".gitmodules"
+      - "vendor/telegram-android"
+      - "scripts/audit-telegram-coupling.py"
+      - ".github/workflows/zxergram-upstream-audit.yml"
+  pull_request:
+    paths:
+      - ".gitmodules"
+      - "vendor/telegram-android"
+      - "scripts/audit-telegram-coupling.py"
+      - ".github/workflows/zxergram-upstream-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify pinned upstream source
+        run: bash scripts/verify-android-upstream.sh
+      - name: Inventory Telegram-specific coupling
+        run: python3 scripts/audit-telegram-coupling.py
+      - name: Upload audit report
+        uses: actions/upload-artifact@v4
+        with:
+          name: zxergram-upstream-coupling-audit
+          path: build/telegram-coupling-audit.json
+          if-no-files-found: error
+          retention-days: 14
