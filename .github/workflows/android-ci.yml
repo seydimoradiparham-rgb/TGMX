@@ -43,7 +43,6 @@ jobs:
           retention-days: 7
 
   zxergram-prototype-and-adapter:
-    if: contains(github.event.pull_request.changed_files, 'apps/android-tgmx') || github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
