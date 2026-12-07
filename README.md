@@ -24,7 +24,7 @@ The product aims to reproduce the familiar depth and usability of a modern Teleg
 
 ## Android client foundation
 
-The intended Android starting point is the official [Telegram Android source](https://github.com/TelegramMessenger/Telegram-Android), used as a codebase reference/fork for its mature messaging UI and interaction patterns—not as a ready-made independent messenger.
+The Android app is being built as a fork of the official [Telegram Android source](https://github.com/TelegramMessenger/Telegram-Android). Its existing Telegram interface, navigation, screens, and interaction behavior are to remain unchanged; only ZXERGRAM product identity elements such as app name and launcher icon are customized. Telegram-specific networking, authentication, synchronization, storage, and service integrations are being replaced with ZXERGRAM-owned infrastructure.
 
 That source is tightly coupled to Telegram's own API, MTProto networking, account/session model, and Telegram-specific data services. TGMX therefore needs a deliberate replacement of those layers with its own client networking, authentication, synchronization, media, push, and domain models. Changing a host URL or API key is not sufficient.
 
@@ -52,9 +52,9 @@ The Android migration plan is documented in [ADR-0001](docs/architecture/ADR-000
 
 - `apps/api` — authentication, conversations, messaging, service endpoints.
 - `apps/admin-panel` — lightweight TGMX administrator panel for account provisioning and one-time code relay.
-- `apps/android-tgmx` — standalone Kotlin/Compose TGMX client foundation with native Persian RTL authentication and encrypted sessions.
+- `apps/android-tgmx` — earlier standalone Kotlin/Compose prototype retained for API reference; not the final Android application.
 - `apps/admin-panel` — TGMX account and activation-code administration UI.
-- `vendor/telegram-android` — pinned official upstream source, kept isolated until its Telegram-specific layers can be replaced safely.
+- `vendor/telegram-android` — pinned official Telegram Android source used as the actual Android app codebase for the UI-preserving migration.
 - `docs/architecture` — system boundaries and migration decisions.
 - `docs/product` — product behavior and economy rules.
 - `docs` — design system, roadmap, security notes.
