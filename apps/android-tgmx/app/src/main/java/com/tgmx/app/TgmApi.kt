@@ -27,12 +27,12 @@ class TgmApi(baseUrl: String) {
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     fun requestCode(phone: String) {
-        post("v1/auth/request-code", JSONObject().put("phone", phone.trim()))
+        post("v1/auth/request-code", JSONObject().put("phone", normalizePhone(phone)))
     }
 
     fun verifyCode(phone: String, code: String, displayName: String): Pair<String, TgmUser> {
         val result = post("v1/auth/verify-code", JSONObject()
-            .put("phone", phone.trim())
+            .put("phone", normalizePhone(phone))
             .put("code", code.trim())
             .put("displayName", displayName.trim()))
         val token = result.optString("accessToken")
@@ -163,6 +163,8 @@ class TgmApi(baseUrl: String) {
                 .getOrElse { throw IOException("پاسخ سرور قابل خواندن نیست") }
         }
     }
+
+    private fun normalizePhone(value: String): String = value.trim().replace(Regex("[\\s()-]"), "")
 
     private fun JSONObject.toTgmUser() = TgmUser(
         id = optString("id"), phone = optString("phone"),
