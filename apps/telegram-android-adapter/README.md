@@ -61,6 +61,9 @@ The administrator provisions the phone and code in the management panel. The use
 - Sending, editing, and deleting the signed-in user's messages.
 - Read receipts.
 - Fetching, adding, and removing message reactions through authenticated API routes.
+- Loading installed sticker packs in the native chat picker and sending a sticker message through a server-authorized endpoint; the API verifies that the sticker is ready and the sender owns, installed, or can access its published public pack.
+
+Sticker messages currently render as a tappable placeholder in chat. Tapping requests a short-lived signed sticker URL; native animated TGS playback and inline previews are not implemented yet.
 
 It maps JSON into ZXERGRAM-owned models and never converts them into Telegram TL objects or writes Telegram's local account database. Native Telegram screens/controllers have not yet been switched to consume these models.
 
