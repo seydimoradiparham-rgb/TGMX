@@ -55,7 +55,7 @@ The Android migration plan is documented in [ADR-0001](docs/architecture/ADR-000
 - `docs/architecture` — system boundaries and migration decisions.
 - `docs/product` — product behavior and economy rules.
 - `docs` — design system, roadmap, security notes.
-- `infra` — deployment and operations (planned).
+- `infra` — Docker Compose staging baseline and deployment notes.
 
 ## Account model
 
@@ -75,13 +75,15 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 
 - [x] API foundation and PostgreSQL model.
 - [x] Administrator-provisioned activation and password setup foundation.
-- [x] Authenticated conversation and message endpoints.
-- [x] Initial WebSocket message notifications.
+- [x] Authenticated direct/group conversation and message endpoints.
+- [x] Initial WebSocket message notifications (single-process prototype delivery).
+- [x] Message edit (15-minute window), soft-delete, emoji reactions, and per-conversation read cursors.
+- [x] Android prototype controls for group creation, message edit/delete, reactions, and read marking.
 - [x] Username/vanity-number inventory and marketplace ownership ledger foundation.
 - [x] Initial Android Compose prototype for activation, conversations, profile, Stars, Premium, and gift ownership.
 - [x] Admin endpoints for account provisioning/status, Stars ledger adjustments, gift catalog, Premium plans, marketplace inventory, and order review.
 - [ ] Telegram-Android-derived TGMX client migration and independent transport/domain layer.
-- [ ] Media upload/download authorization, push notifications, refresh-token rotation, durable realtime, and production hardening.
+- [ ] Media upload/download authorization, push notifications, refresh-token rotation, durable realtime, read-receipt display, and production hardening.
 - [ ] Gift purchase/upgrade UX and server-side transaction workflows.
 - [ ] Payment-provider integration (disabled pending review).
 
