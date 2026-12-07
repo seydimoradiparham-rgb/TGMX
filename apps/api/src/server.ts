@@ -193,14 +193,44 @@ app.post<{ Body: { phone: string; password: string } }>(
 
 app.get("/v1/me", { preHandler: authenticate }, async (request, reply) => {
   const result = await pool.query<{
-    id: string; phone_e164: string; display_name: string; role: Role; status: string
+    id: string; phone_e164: string; display_name: string; username: string | null; role: Role; status: string
   }>(
-    "SELECT id, phone_e164, display_name, role, status FROM users WHERE id = $1",
+    "SELECT id, phone_e164, display_name, username, role, status FROM users WHERE id = $1",
     [request.user.sub]
   );
   const user = result.rows[0];
   if (!user || user.status !== "active") return reply.code(401).send({ error: "unauthorized" });
-  return { id: user.id, phone: user.phone_e164, displayName: user.display_name, role: user.role };
+  return { id: user.id, phone: user.phone_e164, displayName: user.display_name, username: user.username, role: user.role };
+});
+
+
+app.patch<{ Body: { displayName?: string; username?: string } }>("/v1/me/profile", {
+  preHandler: authenticate,
+  schema: { body: {
+    type: "object", additionalProperties: false, minProperties: 1,
+    properties: {
+      displayName: { type: "string", minLength: 1, maxLength: 60 },
+      username: { type: "string", minLength: 4, maxLength: 32, pattern: "^[A-Za-z0-9_]+$" }
+    }
+  } }
+}, async (request, reply) => {
+  try {
+    const result = await pool.query<{ id: string; phone_e164: string; display_name: string; username: string | null }>(
+      `UPDATE users SET
+         display_name = COALESCE($2, display_name),
+         username = COALESCE($3, username),
+         updated_at = now()
+       WHERE id = $1 AND status = 'active'
+       RETURNING id, phone_e164, display_name, username`,
+      [request.user.sub, request.body.displayName?.trim() ?? null, request.body.username?.trim() ?? null]
+    );
+    if (!result.rowCount) return reply.code(404).send({ error: "user_not_found" });
+    return { user: result.rows[0] };
+  } catch (error) {
+    if ((error as { code?: string }).code === "23505") return reply.code(409).send({ error: "username_already_taken" });
+    request.log.error({ err: error }, "Profile update failed");
+    return reply.code(500).send({ error: "internal_error" });
+  }
 });
 
 app.post<{ Body: { phone: string; displayName?: string; activationTtlHours?: number } }>(
