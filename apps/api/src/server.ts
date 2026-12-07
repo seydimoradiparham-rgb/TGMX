@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import jwt from "@fastify/jwt";
 import rateLimit from "@fastify/rate-limit";
@@ -58,6 +58,9 @@ function decryptActivationCode(value: string): string {
   const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(ivText, "base64url"));
   decipher.setAuthTag(Buffer.from(tagText, "base64url"));
   return Buffer.concat([decipher.update(Buffer.from(encryptedText, "base64url")), decipher.final()]).toString("utf8");
+}
+function hashOtpCode(code: string): string {
+  return createHmac("sha256", jwtSecret!).update(code, "utf8").digest("hex");
 }
 function hashActivationCode(code: string): string {
   return createHash("sha256").update(code, "utf8").digest("hex");
@@ -203,7 +206,7 @@ app.post<{ Body: { phone: string } }>(
           await client.query(
             `INSERT INTO activation_codes (user_id, code_hash, encrypted_code, expires_at)
              VALUES ($1, $2, $3, now() + interval '10 minutes')`,
-            [account.id, hashActivationCode(code), encryptActivationCode(code)]
+            [account.id, hashOtpCode(code), encryptActivationCode(code)]
           );
         }
       }
@@ -246,7 +249,7 @@ app.post<{ Body: { phone: string; code: string; displayName?: string } }>(
          ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, [account.id]
       );
       const stored = codeResult.rows[0];
-      if (!stored || stored.attempts >= 5 || !safeHashEqual(stored.code_hash, hashActivationCode(request.body.code))) {
+      if (!stored || stored.attempts >= 5 || !safeHashEqual(stored.code_hash, hashOtpCode(request.body.code))) {
         if (stored) {
           await client.query(
             "UPDATE activation_codes SET attempts = attempts + 1, consumed_at = CASE WHEN attempts + 1 >= 5 THEN now() ELSE consumed_at END WHERE id = $1",
@@ -295,15 +298,16 @@ app.get("/v1/admin/activation-requests", { preHandler: requireAdmin }, async (_r
          AND ac.expires_at > now() AND ac.attempts < 5
        ORDER BY ac.created_at ASC LIMIT 50 FOR UPDATE OF ac SKIP LOCKED`
     );
+    const requests = result.rows.map(row => ({
+      id: row.id, phone: row.phone_e164, displayName: row.display_name,
+      code: decryptActivationCode(row.encrypted_code), expiresAt: row.expires_at, createdAt: row.created_at
+    }));
     if (result.rows.length) {
       const ids = result.rows.map(row => row.id);
       await client.query("UPDATE activation_codes SET revealed_at = now() WHERE id = ANY($1::uuid[])", [ids]);
     }
     await client.query("COMMIT");
-    return { requests: result.rows.map(row => ({
-      id: row.id, phone: row.phone_e164, displayName: row.display_name,
-      code: decryptActivationCode(row.encrypted_code), expiresAt: row.expires_at, createdAt: row.created_at
-    })) };
+    return { requests };
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     _request.log.error({ err: error }, "Admin activation request retrieval failed");
