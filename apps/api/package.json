@@ -10,7 +10,8 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "admin:create": "tsx src/scripts/create-admin.ts",
-    "db:migrate": "tsx src/scripts/migrate.ts"
+    "db:migrate": "tsx src/scripts/migrate.ts",
+    "events:dispatch": "tsx src/scripts/dispatch-reminders.ts"
   },
   "engines": {
     "node": ">=22"
