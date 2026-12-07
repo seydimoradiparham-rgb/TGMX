@@ -14,7 +14,8 @@
     "events:dispatch": "tsx src/scripts/dispatch-reminders.ts",
     "push:dispatch": "tsx src/scripts/dispatch-push.ts",
     "media:cleanup": "tsx src/scripts/cleanup-media.ts",
-    "admin:bootstrap": "tsx src/scripts/bootstrap-admin.ts"
+    "admin:bootstrap": "tsx src/scripts/bootstrap-admin.ts",
+    "test": "tsx --test src/auth/activation-code.test.ts"
   },
   "engines": {
     "node": ">=22"
