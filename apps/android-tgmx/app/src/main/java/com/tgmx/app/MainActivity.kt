@@ -389,6 +389,14 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                 Column(Modifier.weight(1f)) {
                     Text("TGMX", color = Color(0xFF67D5C2), fontSize = 30.sp, fontWeight = FontWeight.Black)
                     Text(me.displayName.ifBlank { me.phone }, color = Color(0xFF9BA9BA), fontSize = 13.sp)
+                    Text(
+                        "سطح ${me.level} · " + when (me.role) {
+                            "owner" -> "مالک"
+                            "admin" -> "مدیر"
+                            else -> "کاربر"
+                        } + if (me.premiumUnlimited) " · Premium نامحدود" else "",
+                        color = Color(0xFF67D5C2), fontSize = 11.sp
+                    )
                 }
                 TextButton(onClick = onSignOut) { Text("خروج") }
             }
