@@ -1185,6 +1185,7 @@ private fun ZestickerManagerDialog(api: TgmApi, token: String, onDismiss: () -> 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var packs by remember { mutableStateOf<List<TgmStickerPack>>(emptyList()) }\n    var publicPacks by remember { mutableStateOf<List<TgmStickerPack>>(emptyList()) }
+    var installedPacks by remember { mutableStateOf<List<TgmStickerPack>>(emptyList()) }
     var title by remember { mutableStateOf("") }
     var shortName by remember { mutableStateOf("") }
     var selectedPackId by remember { mutableStateOf<String?>(null) }
@@ -1283,7 +1284,7 @@ private fun ZestickerManagerDialog(api: TgmApi, token: String, onDismiss: () -> 
                             }
                             if (selectedPackId == pack.id && !pack.published) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton(enabled = !busy, onClick = { filePicker.launch(arrayOf("image/png", "image/jpeg", "image/webp", "application/x-tgsticker", "application/octet-stream")) },
+                                    OutlinedButton(enabled = !busy, onClick = { filePicker.launch(arrayOf("*/*")) },
                                         modifier = Modifier.weight(1f)) { Text("افزودن فایل") }
                                     Button(enabled = !busy && pack.stickerCount > 0, onClick = {
                                         scope.launch {
@@ -1310,14 +1311,18 @@ private fun ZestickerManagerDialog(api: TgmApi, token: String, onDismiss: () -> 
                             Text(pack.title, color = Color.White, fontWeight = FontWeight.SemiBold)
                             Text("@${pack.shortName} · ${pack.stickerCount} استیکر", color = Color(0xFF91A4B9), fontSize = 10.sp)
                         }
-                        OutlinedButton(enabled = !busy, onClick = {
-                            scope.launch {
-                                busy = true
-                                try { withContext(Dispatchers.IO) { api.installStickerPack(token, pack.id) }; reload() }
-                                catch (e: Exception) { error = e.message ?: "نصب پک ناموفق بود." }
-                                finally { busy = false }
-                            }
-                        }) { Text("نصب") }
+                        if (installedPacks.any { it.id == pack.id }) {
+                            Text("نصب‌شده ✓", color = Color(0xFF67D5C2), fontSize = 11.sp)
+                        } else {
+                            OutlinedButton(enabled = !busy, onClick = {
+                                scope.launch {
+                                    busy = true
+                                    try { withContext(Dispatchers.IO) { api.installStickerPack(token, pack.id) }; reload() }
+                                    catch (e: Exception) { error = e.message ?: "نصب پک ناموفق بود." }
+                                    finally { busy = false }
+                                }
+                            }) { Text("نصب") }
+                        }
                     }
                 }
                 Text("فرمت‌های استیکر: PNG، JPG، WebP و TGS. GIF قابلیت جداگانه‌ای است.",
