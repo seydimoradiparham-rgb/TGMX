@@ -45,6 +45,7 @@ Default address: `http://127.0.0.1:3000`.
 Phone numbers use E.164 format (for example `+491234567890`). Passwords must be at least 10 characters; the initial admin password must be at least 14 characters.
 
 ## Messaging endpoints
+- `GET /v1/conversations` — list conversations for the authenticated member, with peer summaries and latest message preview.
 - `POST /v1/conversations` — create a direct or group conversation.
 - `GET /v1/conversations` — list the authenticated user's conversations.
 - `GET /v1/conversations/:id/messages` — retrieve member-only message history.
