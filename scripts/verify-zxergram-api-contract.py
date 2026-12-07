@@ -37,7 +37,7 @@ contracts = [
 
 for method, route in contracts:
     # Fastify route declarations may span multiple lines and include generic types.
-    pattern = rf'app\.{method.lower()}(?:<[^;]*?>)?\s*\(\s*["\']{re.escape(route)}["\']'
+    pattern = rf'app\.{method.lower()}(?:<.*?>)?\s*\(\s*["\']{re.escape(route)}["\']'
     if not re.search(pattern, server, re.DOTALL):
         fail(f"API route missing: {method} {route}")
     if method not in gateway:
