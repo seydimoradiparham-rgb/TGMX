@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import jwt from "@fastify/jwt";
 import rateLimit from "@fastify/rate-limit";
@@ -44,6 +44,21 @@ await app.register(rateLimit, { global: true, max: 120, timeWindow: "1 minute" }
 const phonePattern = "^\\+[1-9][0-9]{7,14}$";
 const passwordSchema = { type: "string", minLength: 10, maxLength: 128 } as const;
 
+function encryptActivationCode(code: string): string {
+  const key = createHash("sha256").update(jwtSecret!).update(":tgmx-admin-activation-code").digest();
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(code, "utf8"), cipher.final()]);
+  return [iv, cipher.getAuthTag(), encrypted].map(part => part.toString("base64url")).join(".");
+}
+function decryptActivationCode(value: string): string {
+  const [ivText, tagText, encryptedText] = value.split(".");
+  if (!ivText || !tagText || !encryptedText) throw new Error("Invalid encrypted activation code");
+  const key = createHash("sha256").update(jwtSecret!).update(":tgmx-admin-activation-code").digest();
+  const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(ivText, "base64url"));
+  decipher.setAuthTag(Buffer.from(tagText, "base64url"));
+  return Buffer.concat([decipher.update(Buffer.from(encryptedText, "base64url")), decipher.final()]).toString("utf8");
+}
 function hashActivationCode(code: string): string {
   return createHash("sha256").update(code, "utf8").digest("hex");
 }
@@ -158,6 +173,144 @@ app.post<{ Body: { phone: string; activationCode: string; password: string; disp
   }
 );
 
+app.post<{ Body: { phone: string } }>(
+  "/v1/auth/request-code",
+  {
+    config: { rateLimit: { max: 3, timeWindow: "15 minutes" } },
+    schema: { body: { type: "object", additionalProperties: false, required: ["phone"],
+      properties: { phone: { type: "string", pattern: phonePattern, maxLength: 16 } } } }
+  },
+  async (request, reply) => {
+    const phone = request.body.phone;
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const found = await client.query<{ id: string; status: string }>(
+        "SELECT id, status FROM users WHERE phone_e164 = $1 FOR UPDATE", [phone]
+      );
+      const account = found.rows[0];
+      if (account && (account.status === "active" || account.status === "pending_activation")) {
+        const recent = await client.query<{ count: string }>(
+          "SELECT count(*)::text AS count FROM activation_codes WHERE user_id = $1 AND created_at > now() - interval '15 minutes'",
+          [account.id]
+        );
+        if (Number(recent.rows[0]?.count ?? 0) < 3) {
+          await client.query(
+            "UPDATE activation_codes SET consumed_at = COALESCE(consumed_at, now()) WHERE user_id = $1 AND consumed_at IS NULL",
+            [account.id]
+          );
+          const code = String(randomInt(10_000_000, 100_000_000));
+          await client.query(
+            `INSERT INTO activation_codes (user_id, code_hash, encrypted_code, expires_at)
+             VALUES ($1, $2, $3, now() + interval '10 minutes')`,
+            [account.id, hashActivationCode(code), encryptActivationCode(code)]
+          );
+        }
+      }
+      await client.query("COMMIT");
+      return reply.code(202).send({ accepted: true, message: "اگر این شماره در TGMX ثبت شده باشد، درخواست کد برای بررسی مدیر ارسال شد." });
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "Activation code request failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally { client.release(); }
+  }
+);
+
+app.post<{ Body: { phone: string; code: string; displayName?: string } }>(
+  "/v1/auth/verify-code",
+  {
+    config: { rateLimit: { max: 10, timeWindow: "15 minutes" } },
+    schema: { body: { type: "object", additionalProperties: false, required: ["phone", "code"],
+      properties: {
+        phone: { type: "string", pattern: phonePattern, maxLength: 16 },
+        code: { type: "string", pattern: "^[0-9]{8}$" },
+        displayName: { type: "string", maxLength: 60 }
+      } } }
+  },
+  async (request, reply) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const accountResult = await client.query<{ id: string; status: string; role: Role; display_name: string }>(
+        "SELECT id, status, role, display_name FROM users WHERE phone_e164 = $1 FOR UPDATE", [request.body.phone]
+      );
+      const account = accountResult.rows[0];
+      if (!account || !["active", "pending_activation"].includes(account.status)) {
+        await client.query("ROLLBACK");
+        return reply.code(400).send({ error: "invalid_or_expired_code" });
+      }
+      const codeResult = await client.query<{ id: string; code_hash: string; attempts: number }>(
+        `SELECT id, code_hash, attempts FROM activation_codes
+         WHERE user_id = $1 AND consumed_at IS NULL AND expires_at > now()
+         ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, [account.id]
+      );
+      const stored = codeResult.rows[0];
+      if (!stored || stored.attempts >= 5 || !safeHashEqual(stored.code_hash, hashActivationCode(request.body.code))) {
+        if (stored) {
+          await client.query(
+            "UPDATE activation_codes SET attempts = attempts + 1, consumed_at = CASE WHEN attempts + 1 >= 5 THEN now() ELSE consumed_at END WHERE id = $1",
+            [stored.id]
+          );
+        }
+        await client.query("COMMIT");
+        return reply.code(400).send({ error: "invalid_or_expired_code" });
+      }
+      await client.query("UPDATE activation_codes SET consumed_at = now() WHERE id = $1", [stored.id]);
+      if (account.status === "pending_activation") {
+        await client.query(
+          "UPDATE users SET status = 'active', display_name = COALESCE(NULLIF($2, ''), display_name), updated_at = now() WHERE id = $1",
+          [account.id, request.body.displayName ?? ""]
+        );
+      }
+      await client.query(
+        `INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details)
+         VALUES ($1, 'account.otp_verified', 'user', $1, '{}'::jsonb)`, [account.id]
+      );
+      await client.query("COMMIT");
+      return {
+        accessToken: app.jwt.sign({ sub: account.id, role: account.role }),
+        tokenType: "Bearer", expiresIn: 900,
+        user: { id: account.id, phone: request.body.phone,
+          displayName: request.body.displayName ?? account.display_name, role: account.role }
+      };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "Activation code verification failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally { client.release(); }
+  }
+);
+
+app.get("/v1/admin/activation-requests", { preHandler: requireAdmin }, async (_request, reply) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await client.query<{
+      id: string; phone_e164: string; display_name: string; encrypted_code: string; expires_at: string; created_at: string;
+    }>(
+      `SELECT ac.id, u.phone_e164, u.display_name, ac.encrypted_code, ac.expires_at, ac.created_at
+       FROM activation_codes ac JOIN users u ON u.id = ac.user_id
+       WHERE ac.consumed_at IS NULL AND ac.revealed_at IS NULL
+         AND ac.expires_at > now() AND ac.attempts < 5
+       ORDER BY ac.created_at ASC FOR UPDATE OF ac SKIP LOCKED LIMIT 50`
+    );
+    if (result.rows.length) {
+      const ids = result.rows.map(row => row.id);
+      await client.query("UPDATE activation_codes SET revealed_at = now() WHERE id = ANY($1::uuid[])", [ids]);
+    }
+    await client.query("COMMIT");
+    return { requests: result.rows.map(row => ({
+      id: row.id, phone: row.phone_e164, displayName: row.display_name,
+      code: decryptActivationCode(row.encrypted_code), expiresAt: row.expires_at, createdAt: row.created_at
+    })) };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    _request.log.error({ err: error }, "Admin activation request retrieval failed");
+    return reply.code(500).send({ error: "internal_error" });
+  } finally { client.release(); }
+});
+
 app.post<{ Body: { phone: string; password: string } }>(
   "/v1/auth/login",
   {
@@ -224,7 +377,6 @@ app.post<{ Body: { phone: string; displayName?: string; activationTtlHours?: num
   },
   async (request, reply) => {
     const { phone, displayName = "", activationTtlHours = 24 } = request.body;
-    const activationCode = randomBytes(24).toString("base64url");
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -234,11 +386,6 @@ app.post<{ Body: { phone: string; displayName?: string; activationTtlHours?: num
       );
       const userId = inserted.rows[0]!.id;
       await client.query(
-        `INSERT INTO activation_codes (user_id, code_hash, expires_at, created_by)
-         VALUES ($1, $2, now() + ($3 * interval '1 hour'), $4)`,
-        [userId, hashActivationCode(activationCode), activationTtlHours, request.user.sub]
-      );
-      await client.query(
         `INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details)
          VALUES ($1, 'account.provisioned', 'user', $2, jsonb_build_object('phone', $3))`,
         [request.user.sub, userId, phone]
@@ -246,8 +393,7 @@ app.post<{ Body: { phone: string; displayName?: string; activationTtlHours?: num
       await client.query("COMMIT");
       return reply.code(201).send({
         user: { id: userId, phone, displayName, status: "pending_activation" },
-        activationCode, expiresInHours: activationTtlHours,
-        note: "This code is shown once. Share it securely with the account owner."
+        note: "The user can now request a one-time TGMX code; it will appear once in the admin activation queue."
       });
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
