@@ -38,7 +38,7 @@ const app = Fastify({
 await app.register(jwt, { secret: jwtSecret, sign: { expiresIn: "15m" } });
 await app.register(rateLimit, { global: true, max: 120, timeWindow: "1 minute" });
 
-const phonePattern = "^\\\\+[1-9][0-9]{7,14}$";
+const phonePattern = "^\\+[1-9][0-9]{7,14}$";
 const passwordSchema = { type: "string", minLength: 10, maxLength: 128 } as const;
 
 function hashActivationCode(code: string): string {
