@@ -49,6 +49,20 @@ services:
     networks: [private]
     restart: "no"
 
+  admin-bootstrap:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.api
+    restart: "no"
+    command: ["sh", "-c", "npm run db:migrate && npm run admin:bootstrap"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-zxergram}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-zxergram}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [private]
+
   api:
     build:
       context: .
@@ -73,8 +87,8 @@ services:
       S3_FORCE_PATH_STYLE: "true"
       FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
     depends_on:
-      postgres:
-        condition: service_healthy
+      admin-bootstrap:
+        condition: service_completed_successfully
       minio-init:
         condition: service_completed_successfully
     healthcheck:
