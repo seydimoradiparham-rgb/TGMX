@@ -86,6 +86,14 @@ async function findUsers(){
    const level=document.createElement("input");level.type="number";level.min="1";level.max="1000";level.value="1";level.style.width="82px";level.title="سطح کاربر";
    const save=document.createElement("button");save.textContent="ثبت سطح";save.onclick=async()=>{try{await call("/v1/admin/users/"+u.id+"/level",{method:"PATCH",body:JSON.stringify({level:Number(level.value)})});$("usersStatus").textContent="سطح کاربر ذخیره شد."}catch(e){$("usersStatus").textContent=e.message}};
    actions.append(level,save);
+   const xp=document.createElement("input");xp.type="number";xp.min="1";xp.max="100000";xp.placeholder="XP +";xp.style.width="82px";
+   const grantXp=document.createElement("button");grantXp.className="secondary";grantXp.textContent="افزودن XP";
+   grantXp.onclick=async()=>{try{const result=await call("/v1/admin/users/"+u.id+"/xp",{method:"POST",body:JSON.stringify({amount:Number(xp.value),reason:"Admin XP adjustment"})});$("usersStatus").textContent="XP ثبت شد؛ مجموع: "+result.totalXp;findUsers()}catch(e){$("usersStatus").textContent=e.message}};
+   const automatic=document.createElement("input");automatic.type="checkbox";automatic.checked=!u.levelLocked;automatic.style.width="auto";
+   const automaticLabel=document.createElement("label");automaticLabel.className="badge-option";automaticLabel.append(automatic,document.createTextNode("سطح‌دهی خودکار"));
+   const saveProgress=document.createElement("button");saveProgress.className="secondary";saveProgress.textContent="ذخیره پیشرفت";
+   saveProgress.onclick=async()=>{try{await call("/v1/admin/users/"+u.id+"/progression",{method:"PATCH",body:JSON.stringify({automatic:automatic.checked})});$("usersStatus").textContent="حالت پیشرفت ذخیره شد.";findUsers()}catch(e){$("usersStatus").textContent=e.message}};
+   actions.append(xp,grantXp,automaticLabel,saveProgress);
    const badgeWrap=document.createElement("div");badgeWrap.className="badge-controls";
    const badgeFields=[
     ["verified","تأیید هویت ✓"],["major","میجر / چهره شناخته‌شده ★"],
