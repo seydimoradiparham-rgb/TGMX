@@ -265,14 +265,14 @@ app.post<{ Body: { refreshToken: string } }>("/v1/auth/refresh", {
 });
 
 app.post<{ Body: { refreshToken: string } }>("/v1/auth/logout", {
-  preHandler: authenticate,
+  config: { rateLimit: { max: 10, timeWindow: "15 minutes" } },
   schema: { body: { type: "object", additionalProperties: false, required: ["refreshToken"], properties: {
     refreshToken: { type: "string", minLength: 40, maxLength: 128 }
   } } }
 }, async (request) => {
   await pool.query(
-    "UPDATE auth_refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND token_hash = $2 AND revoked_at IS NULL",
-    [request.user.sub, hashActivationCode(request.body.refreshToken)]
+    "UPDATE auth_refresh_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL",
+    [hashActivationCode(request.body.refreshToken)]
   );
   return { loggedOut: true };
 });
