@@ -609,7 +609,7 @@ private fun NewChatDialog(
                                     }
                                 },
                                 enabled = !busy
-                            ) { Text(contact.displayName.ifBlank { contact.username ?: "کاربر ZXERGRAM" }) }
+                            ) { Text(contact.displayName.ifBlank { contact.username ?: "کاربر ZXERGRAM" } + if (contact.badgeText.isNotBlank()) "  " + contact.badgeText else "") }
                         }
                     }
                 }
@@ -930,7 +930,7 @@ private fun GiftCollectionDialog(api: TgmApi, token: String, onDismiss: () -> Un
                 }
                 contacts.forEach { contact ->
                     TextButton(onClick = { selectedRecipient = contact }, modifier = Modifier.fillMaxWidth()) {
-                        Text((if (selectedRecipient?.id == contact.id) "✓ " else "") + contact.displayName + (contact.username?.let { " · @$it" } ?: ""))
+                        Text((if (selectedRecipient?.id == contact.id) "✓ " else "") + contact.displayName + (contact.username?.let { " · @$it" } ?: "") + if (contact.badgeText.isNotBlank()) "  " + contact.badgeText else "")
                     }
                 }
             }
