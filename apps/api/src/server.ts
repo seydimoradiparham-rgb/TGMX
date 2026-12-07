@@ -261,7 +261,7 @@ app.post<{ Body: { phone: string; displayName?: string; activationTtlHours?: num
 );
 
 
-type MessageRow = { id: string; conversation_id: string; sender_id: string; body: string; created_at: string };
+type MessageRow = { id: string; conversation_id: string; sender_id: string; body: string; created_at: string; edited_at: string | null };
 const liveSockets = new Map<string, Set<{ send: (data: string) => void; readyState: number }>>();
 function publishToUser(userId: string, event: unknown): void {
   const sockets = liveSockets.get(userId);
@@ -344,7 +344,7 @@ app.get<{ Params: { id: string }; Querystring: { before?: string; limit?: string
   const before = request.query.before;
   if (before && Number.isNaN(Date.parse(before))) return reply.code(400).send({ error: "invalid_cursor" });
   const result = await pool.query<MessageRow>(
-    "SELECT id, conversation_id, sender_id, body, created_at FROM messages WHERE conversation_id = $1 AND deleted_at IS NULL AND ($2::timestamptz IS NULL OR created_at < $2::timestamptz) ORDER BY created_at DESC, id DESC LIMIT $3",
+    "SELECT id, conversation_id, sender_id, body, created_at, edited_at FROM messages WHERE conversation_id = $1 AND deleted_at IS NULL AND ($2::timestamptz IS NULL OR created_at < $2::timestamptz) ORDER BY created_at DESC, id DESC LIMIT $3",
     [request.params.id, before ?? null, limit]
   );
   return { messages: result.rows.reverse(), hasMore: result.rowCount === limit };
@@ -370,6 +370,113 @@ app.post<{ Params: { id: string }; Body: { body: string } }>("/v1/conversations/
     return reply.code(500).send({ error: "internal_error" });
   } finally { client.release(); }
 });
+app.patch<{ Params: { id: string; messageId: string }; Body: { body: string } }>(
+  "/v1/conversations/:id/messages/:messageId",
+  {
+    preHandler: authenticate,
+    config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+    schema: {
+      params: {
+        type: "object", additionalProperties: false, required: ["id", "messageId"],
+        properties: { id: { type: "string", format: "uuid" }, messageId: { type: "string", format: "uuid" } }
+      },
+      body: {
+        type: "object", additionalProperties: false, required: ["body"],
+        properties: { body: { type: "string", minLength: 1, maxLength: 4096 } }
+      }
+    }
+  },
+  async (request, reply) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const membership = await client.query(
+        "SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2 FOR SHARE",
+        [request.params.id, request.user.sub]
+      );
+      if (!membership.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({ error: "message_not_found" });
+      }
+      const updated = await client.query<MessageRow>(
+        `UPDATE messages
+         SET body = $3, edited_at = now()
+         WHERE id = $1 AND conversation_id = $2 AND sender_id = $4 AND deleted_at IS NULL
+         RETURNING id, conversation_id, sender_id, body, created_at, edited_at`,
+        [request.params.messageId, request.params.id, request.body.body.trim(), request.user.sub]
+      );
+      const message = updated.rows[0];
+      if (!message) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({ error: "message_not_found" });
+      }
+      const recipients = await client.query<{ user_id: string }>(
+        "SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2",
+        [request.params.id, request.user.sub]
+      );
+      await client.query("COMMIT");
+      for (const recipient of recipients.rows) {
+        publishToUser(recipient.user_id, { type: "message.updated", message });
+      }
+      return { message };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "Message edit failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally { client.release(); }
+  }
+);
+
+app.delete<{ Params: { id: string; messageId: string } }>(
+  "/v1/conversations/:id/messages/:messageId",
+  {
+    preHandler: authenticate,
+    config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+    schema: {
+      params: {
+        type: "object", additionalProperties: false, required: ["id", "messageId"],
+        properties: { id: { type: "string", format: "uuid" }, messageId: { type: "string", format: "uuid" } }
+      }
+    }
+  },
+  async (request, reply) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const membership = await client.query(
+        "SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2 FOR SHARE",
+        [request.params.id, request.user.sub]
+      );
+      if (!membership.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({ error: "message_not_found" });
+      }
+      const deleted = await client.query<{ id: string }>(
+        `UPDATE messages SET deleted_at = now()
+         WHERE id = $1 AND conversation_id = $2 AND sender_id = $3 AND deleted_at IS NULL
+         RETURNING id`,
+        [request.params.messageId, request.params.id, request.user.sub]
+      );
+      if (!deleted.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({ error: "message_not_found" });
+      }
+      const recipients = await client.query<{ user_id: string }>(
+        "SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2",
+        [request.params.id, request.user.sub]
+      );
+      await client.query("COMMIT");
+      const event = { type: "message.deleted", conversationId: request.params.id, messageId: request.params.messageId };
+      for (const recipient of recipients.rows) publishToUser(recipient.user_id, event);
+      return { messageId: request.params.messageId, deleted: true };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "Message delete failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally { client.release(); }
+  }
+);
+
 app.get("/v1/realtime", { preHandler: authenticate, websocket: true }, (socket, request) => {
   const userId = request.user.sub;
   const sockets = liveSockets.get(userId) ?? new Set();
