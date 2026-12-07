@@ -37,6 +37,7 @@ data class TgmNotification(val id: String, val kind: String, val title: String, 
 data class TgmEvent(val id: String, val title: String, val body: String, val startsAt: String, val reminderSet: Boolean)
 data class TgmGift(val id: String, val serialNumber: String, val title: String, val artworkKey: String)
 data class TgmProgression(val level: Int, val totalXp: Long, val xpInLevel: Long, val xpForNextLevel: Long, val xpRemaining: Long, val levelLocked: Boolean)
+data class TgmStickerPack(val id: String, val title: String, val shortName: String, val description: String, val visibility: String, val published: Boolean, val stickerCount: Int)
 
 class TgmApi(baseUrl: String) {
     @Volatile private var base = baseUrl.trimEnd('/') + "/"
@@ -235,6 +236,40 @@ class TgmApi(baseUrl: String) {
         return (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let {
             TgmReaction(it.optString("emoji"), it.optInt("count"), it.optBoolean("reactedByMe"))
         } }
+    }
+
+    fun myStickerPacks(token: String): List<TgmStickerPack> {
+        val array = get("v1/me/sticker-packs", token).optJSONArray("packs") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let {
+            TgmStickerPack(it.optString("id"), it.optString("title"), it.optString("short_name"),
+                it.optString("description"), it.optString("visibility"), it.optBoolean("is_published"),
+                it.optInt("sticker_count"))
+        } }
+    }
+
+    fun createStickerPack(token: String, title: String, shortName: String): TgmStickerPack {
+        val p = post("v1/sticker-packs", JSONObject().put("title", title.trim())
+            .put("shortName", shortName.trim().lowercase()), token).optJSONObject("pack")
+            ?: throw IOException("پک ساخته نشد")
+        return TgmStickerPack(p.optString("id"), p.optString("title"), p.optString("short_name"),
+            p.optString("description"), p.optString("visibility"), p.optBoolean("is_published"), 0)
+    }
+
+    fun createStickerUploadIntent(token: String, packId: String, filename: String, contentType: String, sizeBytes: Long): Pair<String, String> {
+        val result = post("v1/sticker-packs/$packId/upload-intents", JSONObject()
+            .put("filename", filename).put("contentType", contentType).put("sizeBytes", sizeBytes), token)
+        val id = result.optString("stickerId")
+        val url = result.optString("uploadUrl")
+        if (id.isBlank() || url.isBlank()) throw IOException("لینک آپلود استیکر دریافت نشد")
+        return id to url
+    }
+
+    fun completeStickerUpload(token: String, stickerId: String) {
+        post("v1/stickers/$stickerId/complete", JSONObject(), token)
+    }
+
+    fun publishStickerPack(token: String, packId: String) {
+        post("v1/sticker-packs/$packId/publish", JSONObject(), token)
     }
 
     private fun put(path: String, body: JSONObject, token: String): JSONObject {
