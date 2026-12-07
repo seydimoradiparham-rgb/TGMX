@@ -66,3 +66,13 @@ This is a storage/API foundation, not a complete media-processing pipeline: malw
 The API now has authenticated call sessions and a WebRTC signalling relay for offer/answer/ICE messages. It enforces conversation membership, excludes channels, limits active sessions per conversation, and sends incoming/accepted/rejected/ended events over the authenticated realtime socket.
 
 This is **not yet a complete working audio/video calling feature**. The app still needs an integrated WebRTC media engine, microphone/camera permission UX, STUN/TURN infrastructure, call UI, reconnect logic, and device/network testing. Do not present signalling as a completed voice/video call.
+
+## Profile verification badges
+
+Administrators can independently grant or revoke four ZXERGRAM-native profile badges:
+- Verified identity — confirms the account passed the platform's own review.
+- Major — identifies a notable public figure or widely recognized creator.
+- Official — marks an account as an official organization, brand, or service account.
+- Creator — identifies an account that publishes original content.
+
+Use `PATCH /v1/admin/users/:id/badges` with any subset of boolean fields: `verified`, `major`, `official`, and `creator`. Every change is recorded in the audit log. Badges are internal ZXERGRAM labels and are not issued, reviewed, or guaranteed by Telegram.
