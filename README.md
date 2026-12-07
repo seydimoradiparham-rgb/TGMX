@@ -103,7 +103,8 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [ ] Replace Telegram-specific authentication, MTProto/API networking, synchronization, media, and push with TGMX-owned modules.
 - [ ] Integrate TGMX gift collection and reveal animation into the migrated Android UI.
 - [ ] Media processing pipeline: malware scanning, transcoding, thumbnails, quotas, CDN, and lifecycle cleanup.
-- [ ] Device-local alarms and real push notifications (FCM token registration/provider setup).
+- [x] Device-local event reminders via Android AlarmManager and in-app notification inbox.
+- [ ] Remote push notifications (FCM/APNs token registration and provider setup).
 - [ ] Voice messages and a full audio/video calling client with WebRTC media engine, STUN/TURN deployment, and call UI.
 - [ ] Sticker packs, animated media, contact sync, and richer group/channel moderation UI.
 - [ ] Automatic XP/level progression, premium feature gating, and complete owner/admin dashboard workflows.
