@@ -85,7 +85,7 @@ private val sampleChats = listOf(
 )
 
 @Composable
-private fun LoginScreen(onAuthenticated: (String, String) -> Unit) {
+private fun LoginScreen(onAuthenticated: (String, String, String) -> Unit) {
     val context = LocalContext.current
     val settings = remember { context.getSharedPreferences("tgmx_settings", 0) }
     var apiUrl by remember { mutableStateOf(settings.getString("api_url", BuildConfig.TGMX_API_BASE_URL) ?: BuildConfig.TGMX_API_BASE_URL) }
@@ -124,7 +124,7 @@ private fun LoginScreen(onAuthenticated: (String, String) -> Unit) {
                         settings.edit().putString("api_url", apiUrl.trim()).apply()
                         val response = if (activationMode) TGMXApi.activate(phone.trim(), activationCode.trim(), password, displayName.trim())
                             else TGMXApi.login(phone.trim(), password)
-                        onAuthenticated(response.getString("accessToken"), response.getJSONObject("user").optString("role", "user"))
+                        onAuthenticated(response.getString("accessToken"), response.getString("refreshToken"), response.getJSONObject("user").optString("role", "user"))
                     }
                     catch (e: Exception) { error = e.message ?: "ورود ناموفق بود" }
                     finally { busy = false }
@@ -140,10 +140,51 @@ private fun LoginScreen(onAuthenticated: (String, String) -> Unit) {
 
 @Composable
 private fun TGMXRoot() {
+    val context = LocalContext.current
+    val settings = remember(context) { context.getSharedPreferences("tgmx_settings", 0) }
+    val storedSession = remember(context) { SessionStore.load(context) }
+    val savedApiUrl = remember { settings.getString("api_url", BuildConfig.TGMX_API_BASE_URL) ?: BuildConfig.TGMX_API_BASE_URL }
     var accessToken by remember { mutableStateOf<String?>(null) }
-    var accountRole by remember { mutableStateOf("user") }
+    var refreshToken by remember { mutableStateOf(storedSession?.refreshToken) }
+    var accountRole by remember { mutableStateOf(storedSession?.role ?: "user") }
+    var restoringSession by remember { mutableStateOf(storedSession != null) }
+    val rootScope = rememberCoroutineScope()
+
+    LaunchedEffect(storedSession) {
+        if (storedSession != null) {
+            try {
+                TGMXApi.configureBaseUrl(savedApiUrl)
+                val refreshed = TGMXApi.refreshSession(storedSession.refreshToken)
+                val newAccess = refreshed.getString("accessToken")
+                val newRefresh = refreshed.getString("refreshToken")
+                SessionStore.save(context, newAccess, newRefresh, storedSession.role)
+                accessToken = newAccess
+                refreshToken = newRefresh
+                accountRole = storedSession.role
+            } catch (_: Exception) {
+                SessionStore.clear(context)
+                accessToken = null
+                refreshToken = null
+                accountRole = "user"
+            } finally {
+                restoringSession = false
+            }
+        }
+    }
+
+    if (restoringSession) {
+        Box(Modifier.fillMaxSize().background(Night), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = Cyan)
+        }
+        return
+    }
     if (accessToken == null) {
-        LoginScreen(onAuthenticated = { token, role -> accessToken = token; accountRole = role })
+        LoginScreen(onAuthenticated = { token, refresh, role ->
+            SessionStore.save(context, token, refresh, role)
+            accessToken = token
+            refreshToken = refresh
+            accountRole = role
+        })
         return
     }
     var tab by remember { mutableStateOf("chats") }
@@ -183,7 +224,21 @@ private fun TGMXRoot() {
                         "chats" -> ChatList(token = accessToken!!, realtimeSignal = conversationRefresh, onOpen = { selectedChat = it }, onNewChat = { showNewChat = true })
                         "contacts" -> NewChatScreen(token = accessToken!!, onBack = { tab = "chats" }, onCreated = { selectedChat = it }, screenTitle = "مخاطبین")
                         "shop" -> StorePage(token = accessToken!!)
-                        else -> ProfilePage(onAdmin = { showAdmin = true }, onLogout = { accessToken = null; accountRole = "user" }, isAdmin = accountRole == "admin", token = accessToken!!)
+                        else -> ProfilePage(
+                            onAdmin = { showAdmin = true },
+                            onLogout = {
+                                val currentRefresh = refreshToken
+                                rootScope.launch {
+                                    if (!currentRefresh.isNullOrBlank()) runCatching { TGMXApi.logout(currentRefresh) }
+                                    SessionStore.clear(context)
+                                    accessToken = null
+                                    refreshToken = null
+                                    accountRole = "user"
+                                }
+                            },
+                            isAdmin = accountRole == "admin",
+                            token = accessToken!!
+                        )
                     }
                 }
             }
