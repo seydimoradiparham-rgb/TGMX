@@ -16,9 +16,11 @@ data class TgmUser(
     val id: String, val phone: String, val displayName: String, val role: String,
     val level: Int = 1, val starsUnlimited: Boolean = false, val premiumUnlimited: Boolean = false
 )
-data class TgmContact(val id: String, val displayName: String, val username: String?, val verified: Boolean = false, val major: Boolean = false, val official: Boolean = false, val creator: Boolean = false) {\n    val badgeText: String get() = buildList { if (verified) add("✓"); if (major) add("★"); if (official) add("◆"); if (creator) add("✦") }.joinToString("")\n}
+data class TgmContact(val id: String, val displayName: String, val username: String?, val verified: Boolean = false, val major: Boolean = false, val official: Boolean = false, val creator: Boolean = false) {
+    val badgeText: String get() = buildList { if (verified) add("✓"); if (major) add("★"); if (official) add("◆"); if (creator) add("✦") }.joinToString("")
+}
 data class TgmConversation(val id: String, val kind: String, val title: String?, val members: List<TgmContact>, val lastMessage: String?, val canPost: Boolean = true) {
-    val displayTitle: String get() = title?.takeIf { it.isNotBlank() } ?: members.joinToString(", ") { it.displayName.ifBlank { "کاربر TGMX" } }.ifBlank { "گفت‌وگو" }
+    val displayTitle: String get() = title?.takeIf { it.isNotBlank() } ?: members.joinToString(", ") { it.displayName.ifBlank { "کاربر ZXERGRAM" } + if (it.badgeText.isNotBlank()) " " + it.badgeText else "" }.ifBlank { "گفت‌وگو" }
 }
 data class TgmAttachment(val id: String, val filename: String, val contentType: String, val sizeBytes: Long)
 data class TgmMessage(
