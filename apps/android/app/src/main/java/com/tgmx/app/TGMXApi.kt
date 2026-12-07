@@ -74,4 +74,13 @@ object TGMXApi {
     suspend fun me(token: String): JSONObject = withContext(Dispatchers.IO) {
         request("GET", "/v1/me", token = token)
     }
+    suspend fun conversations(token: String): org.json.JSONArray = withContext(Dispatchers.IO) {
+        request("GET", "/v1/conversations", token = token).optJSONArray("conversations") ?: org.json.JSONArray()
+    }
+    suspend fun messages(token: String, conversationId: String): org.json.JSONArray = withContext(Dispatchers.IO) {
+        request("GET", "/v1/conversations/" + conversationId + "/messages?limit=50", token = token).optJSONArray("messages") ?: org.json.JSONArray()
+    }
+    suspend fun sendMessage(token: String, conversationId: String, body: String): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/v1/conversations/" + conversationId + "/messages", token = token, body = JSONObject().put("body", body))
+    }
 }
