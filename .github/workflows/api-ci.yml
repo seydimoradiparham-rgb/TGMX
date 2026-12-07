@@ -12,6 +12,10 @@ on:
       - ".github/workflows/api-ci.yml"
       - ".env.example"
 
+concurrency:
+  group: zxergram-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -33,3 +37,5 @@ jobs:
           node -e "const a=require('./audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(name + ': ' + v.severity + ', fix=' + JSON.stringify(v.fixAvailable));"
       - run: npm run typecheck
       - run: npm run build
+      - name: Verify API container image
+        run: docker build --tag tgmx-api-ci --file Dockerfile .

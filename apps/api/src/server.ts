@@ -51,6 +51,20 @@ function safeHashEqual(left: string, right: string): boolean {
   const b = Buffer.from(right, "hex");
   return a.length === b.length && timingSafeEqual(a, b);
 }
+async function createAuthSession(userId: string, role: Role) {
+  const refreshToken = randomBytes(48).toString("base64url");
+  await pool.query(
+    "INSERT INTO auth_refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '30 days')",
+    [userId, hashActivationCode(refreshToken)]
+  );
+  return {
+    accessToken: app.jwt.sign({ sub: userId, role }),
+    refreshToken,
+    tokenType: "Bearer",
+    expiresIn: 900,
+    refreshExpiresIn: 2592000
+  };
+}
 async function authenticate(request: FastifyRequest, reply: FastifyReply): Promise<void> {
   try {
     await request.jwtVerify();
@@ -142,9 +156,9 @@ app.post<{ Body: { phone: string; activationCode: string; password: string; disp
          VALUES ($1, 'account.activated', 'user', $1, '{}'::jsonb)`, [user.id]
       );
       await client.query("COMMIT");
+      const session = await createAuthSession(user.id, user.role);
       return {
-        accessToken: app.jwt.sign({ sub: user.id, role: user.role }),
-        tokenType: "Bearer", expiresIn: 900,
+        ...session,
         user: { id: user.id, phone, displayName: displayName ?? "", role: user.role }
       };
     } catch (error) {
@@ -183,24 +197,126 @@ app.post<{ Body: { phone: string; password: string } }>(
     if (!user || user.status !== "active" || !valid) {
       return reply.code(401).send({ error: "invalid_credentials" });
     }
+    const session = await createAuthSession(user.id, user.role);
     return {
-      accessToken: app.jwt.sign({ sub: user.id, role: user.role }),
-      tokenType: "Bearer", expiresIn: 900,
+      ...session,
       user: { id: user.id, phone, displayName: user.display_name, role: user.role }
     };
   }
 );
 
+
+app.post<{ Body: { refreshToken: string } }>("/v1/auth/refresh", {
+  config: { rateLimit: { max: 10, timeWindow: "15 minutes" } },
+  schema: { body: { type: "object", additionalProperties: false, required: ["refreshToken"], properties: {
+    refreshToken: { type: "string", minLength: 40, maxLength: 128 }
+  } } }
+}, async (request, reply) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const stored = await client.query<{ id: string; user_id: string; expires_at: string; revoked_at: string | null }>(
+      "SELECT id, user_id, expires_at, revoked_at FROM auth_refresh_tokens WHERE token_hash = $1 FOR UPDATE",
+      [hashActivationCode(request.body.refreshToken)]
+    );
+    const token = stored.rows[0];
+    if (!token) {
+      await client.query("ROLLBACK");
+      return reply.code(401).send({ error: "invalid_refresh_token" });
+    }
+    if (token.revoked_at) {
+      // Reuse of a rotated token indicates possible theft: revoke every active session for this account.
+      await client.query("UPDATE auth_refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [token.user_id]);
+      await client.query("COMMIT");
+      return reply.code(401).send({ error: "refresh_token_reuse_detected" });
+    }
+    if (new Date(token.expires_at).getTime() <= Date.now()) {
+      await client.query("UPDATE auth_refresh_tokens SET revoked_at = now() WHERE id = $1", [token.id]);
+      await client.query("COMMIT");
+      return reply.code(401).send({ error: "refresh_token_expired" });
+    }
+    const account = await client.query<{ role: Role; status: string }>(
+      "SELECT role, status FROM users WHERE id = $1 FOR UPDATE", [token.user_id]
+    );
+    if (!account.rowCount || account.rows[0]!.status !== "active") {
+      await client.query("UPDATE auth_refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL", [token.user_id]);
+      await client.query("COMMIT");
+      return reply.code(401).send({ error: "account_unavailable" });
+    }
+    const refreshToken = randomBytes(48).toString("base64url");
+    await client.query("UPDATE auth_refresh_tokens SET revoked_at = now(), last_used_at = now() WHERE id = $1", [token.id]);
+    await client.query(
+      "INSERT INTO auth_refresh_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '30 days')",
+      [token.user_id, hashActivationCode(refreshToken)]
+    );
+    await client.query("COMMIT");
+    return {
+      accessToken: app.jwt.sign({ sub: token.user_id, role: account.rows[0]!.role }),
+      refreshToken,
+      tokenType: "Bearer",
+      expiresIn: 900,
+      refreshExpiresIn: 2592000
+    };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    request.log.error({ err: error }, "Session refresh failed");
+    return reply.code(500).send({ error: "internal_error" });
+  } finally { client.release(); }
+});
+
+app.post<{ Body: { refreshToken: string } }>("/v1/auth/logout", {
+  config: { rateLimit: { max: 10, timeWindow: "15 minutes" } },
+  schema: { body: { type: "object", additionalProperties: false, required: ["refreshToken"], properties: {
+    refreshToken: { type: "string", minLength: 40, maxLength: 128 }
+  } } }
+}, async (request) => {
+  await pool.query(
+    "UPDATE auth_refresh_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL",
+    [hashActivationCode(request.body.refreshToken)]
+  );
+  return { loggedOut: true };
+});
+
 app.get("/v1/me", { preHandler: authenticate }, async (request, reply) => {
   const result = await pool.query<{
-    id: string; phone_e164: string; display_name: string; role: Role; status: string
+    id: string; phone_e164: string; display_name: string; username: string | null; role: Role; status: string
   }>(
-    "SELECT id, phone_e164, display_name, role, status FROM users WHERE id = $1",
+    "SELECT id, phone_e164, display_name, username, role, status FROM users WHERE id = $1",
     [request.user.sub]
   );
   const user = result.rows[0];
   if (!user || user.status !== "active") return reply.code(401).send({ error: "unauthorized" });
-  return { id: user.id, phone: user.phone_e164, displayName: user.display_name, role: user.role };
+  return { id: user.id, phone: user.phone_e164, displayName: user.display_name, username: user.username, role: user.role };
+});
+
+
+app.patch<{ Body: { displayName?: string; username?: string } }>("/v1/me/profile", {
+  preHandler: authenticate,
+  schema: { body: {
+    type: "object", additionalProperties: false, minProperties: 1,
+    properties: {
+      displayName: { type: "string", minLength: 1, maxLength: 60 },
+      username: { type: "string", minLength: 4, maxLength: 32, pattern: "^[A-Za-z0-9_]+$" }
+    }
+  } }
+}, async (request, reply) => {
+  try {
+    const result = await pool.query<{ id: string; phone_e164: string; display_name: string; username: string | null }>(
+      `UPDATE users SET
+         display_name = COALESCE($2, display_name),
+         username = COALESCE($3, username),
+         updated_at = now()
+       WHERE id = $1 AND status = 'active'
+       RETURNING id, phone_e164, display_name, username`,
+      [request.user.sub, request.body.displayName?.trim() ?? null, request.body.username?.trim() ?? null]
+    );
+    if (!result.rowCount) return reply.code(404).send({ error: "user_not_found" });
+    return { user: result.rows[0] };
+  } catch (error) {
+    if ((error as { code?: string }).code === "23505") return reply.code(409).send({ error: "username_already_taken" });
+    request.log.error({ err: error }, "Profile update failed");
+    return reply.code(500).send({ error: "internal_error" });
+  }
 });
 
 app.post<{ Body: { phone: string; displayName?: string; activationTtlHours?: number } }>(
@@ -341,7 +457,18 @@ app.get<{ Params: { id: string }; Querystring: { before?: string; limit?: string
   const before = request.query.before;
   if (before && Number.isNaN(Date.parse(before))) return reply.code(400).send({ error: "invalid_cursor" });
   const result = await pool.query<MessageRow>(
-    "SELECT id, conversation_id, sender_id, body, created_at FROM messages WHERE conversation_id = $1 AND deleted_at IS NULL AND ($2::timestamptz IS NULL OR created_at < $2::timestamptz) ORDER BY created_at DESC, id DESC LIMIT $3",
+    `SELECT m.id, m.conversation_id, m.sender_id, m.body, m.created_at, m.edited_at,
+       COALESCE((
+         SELECT jsonb_agg(jsonb_build_object('emoji', r.emoji, 'count', r.reaction_count) ORDER BY r.emoji)
+         FROM (
+           SELECT emoji, count(*)::int AS reaction_count
+           FROM message_reactions WHERE message_id = m.id GROUP BY emoji
+         ) r
+       ), '[]'::jsonb) AS reactions
+     FROM messages m
+     WHERE m.conversation_id = $1 AND m.deleted_at IS NULL
+       AND ($2::timestamptz IS NULL OR m.created_at < $2::timestamptz)
+     ORDER BY m.created_at DESC, m.id DESC LIMIT $3`,
     [request.params.id, before ?? null, limit]
   );
   return { messages: result.rows.reverse(), hasMore: result.rowCount === limit };
@@ -367,6 +494,137 @@ app.post<{ Params: { id: string }; Body: { body: string } }>("/v1/conversations/
     return reply.code(500).send({ error: "internal_error" });
   } finally { client.release(); }
 });
+
+app.patch<{ Params: { id: string }; Body: { body: string } }>("/v1/messages/:id", {
+  preHandler: authenticate,
+  config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+  schema: { body: { type: "object", additionalProperties: false, required: ["body"], properties: {
+    body: { type: "string", minLength: 1, maxLength: 4096 }
+  } } }
+}, async (request, reply) => {
+  const result = await pool.query<{ id: string; conversation_id: string; sender_id: string; body: string; edited_at: string }>(
+    `UPDATE messages SET body = $3, edited_at = now()
+     WHERE id = $1 AND sender_id = $2 AND deleted_at IS NULL
+       AND created_at > now() - interval '15 minutes'
+     RETURNING id, conversation_id, sender_id, body, edited_at`,
+    [request.params.id, request.user.sub, request.body.body.trim()]
+  );
+  if (!result.rowCount) return reply.code(404).send({ error: "message_not_found_or_edit_window_expired" });
+  const message = result.rows[0]!;
+  const members = await pool.query<{ user_id: string }>(
+    "SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2",
+    [message.conversation_id, request.user.sub]
+  );
+  for (const member of members.rows) publishToUser(member.user_id, { type: "message.updated", message });
+  return { message };
+});
+
+app.delete<{ Params: { id: string } }>("/v1/messages/:id", {
+  preHandler: authenticate,
+  config: { rateLimit: { max: 30, timeWindow: "1 minute" } }
+}, async (request, reply) => {
+  const result = await pool.query<{ id: string; conversation_id: string; sender_id: string }>(
+    `UPDATE messages SET deleted_at = now(), body = ''
+     WHERE id = $1 AND sender_id = $2 AND deleted_at IS NULL
+     RETURNING id, conversation_id, sender_id`,
+    [request.params.id, request.user.sub]
+  );
+  if (!result.rowCount) return reply.code(404).send({ error: "message_not_found" });
+  const message = result.rows[0]!;
+  const members = await pool.query<{ user_id: string }>(
+    "SELECT user_id FROM conversation_members WHERE conversation_id = $1",
+    [message.conversation_id]
+  );
+  for (const member of members.rows) publishToUser(member.user_id, { type: "message.deleted", messageId: message.id, conversationId: message.conversation_id });
+  return { deleted: true, messageId: message.id };
+});
+
+const allowedReactions = ["👍", "❤️", "😂", "😮", "😢", "🔥"] as const;
+app.put<{ Params: { id: string }; Body: { emoji: typeof allowedReactions[number] } }>("/v1/messages/:id/reaction", {
+  preHandler: authenticate,
+  schema: { body: { type: "object", additionalProperties: false, required: ["emoji"], properties: {
+    emoji: { type: "string", enum: [...allowedReactions] }
+  } } }
+}, async (request, reply) => {
+  const message = await pool.query<{ conversation_id: string }>(
+    "SELECT m.conversation_id FROM messages m JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = $2 WHERE m.id = $1 AND m.deleted_at IS NULL",
+    [request.params.id, request.user.sub]
+  );
+  if (!message.rowCount) return reply.code(404).send({ error: "message_not_found" });
+  await pool.query(
+    "INSERT INTO message_reactions (message_id, user_id, emoji) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+    [request.params.id, request.user.sub, request.body.emoji]
+  );
+  const summary = await pool.query(
+    "SELECT emoji, count(*)::int AS count FROM message_reactions WHERE message_id = $1 GROUP BY emoji ORDER BY emoji",
+    [request.params.id]
+  );
+  const members = await pool.query<{ user_id: string }>(
+    "SELECT user_id FROM conversation_members WHERE conversation_id = $1",
+    [message.rows[0]!.conversation_id]
+  );
+  for (const member of members.rows) publishToUser(member.user_id, { type: "message.reactions", messageId: request.params.id, reactions: summary.rows });
+  return { messageId: request.params.id, reactions: summary.rows };
+});
+
+app.delete<{ Params: { id: string }; Querystring: { emoji: string } }>("/v1/messages/:id/reaction", {
+  preHandler: authenticate,
+  schema: { querystring: { type: "object", additionalProperties: false, required: ["emoji"], properties: {
+    emoji: { type: "string", enum: [...allowedReactions] }
+  } } }
+}, async (request, reply) => {
+  const message = await pool.query<{ conversation_id: string }>(
+    "SELECT m.conversation_id FROM messages m JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = $2 WHERE m.id = $1 AND m.deleted_at IS NULL",
+    [request.params.id, request.user.sub]
+  );
+  if (!message.rowCount) return reply.code(404).send({ error: "message_not_found" });
+  await pool.query("DELETE FROM message_reactions WHERE message_id = $1 AND user_id = $2 AND emoji = $3", [request.params.id, request.user.sub, request.query.emoji]);
+  const summary = await pool.query(
+    "SELECT emoji, count(*)::int AS count FROM message_reactions WHERE message_id = $1 GROUP BY emoji ORDER BY emoji",
+    [request.params.id]
+  );
+  const members = await pool.query<{ user_id: string }>(
+    "SELECT user_id FROM conversation_members WHERE conversation_id = $1",
+    [message.rows[0]!.conversation_id]
+  );
+  for (const member of members.rows) publishToUser(member.user_id, { type: "message.reactions", messageId: request.params.id, reactions: summary.rows });
+  return { messageId: request.params.id, reactions: summary.rows };
+});
+
+app.post<{ Params: { id: string }; Body: { lastReadMessageId: string } }>("/v1/conversations/:id/read", {
+  preHandler: authenticate,
+  schema: { body: { type: "object", additionalProperties: false, required: ["lastReadMessageId"], properties: {
+    lastReadMessageId: { type: "string", format: "uuid" }
+  } } }
+}, async (request, reply) => {
+  const membership = await pool.query("SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2", [request.params.id, request.user.sub]);
+  if (!membership.rowCount) return reply.code(404).send({ error: "conversation_not_found" });
+  const target = await pool.query(
+    "SELECT id FROM messages WHERE id = $1 AND conversation_id = $2 AND deleted_at IS NULL",
+    [request.body.lastReadMessageId, request.params.id]
+  );
+  if (!target.rowCount) return reply.code(400).send({ error: "message_not_in_conversation" });
+  await pool.query(
+    `INSERT INTO conversation_reads (conversation_id, user_id, last_read_message_id, read_at)
+     VALUES ($1, $2, $3, now())
+     ON CONFLICT (conversation_id, user_id) DO UPDATE
+       SET last_read_message_id = EXCLUDED.last_read_message_id, read_at = now()
+     WHERE conversation_reads.last_read_message_id IS NULL
+        OR (SELECT created_at FROM messages WHERE id = EXCLUDED.last_read_message_id)
+           >= (SELECT created_at FROM messages WHERE id = conversation_reads.last_read_message_id)`,
+    [request.params.id, request.user.sub, request.body.lastReadMessageId]
+  );
+  const recipients = await pool.query<{ user_id: string }>(
+    "SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2",
+    [request.params.id, request.user.sub]
+  );
+  for (const recipient of recipients.rows) publishToUser(recipient.user_id, {
+    type: "conversation.read", conversationId: request.params.id,
+    userId: request.user.sub, lastReadMessageId: request.body.lastReadMessageId
+  });
+  return { read: true, lastReadMessageId: request.body.lastReadMessageId };
+});
+
 app.get("/v1/realtime", { preHandler: authenticate, websocket: true }, (socket, request) => {
   const userId = request.user.sub;
   const sockets = liveSockets.get(userId) ?? new Set();

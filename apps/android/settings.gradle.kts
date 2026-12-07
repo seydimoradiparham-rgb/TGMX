@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "TGMX"
+rootProject.name = "ZXERGRAM"
 include(":app")

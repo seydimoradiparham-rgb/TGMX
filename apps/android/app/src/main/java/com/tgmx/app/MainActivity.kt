@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,15 +78,15 @@ private data class ChatItem(
 )
 
 private val sampleChats = listOf(
-    ChatItem("گروه توسعه TGMX", "نسخه جدید رابط کاربری آماده شد ✨", "۱۲:۴۸", 3, "T", true),
+    ChatItem("گروه توسعه ZXERGRAM", "نسخه جدید رابط کاربری آماده شد ✨", "۱۲:۴۸", 3, "T", true),
     ChatItem("آرمان", "فایل طراحی رو بررسی کردم", "۱۱:۲۶", 0, "آ", true),
     ChatItem("تیم محصول", "جلسه طراحی پنل ادمین", "دیروز", 1, "P", false),
     ChatItem("سارا", "عالیه، منتظر نسخه بعدی‌ام", "دیروز", 0, "س", false),
-    ChatItem("اطلاع‌رسانی TGMX", "به فضای مستقل خودت خوش اومدی", "شنبه", 0, "✦", false)
+    ChatItem("اطلاع‌رسانی ZXERGRAM", "به فضای مستقل خودت خوش اومدی", "شنبه", 0, "✦", false)
 )
 
 @Composable
-private fun LoginScreen(onAuthenticated: (String, String) -> Unit) {
+private fun LoginScreen(onAuthenticated: (String, String, String) -> Unit) {
     val context = LocalContext.current
     val settings = remember { context.getSharedPreferences("tgmx_settings", 0) }
     var apiUrl by remember { mutableStateOf(settings.getString("api_url", BuildConfig.TGMX_API_BASE_URL) ?: BuildConfig.TGMX_API_BASE_URL) }
@@ -99,15 +100,15 @@ private fun LoginScreen(onAuthenticated: (String, String) -> Unit) {
     val scope = rememberCoroutineScope()
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(Modifier.fillMaxSize().background(Night).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
-            Text("TGMX", color = Cyan, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+            Text("ZXERGRAM", color = Cyan, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
             Text("ورود به فضای مستقل گفتگوها", color = MainText, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Text(if (activationMode) "کد یک‌بارمصرفی را وارد کن که مدیر برای حسابت ساخته است." else "با شماره و رمز حساب TGMX وارد شو.", color = MutedText, fontSize = 12.sp)
+            Text(if (activationMode) "کد یک‌بارمصرفی را وارد کن که مدیر برای حسابت ساخته است." else "با شماره و رمز حساب ZXERGRAM وارد شو.", color = MutedText, fontSize = 12.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { activationMode = false; error = null }, modifier = Modifier.weight(1f)) { Text("ورود", color = if (!activationMode) Cyan else MutedText) }
                 TextButton(onClick = { activationMode = true; error = null }, modifier = Modifier.weight(1f)) { Text("فعال‌سازی حساب", color = if (activationMode) Cyan else MutedText) }
             }
             Spacer(Modifier.height(12.dp))
-            OutlinedTextField(value = apiUrl, onValueChange = { apiUrl = it.take(240) }, label = { Text("آدرس HTTPS سرور TGMX") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(value = apiUrl, onValueChange = { apiUrl = it.take(240) }, label = { Text("آدرس HTTPS سرور ZXERGRAM") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره با کد کشور") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             if (activationMode) {
                 OutlinedTextField(value = activationCode, onValueChange = { activationCode = it.take(128) }, label = { Text("کد فعال‌سازی") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -124,7 +125,7 @@ private fun LoginScreen(onAuthenticated: (String, String) -> Unit) {
                         settings.edit().putString("api_url", apiUrl.trim()).apply()
                         val response = if (activationMode) TGMXApi.activate(phone.trim(), activationCode.trim(), password, displayName.trim())
                             else TGMXApi.login(phone.trim(), password)
-                        onAuthenticated(response.getString("accessToken"), response.getJSONObject("user").optString("role", "user"))
+                        onAuthenticated(response.getString("accessToken"), response.getString("refreshToken"), response.getJSONObject("user").optString("role", "user"))
                     }
                     catch (e: Exception) { error = e.message ?: "ورود ناموفق بود" }
                     finally { busy = false }
@@ -140,10 +141,72 @@ private fun LoginScreen(onAuthenticated: (String, String) -> Unit) {
 
 @Composable
 private fun TGMXRoot() {
+    val context = LocalContext.current
+    val settings = remember(context) { context.getSharedPreferences("tgmx_settings", 0) }
+    val storedSession = remember(context) { SessionStore.load(context) }
+    val savedApiUrl = remember { settings.getString("api_url", BuildConfig.TGMX_API_BASE_URL) ?: BuildConfig.TGMX_API_BASE_URL }
     var accessToken by remember { mutableStateOf<String?>(null) }
-    var accountRole by remember { mutableStateOf("user") }
+    var refreshToken by remember { mutableStateOf(storedSession?.refreshToken) }
+    var accountRole by remember { mutableStateOf(storedSession?.role ?: "user") }
+    var restoringSession by remember { mutableStateOf(storedSession != null) }
+    val rootScope = rememberCoroutineScope()
+
+    LaunchedEffect(storedSession) {
+        if (storedSession != null) {
+            try {
+                TGMXApi.configureBaseUrl(savedApiUrl)
+                val refreshed = TGMXApi.refreshSession(storedSession.refreshToken)
+                val newAccess = refreshed.getString("accessToken")
+                val newRefresh = refreshed.getString("refreshToken")
+                SessionStore.save(context, newAccess, newRefresh, storedSession.role)
+                accessToken = newAccess
+                refreshToken = newRefresh
+                accountRole = storedSession.role
+            } catch (_: Exception) {
+                SessionStore.clear(context)
+                accessToken = null
+                refreshToken = null
+                accountRole = "user"
+            } finally {
+                restoringSession = false
+            }
+        }
+    }
+
+    LaunchedEffect(refreshToken) {
+        val activeRefreshToken = refreshToken ?: return@LaunchedEffect
+        while (true) {
+            delay(12 * 60 * 1000L)
+            try {
+                val refreshed = TGMXApi.refreshSession(activeRefreshToken)
+                val newAccess = refreshed.getString("accessToken")
+                val newRefresh = refreshed.getString("refreshToken")
+                SessionStore.save(context, newAccess, newRefresh, accountRole)
+                accessToken = newAccess
+                refreshToken = newRefresh
+            } catch (_: Exception) {
+                SessionStore.clear(context)
+                accessToken = null
+                refreshToken = null
+                accountRole = "user"
+                break
+            }
+        }
+    }
+
+    if (restoringSession) {
+        Box(Modifier.fillMaxSize().background(Night), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = Cyan)
+        }
+        return
+    }
     if (accessToken == null) {
-        LoginScreen(onAuthenticated = { token, role -> accessToken = token; accountRole = role })
+        LoginScreen(onAuthenticated = { token, refresh, role ->
+            SessionStore.save(context, token, refresh, role)
+            accessToken = token
+            refreshToken = refresh
+            accountRole = role
+        })
         return
     }
     var tab by remember { mutableStateOf("chats") }
@@ -181,9 +244,23 @@ private fun TGMXRoot() {
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     when (tab) {
                         "chats" -> ChatList(token = accessToken!!, realtimeSignal = conversationRefresh, onOpen = { selectedChat = it }, onNewChat = { showNewChat = true })
-                        "contacts" -> SimplePage("مخاطبین", "مخاطبین TGMX در این بخش نمایش داده می‌شوند.")
+                        "contacts" -> NewChatScreen(token = accessToken!!, onBack = { tab = "chats" }, onCreated = { selectedChat = it }, screenTitle = "مخاطبین")
                         "shop" -> StorePage(token = accessToken!!)
-                        else -> ProfilePage(onAdmin = { showAdmin = true }, onLogout = { accessToken = null; accountRole = "user" }, isAdmin = accountRole == "admin", token = accessToken!!)
+                        else -> ProfilePage(
+                            onAdmin = { showAdmin = true },
+                            onLogout = {
+                                val currentRefresh = refreshToken
+                                rootScope.launch {
+                                    if (!currentRefresh.isNullOrBlank()) runCatching { TGMXApi.logout(currentRefresh) }
+                                    SessionStore.clear(context)
+                                    accessToken = null
+                                    refreshToken = null
+                                    accountRole = "user"
+                                }
+                            },
+                            isAdmin = accountRole == "admin",
+                            token = accessToken!!
+                        )
                     }
                 }
             }
@@ -219,7 +296,7 @@ private fun ChatList(token: String, realtimeSignal: Int, onOpen: (ChatItem) -> U
             for (i in 0 until result.length()) {
                 val item = result.optJSONObject(i) ?: continue
                 val last = item.optJSONObject("last_message")
-                val title = item.optString("title").takeIf { it.isNotBlank() } ?: "گفتگوی TGMX"
+                val title = item.optString("title").takeIf { it.isNotBlank() } ?: "گفتگوی ZXERGRAM"
                 mapped += ChatItem(name = title, message = last?.optString("body") ?: "هنوز پیامی ارسال نشده",
                     time = last?.optString("createdAt")?.take(16)?.replace("T", " ") ?: "",
                     unread = 0, initials = title.take(1), online = false, id = item.optString("id"))
@@ -241,8 +318,8 @@ private fun ChatList(token: String, realtimeSignal: Int, onOpen: (ChatItem) -> U
                 Icon(Icons.Filled.Bolt, null, tint = Cyan)
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("TGMX مستقل؛ ارتباط بدون مرز", color = MainText, fontWeight = FontWeight.SemiBold)
-                    Text("گفتگوهای دریافت‌شده از سرور اختصاصی", color = MutedText, fontSize = 11.sp)
+                    Text("ZXERGRAM؛ ارتباط مستقل", color = MainText, fontWeight = FontWeight.SemiBold)
+                    Text("گفتگوهای دریافت‌شده از سرور اختصاصی ZXERGRAM", color = MutedText, fontSize = 11.sp)
                 }
             }
         }
@@ -271,18 +348,31 @@ private fun ChatList(token: String, realtimeSignal: Int, onOpen: (ChatItem) -> U
 }
 
 @Composable
-private fun NewChatScreen(token: String, onBack: () -> Unit, onCreated: (ChatItem) -> Unit) {
+private fun NewChatScreen(token: String, onBack: () -> Unit, onCreated: (ChatItem) -> Unit, screenTitle: String = "گفتگوی جدید") {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<org.json.JSONArray?>(null) }
     var busyId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var groupMode by remember { mutableStateOf(false) }
+    var groupTitle by remember { mutableStateOf("") }
+    val selectedUsers = remember { mutableStateListOf<Pair<String, String>>() }
     val scope = rememberCoroutineScope()
+
     Column(Modifier.fillMaxSize().background(Night).padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowForward, "بازگشت", tint = MainText) }
-            Text("گفتگوی جدید", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(screenTitle, color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         }
         Text("با نام نمایشی یا یوزرنیم جستجو کن؛ شماره تلفن کاربران نمایش داده نمی‌شود.", color = MutedText, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !groupMode, onClick = { groupMode = false; selectedUsers.clear() }, label = { Text("گفتگوی خصوصی") })
+            FilterChip(selected = groupMode, onClick = { groupMode = true; selectedUsers.clear() }, label = { Text("ساخت گروه") })
+        }
+        if (groupMode) {
+            OutlinedTextField(value = groupTitle, onValueChange = { groupTitle = it.take(80) }, modifier = Modifier.fillMaxWidth(),
+                label = { Text("نام گروه") }, singleLine = true)
+            Text("اعضا: ${selectedUsers.size} نفر انتخاب‌شده + خودت", color = MutedText, fontSize = 11.sp)
+        }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(value = query, onValueChange = { query = it.take(40) }, modifier = Modifier.fillMaxWidth(),
             label = { Text("نام یا یوزرنیم") }, singleLine = true)
@@ -292,6 +382,25 @@ private fun NewChatScreen(token: String, onBack: () -> Unit, onCreated: (ChatIte
                 catch (e: Exception) { error = e.message ?: "جستجو ناموفق بود" }
             }
         }, enabled = query.trim().length >= 2, modifier = Modifier.fillMaxWidth()) { Text("جستجو") }
+        if (groupMode) {
+            Button(
+                onClick = {
+                    busyId = "group"
+                    scope.launch {
+                        try {
+                            val created = TGMXApi.createGroupConversation(token, selectedUsers.map { it.first }, groupTitle)
+                            onCreated(ChatItem(groupTitle.trim(), "گروه ایجاد شد", "", 0, groupTitle.trim().take(1), false, created.optString("id")))
+                        } catch (e: Exception) { error = e.message ?: "ساخت گروه ناموفق بود" }
+                        finally { busyId = null }
+                    }
+                },
+                enabled = groupTitle.trim().isNotEmpty() && selectedUsers.isNotEmpty() && busyId == null,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (busyId == "group") CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Text("ساخت گروه")
+            }
+        }
         error?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 12.sp) }
         results?.let { list ->
             if (list.length() == 0) Text("کاربری پیدا نشد.", color = MutedText, modifier = Modifier.padding(16.dp))
@@ -299,16 +408,22 @@ private fun NewChatScreen(token: String, onBack: () -> Unit, onCreated: (ChatIte
                 items(list.length()) { index ->
                     val user = list.optJSONObject(index) ?: return@items
                     val id = user.optString("id")
-                    val name = user.optString("display_name").ifBlank { "کاربر TGMX" }
+                    val name = user.optString("display_name").ifBlank { "کاربر ZXERGRAM" }
                     val username = user.optString("username")
+                    val isSelected = selectedUsers.any { it.first == id }
                     Row(Modifier.fillMaxWidth().clickable(enabled = busyId == null) {
-                        busyId = id
-                        scope.launch {
-                            try {
-                                val conversation = TGMXApi.createConversation(token, id)
-                                onCreated(ChatItem(name, "گفتگوی جدید", "", 0, name.take(1), false, conversation.optString("id")))
-                            } catch (e: Exception) { error = e.message ?: "ساخت گفتگو ناموفق بود" }
-                            finally { busyId = null }
+                        if (groupMode) {
+                            if (isSelected) selectedUsers.removeAll { it.first == id }
+                            else selectedUsers.add(id to name)
+                        } else {
+                            busyId = id
+                            scope.launch {
+                                try {
+                                    val conversation = TGMXApi.createConversation(token, id)
+                                    onCreated(ChatItem(name, "گفتگوی جدید", "", 0, name.take(1), false, conversation.optString("id")))
+                                } catch (e: Exception) { error = e.message ?: "ساخت گفتگو ناموفق بود" }
+                                finally { busyId = null }
+                            }
                         }
                     }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(44.dp).clip(CircleShape).background(SurfaceTwo), contentAlignment = Alignment.Center) {
@@ -319,7 +434,11 @@ private fun NewChatScreen(token: String, onBack: () -> Unit, onCreated: (ChatIte
                             Text(name, color = MainText, fontWeight = FontWeight.SemiBold)
                             if (username.isNotBlank()) Text("@$username", color = Cyan, fontSize = 11.sp)
                         }
-                        if (busyId == id) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        if (groupMode) Checkbox(checked = isSelected, onCheckedChange = { checked ->
+                            if (checked && !isSelected) selectedUsers.add(id to name)
+                            if (!checked && isSelected) selectedUsers.removeAll { it.first == id }
+                        })
+                        else if (busyId == id) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         else Icon(Icons.Filled.ChatBubbleOutline, null, tint = MutedText)
                     }
                     HorizontalDivider(color = SurfaceOne)
@@ -337,20 +456,33 @@ private fun ChatScreen(chat: ChatItem, token: String, realtimeSignal: Int, onBac
     var error by remember { mutableStateOf<String?>(null) }
     var sending by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
+    var editingMessageId by remember { mutableStateOf<String?>(null) }
+    var editDraft by remember { mutableStateOf("") }
+    var deletingMessageId by remember { mutableStateOf<String?>(null) }
+    var actionBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
     LaunchedEffect(token, chat.id, refresh, realtimeSignal) {
         try {
             userId = TGMXApi.me(token).optString("id")
-            messages = TGMXApi.messages(token, chat.id ?: "")
+            val loaded = TGMXApi.messages(token, chat.id ?: "")
+            messages = loaded
+            if (loaded.length() > 0) {
+                val lastMessageId = loaded.optJSONObject(loaded.length() - 1)?.optString("id").orEmpty()
+                if (lastMessageId.isNotBlank()) runCatching {
+                    TGMXApi.markConversationRead(token, chat.id ?: "", lastMessageId)
+                }
+            }
             error = null
         } catch (e: Exception) { error = e.message ?: "دریافت پیام‌ها ناموفق بود" }
     }
+
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(SurfaceOne).padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowForward, "بازگشت", tint = MainText) }
             Column(Modifier.weight(1f)) {
                 Text(chat.name, color = MainText, fontWeight = FontWeight.Bold)
-                Text("گفتگوی ذخیره‌شده روی سرور TGMX", color = MutedText, fontSize = 11.sp)
+                Text("گفتگوی ذخیره‌شده روی سرور ZXERGRAM", color = MutedText, fontSize = 11.sp)
             }
             IconButton(onClick = { refresh++ }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = Cyan) }
         }
@@ -360,7 +492,44 @@ private fun ChatScreen(chat: ChatItem, token: String, realtimeSignal: Int, onBac
             if (rows == null || rows.length() == 0) Text("شروع گفتگو", color = MutedText, modifier = Modifier.align(Alignment.CenterHorizontally))
             else for (i in 0 until rows.length()) {
                 val row = rows.optJSONObject(i) ?: continue
-                MessageBubble(row.optString("body"), row.optString("sender_id") == userId)
+                val messageId = row.optString("id")
+                val mine = row.optString("sender_id") == userId
+                val body = row.optString("body")
+                Column(Modifier.fillMaxWidth()) {
+                    MessageBubble(body + if (row.optString("edited_at").isNotBlank()) "  · ویرایش‌شده" else "", mine)
+                    val reactions = row.optJSONArray("reactions")
+                    if (reactions != null && reactions.length() > 0) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
+                            for (r in 0 until reactions.length()) {
+                                val reaction = reactions.optJSONObject(r) ?: continue
+                                Text(reaction.optString("emoji") + " " + reaction.optInt("count"), color = Cyan, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
+                        listOf("👍", "❤️", "😂", "🔥").forEach { emoji ->
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        try { TGMXApi.addReaction(token, messageId, emoji); refresh++ }
+                                        catch (e: Exception) { error = e.message ?: "ثبت واکنش ناموفق بود" }
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                            ) { Text(emoji, fontSize = 13.sp) }
+                        }
+                        if (mine) {
+                            TextButton(
+                                onClick = { editingMessageId = messageId; editDraft = body },
+                                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                            ) { Text("ویرایش", fontSize = 11.sp, color = MutedText) }
+                            TextButton(
+                                onClick = { deletingMessageId = messageId },
+                                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                            ) { Text("حذف", fontSize = 11.sp, color = Color(0xFFFF8B8B)) }
+                        }
+                    }
+                }
             }
         }
         Row(Modifier.fillMaxWidth().background(SurfaceOne).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -380,6 +549,46 @@ private fun ChatScreen(chat: ChatItem, token: String, realtimeSignal: Int, onBac
                 }
             }) { Icon(Icons.Filled.Send, "ارسال", tint = if (draft.isNotBlank()) Cyan else MutedText) }
         }
+    }
+
+    editingMessageId?.let { messageId ->
+        AlertDialog(
+            onDismissRequest = { if (!actionBusy) editingMessageId = null },
+            title = { Text("ویرایش پیام") },
+            text = {
+                OutlinedTextField(value = editDraft, onValueChange = { editDraft = it.take(4096) }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+            },
+            confirmButton = {
+                TextButton(enabled = editDraft.isNotBlank() && !actionBusy, onClick = {
+                    actionBusy = true
+                    scope.launch {
+                        try { TGMXApi.editMessage(token, messageId, editDraft.trim()); editingMessageId = null; refresh++ }
+                        catch (e: Exception) { error = e.message ?: "ویرایش پیام ناموفق بود" }
+                        finally { actionBusy = false }
+                    }
+                }) { Text("ذخیره") }
+            },
+            dismissButton = { TextButton(onClick = { editingMessageId = null }, enabled = !actionBusy) { Text("انصراف") } }
+        )
+    }
+
+    deletingMessageId?.let { messageId ->
+        AlertDialog(
+            onDismissRequest = { if (!actionBusy) deletingMessageId = null },
+            title = { Text("حذف پیام؟") },
+            text = { Text("این پیام از گفتگو حذف می‌شود.") },
+            confirmButton = {
+                TextButton(enabled = !actionBusy, onClick = {
+                    actionBusy = true
+                    scope.launch {
+                        try { TGMXApi.deleteMessage(token, messageId); deletingMessageId = null; refresh++ }
+                        catch (e: Exception) { error = e.message ?: "حذف پیام ناموفق بود" }
+                        finally { actionBusy = false }
+                    }
+                }) { Text("حذف", color = Color(0xFFFF8B8B)) }
+            },
+            dismissButton = { TextButton(onClick = { deletingMessageId = null }, enabled = !actionBusy) { Text("انصراف") } }
+        )
     }
 }
 
@@ -408,10 +617,10 @@ private fun StorePage(token: String) {
         } catch (e: Exception) { message = e.message ?: "دریافت فروشگاه ناموفق بود" }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        TopHeader("ویترین TGMX", "امکانات و دارایی‌های اختصاصی")
+        TopHeader("ویترین ZXERGRAM", "امکانات و دارایی‌های اختصاصی")
         Surface(color = SurfaceTwo, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp)) {
-                Text("TGMX PREMIUM", color = Violet, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                Text("ZXERGRAM PREMIUM", color = Violet, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
                 Text("تجربه‌ای فراتر از پیام‌رسانی", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Text("پلن‌های فعال از سرور دریافت می‌شوند.", color = MutedText, fontSize = 13.sp)
             }
@@ -486,9 +695,17 @@ private fun ProfilePage(onAdmin: () -> Unit, onLogout: () -> Unit, isAdmin: Bool
     var account by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var premium by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var ownedGifts by remember { mutableStateOf<org.json.JSONArray?>(null) }
+    var showEditProfile by remember { mutableStateOf(false) }
+    var editName by remember { mutableStateOf("") }
+    var editUsername by remember { mutableStateOf("") }
+    var profileError by remember { mutableStateOf<String?>(null) }
+    var profileBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(token) {
         try {
             account = TGMXApi.me(token)
+            editName = account?.optString("displayName").orEmpty()
+            editUsername = account?.optString("username").orEmpty()
             premium = TGMXApi.myPremium(token)
             ownedGifts = TGMXApi.myGifts(token)
         } catch (_: Exception) { }
@@ -501,12 +718,20 @@ private fun ProfilePage(onAdmin: () -> Unit, onLogout: () -> Unit, isAdmin: Bool
                     Text("T", color = Cyan, fontSize = 36.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(account?.optString("displayName")?.ifBlank { "کاربر TGMX" } ?: "در حال دریافت حساب…", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(account?.optString("displayName")?.ifBlank { "کاربر ZXERGRAM" } ?: "در حال دریافت حساب…", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(account?.optString("phone") ?: "", color = Cyan, fontSize = 13.sp)
-                Text(if (account?.optString("role") == "admin") "مدیر TGMX" else "حساب مستقل TGMX", color = MutedText, fontSize = 11.sp)
+                Text(if (account?.optString("role") == "admin") "مدیر ZXERGRAM" else "حساب مستقل ZXERGRAM", color = MutedText, fontSize = 11.sp)
             }
         }
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(18.dp))
+        OutlinedButton(onClick = { showEditProfile = true; profileError = null }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Edit, null)
+            Spacer(Modifier.width(8.dp))
+            Text("ویرایش پروفایل")
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(account?.optString("username")?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "برای حسابت یوزرنیم انتخاب کن", color = Cyan, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
         var starsBalance by remember { mutableStateOf("…") }
         var starsError by remember { mutableStateOf<String?>(null) }
         var starsRefresh by remember { mutableIntStateOf(0) }
@@ -519,7 +744,7 @@ private fun ProfilePage(onAdmin: () -> Unit, onLogout: () -> Unit, isAdmin: Bool
                 Icon(Icons.Filled.Stars, null, tint = Violet, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("موجودی TGMX Stars", color = MainText, fontWeight = FontWeight.SemiBold)
+                    Text("موجودی ZXERGRAM Stars", color = MainText, fontWeight = FontWeight.SemiBold)
                     Text(starsError ?: (starsBalance + " Stars"), color = if (starsError == null) Cyan else Color(0xFFFF8B8B), fontSize = 12.sp)
                 }
                 IconButton(onClick = { starsRefresh++ }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = Cyan) }
@@ -558,6 +783,37 @@ private fun ProfilePage(onAdmin: () -> Unit, onLogout: () -> Unit, isAdmin: Bool
             Spacer(Modifier.width(8.dp))
             Text("خروج از حساب")
         }
+    }
+    if (showEditProfile) {
+        AlertDialog(
+            onDismissRequest = { if (!profileBusy) showEditProfile = false },
+            title = { Text("ویرایش پروفایل") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = editName, onValueChange = { editName = it.take(60) }, label = { Text("نام نمایشی") }, singleLine = true)
+                    OutlinedTextField(value = editUsername, onValueChange = { editUsername = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '_' }.take(32) }, label = { Text("یوزرنیم (بدون @)") }, supportingText = { Text("۴ تا ۳۲ حرف انگلیسی، عدد یا _") }, singleLine = true)
+                    profileError?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 12.sp) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !profileBusy && editName.isNotBlank() && (editUsername.isBlank() || editUsername.length in 4..32),
+                    onClick = {
+                        profileBusy = true
+                        scope.launch {
+                            try {
+                                TGMXApi.updateProfile(token, editName, editUsername)
+                                account = TGMXApi.me(token)
+                                showEditProfile = false
+                                profileError = null
+                            } catch (e: Exception) { profileError = e.message ?: "ذخیره پروفایل ناموفق بود" }
+                            finally { profileBusy = false }
+                        }
+                    }
+                ) { Text("ذخیره") }
+            },
+            dismissButton = { TextButton(enabled = !profileBusy, onClick = { showEditProfile = false }) { Text("انصراف") } }
+        )
     }
 }
 
@@ -598,7 +854,7 @@ private fun AdminDashboard(token: String, onBack: () -> Unit) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowForward, "بازگشت", tint = MainText) }
             Column {
                 Text("مرکز مدیریت", color = MainText, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("TGMX CONTROL CENTER", color = Cyan, fontSize = 10.sp, letterSpacing = 2.sp)
+                Text("ZXERGRAM CONTROL CENTER", color = Cyan, fontSize = 10.sp, letterSpacing = 2.sp)
             }
         }
         Spacer(Modifier.height(18.dp))
@@ -623,7 +879,7 @@ private fun AdminDashboard(token: String, onBack: () -> Unit) {
         AdminAction("حساب‌ها و کاربران", "ساخت حساب، فعال‌سازی، تعلیق و نقش‌ها", Icons.Filled.People)
         AdminAction("بازار یوزرنیم و شماره", "شناسه‌های کوتاه، شماره‌های خاص و سفارش‌ها", Icons.Filled.Storefront)
         AdminAction("پریمیوم و گیفت‌ها", "پلن‌ها، کاتالوگ، انقضا و مالکیت", Icons.Filled.CardGiftcard)
-        AdminAction("TGMX Stars", "موجودی کاربران، شارژ و کسر مدیریتی، تاریخچه تراکنش‌ها", Icons.Filled.Stars)
+        AdminAction("ZXERGRAM Stars", "موجودی کاربران، شارژ و کسر مدیریتی، تاریخچه تراکنش‌ها", Icons.Filled.Stars)
         AdminAction("گزارش‌ها و نظارت", "رسیدگی به گزارش‌ها و رویدادهای امنیتی", Icons.Filled.Gavel)
         AdminAction("سلامت و تنظیمات", "وضعیت API، دیتابیس و تنظیمات سرویس", Icons.Filled.Settings)
         Spacer(Modifier.height(14.dp))
@@ -653,7 +909,7 @@ private fun AdminDashboard(token: String, onBack: () -> Unit) {
             }
         }
         Spacer(Modifier.height(22.dp))
-        Text("مدیریت TGMX Stars", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("مدیریت ZXERGRAM Stars", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text("موجودی کل کاربران: " + (overview?.optJSONObject("stars")?.optString("outstanding", "—") ?: "—") + " Stars", color = Cyan, fontSize = 12.sp)
         OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("جستجوی کاربر با شماره یا نام") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Button(onClick = {

@@ -24,7 +24,7 @@ object TGMXApi {
         return realtimeClient.newWebSocket(request, object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 val event = runCatching { JSONObject(text) }.getOrNull()
-                if (event?.optString("type") == "message.new") onNewMessage()
+                if (event?.optString("type") in setOf("message.new", "message.updated", "message.deleted", "message.reactions", "conversation.read")) onNewMessage()
             }
         })
     }
@@ -63,6 +63,12 @@ object TGMXApi {
 
     suspend fun login(phone: String, password: String): JSONObject = withContext(Dispatchers.IO) {
         request("POST", "/v1/auth/login", body = JSONObject().put("phone", phone).put("password", password))
+    }
+    suspend fun refreshSession(refreshToken: String): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/v1/auth/refresh", body = JSONObject().put("refreshToken", refreshToken))
+    }
+    suspend fun logout(refreshToken: String): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/v1/auth/logout", body = JSONObject().put("refreshToken", refreshToken))
     }
     suspend fun myGifts(token: String): org.json.JSONArray = withContext(Dispatchers.IO) {
         request("GET", "/v1/me/gifts", token = token).optJSONArray("gifts") ?: org.json.JSONArray()
@@ -107,6 +113,11 @@ object TGMXApi {
     suspend fun me(token: String): JSONObject = withContext(Dispatchers.IO) {
         request("GET", "/v1/me", token = token)
     }
+    suspend fun updateProfile(token: String, displayName: String, username: String): JSONObject = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("displayName", displayName.trim())
+        if (username.isNotBlank()) body.put("username", username.trim())
+        request("PATCH", "/v1/me/profile", token = token, body = body)
+    }
     suspend fun searchPublicUsers(token: String, query: String): org.json.JSONArray = withContext(Dispatchers.IO) {
         val encoded = java.net.URLEncoder.encode(query, "UTF-8")
         request("GET", "/v1/users/search?q=" + encoded, token = token).optJSONArray("users") ?: org.json.JSONArray()
@@ -114,6 +125,12 @@ object TGMXApi {
     suspend fun createConversation(token: String, memberId: String): JSONObject = withContext(Dispatchers.IO) {
         request("POST", "/v1/conversations", token = token,
             body = JSONObject().put("kind", "direct").put("memberIds", org.json.JSONArray().put(memberId)))
+    }
+    suspend fun createGroupConversation(token: String, memberIds: List<String>, title: String): JSONObject = withContext(Dispatchers.IO) {
+        val members = org.json.JSONArray()
+        memberIds.distinct().forEach { members.put(it) }
+        request("POST", "/v1/conversations", token = token,
+            body = JSONObject().put("kind", "group").put("title", title.trim()).put("memberIds", members))
     }
     suspend fun conversations(token: String): org.json.JSONArray = withContext(Dispatchers.IO) {
         request("GET", "/v1/conversations", token = token).optJSONArray("conversations") ?: org.json.JSONArray()
@@ -123,6 +140,24 @@ object TGMXApi {
     }
     suspend fun sendMessage(token: String, conversationId: String, body: String): JSONObject = withContext(Dispatchers.IO) {
         request("POST", "/v1/conversations/" + conversationId + "/messages", token = token, body = JSONObject().put("body", body))
+    }
+
+    suspend fun editMessage(token: String, messageId: String, body: String): JSONObject = withContext(Dispatchers.IO) {
+        request("PATCH", "/v1/messages/" + messageId, token = token, body = JSONObject().put("body", body))
+    }
+    suspend fun deleteMessage(token: String, messageId: String): JSONObject = withContext(Dispatchers.IO) {
+        request("DELETE", "/v1/messages/" + messageId, token = token)
+    }
+    suspend fun addReaction(token: String, messageId: String, emoji: String): JSONObject = withContext(Dispatchers.IO) {
+        request("PUT", "/v1/messages/" + messageId + "/reaction", token = token, body = JSONObject().put("emoji", emoji))
+    }
+    suspend fun removeReaction(token: String, messageId: String, emoji: String): JSONObject = withContext(Dispatchers.IO) {
+        val encoded = java.net.URLEncoder.encode(emoji, "UTF-8")
+        request("DELETE", "/v1/messages/" + messageId + "/reaction?emoji=" + encoded, token = token)
+    }
+    suspend fun markConversationRead(token: String, conversationId: String, lastMessageId: String): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/v1/conversations/" + conversationId + "/read", token = token,
+            body = JSONObject().put("lastReadMessageId", lastMessageId))
     }
     suspend fun adminGifts(token: String): org.json.JSONArray = withContext(Dispatchers.IO) {
         request("GET", "/v1/admin/gifts", token = token).optJSONArray("gifts") ?: org.json.JSONArray()
