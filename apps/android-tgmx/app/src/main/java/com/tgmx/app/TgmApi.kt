@@ -12,7 +12,10 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-data class TgmUser(val id: String, val phone: String, val displayName: String, val role: String)
+data class TgmUser(
+    val id: String, val phone: String, val displayName: String, val role: String,
+    val level: Int = 1, val starsUnlimited: Boolean = false, val premiumUnlimited: Boolean = false
+)
 data class TgmContact(val id: String, val displayName: String, val username: String?)
 data class TgmConversation(val id: String, val kind: String, val title: String?, val members: List<TgmContact>, val lastMessage: String?, val canPost: Boolean = true) {
     val displayTitle: String get() = title?.takeIf { it.isNotBlank() } ?: members.joinToString(", ") { it.displayName.ifBlank { "کاربر TGMX" } }.ifBlank { "گفت‌وگو" }
@@ -309,6 +312,8 @@ class TgmApi(baseUrl: String) {
 
     private fun JSONObject.toTgmUser() = TgmUser(
         id = optString("id"), phone = optString("phone"),
-        displayName = optString("displayName"), role = optString("role", "user")
+        displayName = optString("displayName"), role = optString("role", "user"),
+        level = optInt("level", 1), starsUnlimited = optBoolean("starsUnlimited"),
+        premiumUnlimited = optBoolean("premiumUnlimited")
     )
 }
