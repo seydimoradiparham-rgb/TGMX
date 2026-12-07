@@ -210,6 +210,11 @@ def main() -> int:
             "image.playAnimation()" in host and "GZIPInputStream" in host and
             "MAX_TGS_JSON_BYTES = 2 * 1024 * 1024" in host,
             "Native chat must render bounded TGS animations inline using Telegram RLottie")
+    require("stickerCacheDirectory(accountId)" in host and
+            "stickerCacheDirectory(previousAccountId).deleteRecursively()" in host and
+            "MAX_STICKER_CACHE_BYTES = 64L * 1024 * 1024" in host and
+            "pruneStickerCache(cacheDir, jsonFile)" in host,
+            "TGS cache must be per-account, cleared on logout, and size bounded")
     require("fun downloadTgs(downloadUrl: String): ByteArray" in stickers and
             "response.code" in stickers and "maxStickerBytes" in stickers,
             "Sticker gateway must download signed TGS files over HTTPS with a strict size cap")
