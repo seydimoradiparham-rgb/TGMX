@@ -85,6 +85,8 @@ jobs:
               data = re.sub(r"^APP_PACKAGE=.*$", "APP_PACKAGE=com.zxergram.app", data, flags=re.M)
           else:
               data += "\nAPP_PACKAGE=com.zxergram.app\n"
+          # GitHub-hosted runners have less RAM than Telegram's default local build target.
+          data += "\\norg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g\\norg.gradle.parallel=false\\norg.gradle.workers.max=2\\n"
           props.write_text(data, encoding="utf-8")
 
           build_vars = Path("TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java")
@@ -158,7 +160,7 @@ jobs:
         working-directory: vendor/telegram-android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :TMessagesProj_App:assembleAfatDebug
+          ./gradlew --no-daemon --max-workers=2 :TMessagesProj_App:assembleAfatDebug
 
       - name: Verify Telegram-derived APK
         run: |
