@@ -48,7 +48,7 @@ jobs:
 
       - name: Validate migration tooling
         run: |
-          python3 -m py_compile scripts/audit-telegram-coupling.py scripts/apply-zxergram-android-branding.py scripts/verify-zxergram-android-contract.py
+          python3 -m py_compile scripts/audit-telegram-coupling.py scripts/apply-zxergram-android-branding.py scripts/verify-zxergram-android-contract.py scripts/verify-zxergram-api-contract.py
 
       - name: Verify ZXERGRAM Android/API contracts
         run: python3 scripts/verify-zxergram-android-contract.py
