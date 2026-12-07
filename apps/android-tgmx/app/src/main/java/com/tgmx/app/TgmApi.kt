@@ -16,7 +16,7 @@ data class TgmUser(
     val id: String, val phone: String, val displayName: String, val role: String,
     val level: Int = 1, val starsUnlimited: Boolean = false, val premiumUnlimited: Boolean = false
 )
-data class TgmContact(val id: String, val displayName: String, val username: String?)
+data class TgmContact(val id: String, val displayName: String, val username: String?, val verified: Boolean = false, val major: Boolean = false, val official: Boolean = false, val creator: Boolean = false) {\n    val badgeText: String get() = buildList { if (verified) add("✓"); if (major) add("★"); if (official) add("◆"); if (creator) add("✦") }.joinToString("")\n}
 data class TgmConversation(val id: String, val kind: String, val title: String?, val members: List<TgmContact>, val lastMessage: String?, val canPost: Boolean = true) {
     val displayTitle: String get() = title?.takeIf { it.isNotBlank() } ?: members.joinToString(", ") { it.displayName.ifBlank { "کاربر TGMX" } }.ifBlank { "گفت‌وگو" }
 }
@@ -83,7 +83,7 @@ class TgmApi(baseUrl: String) {
             val membersJson = item.optJSONArray("members")
             val members = if (membersJson == null) emptyList() else (0 until membersJson.length()).mapNotNull { i ->
                 membersJson.optJSONObject(i)?.let {
-                    TgmContact(it.optString("id"), it.optString("displayName"), it.optString("username").takeIf(String::isNotBlank))
+                    TgmContact(it.optString("id"), it.optString("displayName"), it.optString("username").takeIf(String::isNotBlank), it.optBoolean("verified"), it.optBoolean("major"), it.optBoolean("official"), it.optBoolean("creator"))
                 }
             }
             val last = item.optJSONObject("last_message")?.optString("body")
@@ -202,7 +202,7 @@ class TgmApi(baseUrl: String) {
         val array = execute(request).optJSONArray("users") ?: return emptyList()
         return (0 until array.length()).mapNotNull { i ->
             array.optJSONObject(i)?.let {
-                TgmContact(it.optString("id"), it.optString("display_name"), it.optString("username").takeIf(String::isNotBlank))
+                TgmContact(it.optString("id"), it.optString("display_name"), it.optString("username").takeIf(String::isNotBlank), it.optBoolean("verified"), it.optBoolean("major"), it.optBoolean("official"), it.optBoolean("creator"))
             }
         }
     }
