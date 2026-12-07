@@ -197,7 +197,19 @@ export const stickerRoutes: FastifyPluginAsync<Options> = async (app, { pool, au
     if (!bucket) return reply.code(503).send({ error: "media_storage_not_configured" });
     const result = await pool.query<{object_key:string;content_type:string;original_name:string}>(
       `SELECT s.object_key,s.content_type,s.original_name FROM stickers s JOIN sticker_packs p ON p.id=s.pack_id
-       WHERE s.id=$1 AND s.status='ready' AND (p.is_published=true AND p.visibility='public' OR p.owner_user_id=$2 OR EXISTS(SELECT 1 FROM sticker_pack_installs i WHERE i.pack_id=p.id AND i.user_id=$2))`,
+       WHERE s.id=$1 AND s.status='ready' AND (
+         (p.is_published=true AND p.visibility='public')
+         OR p.owner_user_id=$2
+         OR EXISTS(SELECT 1 FROM sticker_pack_installs i WHERE i.pack_id=p.id AND i.user_id=$2)
+         OR EXISTS(
+           SELECT 1
+           FROM messages m
+           JOIN conversation_members cm ON cm.conversation_id=m.conversation_id
+           WHERE cm.user_id=$2
+             AND m.deleted_at IS NULL
+             AND m.body='[[ZXERGRAM_STICKER:' || s.id::text || ']]'
+         )
+       )`,
       [request.params.stickerId, request.user.sub]);
     if (!result.rowCount) return reply.code(404).send({ error: "sticker_not_found" });
     const item=result.rows[0]!;
