@@ -1,41 +1,76 @@
-name: ZXERGRAM upstream coupling audit
+name: ZXERGRAM Telegram UI baseline validation
 
 on:
   push:
     paths:
       - ".gitmodules"
       - "vendor/telegram-android"
-      - "scripts/audit-telegram-coupling.py"
-      - ".github/workflows/zxergram-upstream-audit.yml"
+      - "scripts/**"
+      - ".github/workflows/zxergram-telegram-ui-baseline.yml"
   pull_request:
     paths:
       - ".gitmodules"
       - "vendor/telegram-android"
-      - "scripts/audit-telegram-coupling.py"
-      - ".github/workflows/zxergram-upstream-audit.yml"
+      - "scripts/**"
+      - ".github/workflows/zxergram-telegram-ui-baseline.yml"
 
 permissions:
   contents: read
 
+concurrency:
+  group: zxergram-ui-baseline-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  audit:
+  source-and-ui-build:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-          fetch-depth: 1
+          fetch-depth: 0
+
+      - name: Initialize and verify pinned Telegram Android source
+        run: |
+          git submodule sync --recursive
+          git submodule update --init --recursive
+          git -C vendor/telegram-android rev-parse HEAD
+          bash scripts/verify-android-upstream.sh
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Validate audit script syntax
-        run: python3 -m py_compile scripts/audit-telegram-coupling.py
-      - name: Inventory Telegram-specific coupling
+
+      - name: Validate migration tooling
+        run: |
+          python3 -m py_compile scripts/audit-telegram-coupling.py scripts/apply-zxergram-android-branding.py
+
+      - name: Inventory Telegram service coupling
         run: python3 scripts/audit-telegram-coupling.py
-      - name: Upload audit report
-        uses: actions/upload-artifact@v4
+
+      - name: Apply ZXERGRAM product identity in the CI checkout
+        run: python3 scripts/apply-zxergram-android-branding.py
+
+      - uses: actions/setup-java@v4
         with:
-          name: zxergram-upstream-coupling-audit
-          path: build/telegram-coupling-audit.json
-          if-no-files-found: error
-          retention-days: 14
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android build toolchain
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          yes | sdkmanager --licenses >/dev/null
+
+      - name: Build Telegram UI baseline (compile validation only)
+        working-directory: vendor/telegram-android
+        env:
+          APP_PACKAGE: com.zxergram.app
+        run: ./gradlew --no-daemon :TMessagesProj_App:assembleAfatDebug
+
+      - name: Confirm APK was produced (do not publish)
+        run: |
+          find vendor/telegram-android/TMessagesProj_App/build/outputs/apk -type f -name '*.apk' -size +0c -print -quit | grep .
+          echo "Compile-only baseline. Telegram transport is still present; no APK artifact is published."
