@@ -31,9 +31,9 @@ For ZXERGRAM, first produce a reproducible baseline build, then compare universa
 
 ## Required next implementation milestones
 
-1. Open and build the pinned upstream project with its recursive submodules and documented Android SDK/NDK.
+1. Build the pinned upstream project with its recursive submodules and documented Android SDK/NDK (the new CI job now attempts `:TMessagesProj_App:assembleAfatDebug`).
 2. Create the ZXERGRAM application module and package identity in the upstream project without deleting upstream license notices.
-3. Replace release credentials, Firebase configuration, API identifiers, and build variables with project-owned values; never commit secrets.
+3. Add repository Actions secrets `ZXERGRAM_API_ID` and `ZXERGRAM_API_HASH` from a developer-owned Telegram application at my.telegram.org. CI uses safe compile-only placeholders when they are absent; that build can open but cannot authenticate. Never commit API credentials, Firebase configuration, or signing secrets.
 4. Implement a TGMX API adapter and session storage, with contract tests against the existing API.
 5. Migrate one vertical slice at a time: activation/login, profile, conversations, message history/send, realtime reconnect, then media and push.
 6. Keep the existing Compose prototype available until the upstream-based client passes functional tests.
