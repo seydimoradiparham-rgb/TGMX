@@ -35,6 +35,7 @@ const app = Fastify({
   bodyLimit: 16 * 1024
 });
 
+await app.register(import("@fastify/websocket"));
 await app.register(jwt, { secret: jwtSecret, sign: { expiresIn: "15m" } });
 await app.register(rateLimit, { global: true, max: 120, timeWindow: "1 minute" });
 
@@ -102,9 +103,9 @@ app.post<{ Body: { phone: string; activationCode: string; password: string; disp
         return reply.code(400).send({ error: "invalid_or_expired_activation" });
       }
       const codes = await client.query<{ id: string; code_hash: string }>(
-        \`SELECT id, code_hash FROM activation_codes
+        `SELECT id, code_hash FROM activation_codes
          WHERE user_id = $1 AND consumed_at IS NULL AND expires_at > now()
-         ORDER BY created_at DESC LIMIT 1 FOR UPDATE\`, [user.id]
+         ORDER BY created_at DESC LIMIT 1 FOR UPDATE`, [user.id]
       );
       const stored = codes.rows[0];
       if (!stored || !safeHashEqual(stored.code_hash, hashActivationCode(activationCode))) {
@@ -116,14 +117,14 @@ app.post<{ Body: { phone: string; activationCode: string; password: string; disp
       });
       await client.query("UPDATE activation_codes SET consumed_at = now() WHERE id = $1", [stored.id]);
       await client.query(
-        \`UPDATE users SET password_hash = $2,
+        `UPDATE users SET password_hash = $2,
          display_name = COALESCE(NULLIF($3, ''), display_name),
-         status = 'active', updated_at = now() WHERE id = $1\`,
+         status = 'active', updated_at = now() WHERE id = $1`,
         [user.id, passwordHash, displayName ?? ""]
       );
       await client.query(
-        \`INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details)
-         VALUES ($1, 'account.activated', 'user', $1, '{}'::jsonb)\`, [user.id]
+        `INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details)
+         VALUES ($1, 'account.activated', 'user', $1, '{}'::jsonb)`, [user.id]
       );
       await client.query("COMMIT");
       return {
@@ -215,13 +216,13 @@ app.post<{ Body: { phone: string; displayName?: string; activationTtlHours?: num
       );
       const userId = inserted.rows[0]!.id;
       await client.query(
-        \`INSERT INTO activation_codes (user_id, code_hash, expires_at, created_by)
-         VALUES ($1, $2, now() + ($3 * interval '1 hour'), $4)\`,
+        `INSERT INTO activation_codes (user_id, code_hash, expires_at, created_by)
+         VALUES ($1, $2, now() + ($3 * interval '1 hour'), $4)`,
         [userId, hashActivationCode(activationCode), activationTtlHours, request.user.sub]
       );
       await client.query(
-        \`INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details)
-         VALUES ($1, 'account.provisioned', 'user', $2, jsonb_build_object('phone', $3))\`,
+        `INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details)
+         VALUES ($1, 'account.provisioned', 'user', $2, jsonb_build_object('phone', $3))`,
         [request.user.sub, userId, phone]
       );
       await client.query("COMMIT");
@@ -240,6 +241,100 @@ app.post<{ Body: { phone: string; displayName?: string; activationTtlHours?: num
     } finally { client.release(); }
   }
 );
+
+
+type MessageRow = { id: string; conversation_id: string; sender_id: string; body: string; created_at: string };
+const liveSockets = new Map<string, Set<{ send: (data: string) => void; readyState: number }>>();
+function publishToUser(userId: string, event: unknown): void {
+  const sockets = liveSockets.get(userId);
+  if (!sockets) return;
+  const payload = JSON.stringify(event);
+  for (const socket of sockets) if (socket.readyState === 1) socket.send(payload);
+}
+async function assertConversationMember(conversationId: string, userId: string): Promise<boolean> {
+  const result = await pool.query("SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2", [conversationId, userId]);
+  return result.rowCount === 1;
+}
+app.post<{ Body: { kind?: "direct" | "group"; title?: string; memberIds: string[] } }>("/v1/conversations", {
+  preHandler: authenticate,
+  schema: { body: { type: "object", additionalProperties: false, required: ["memberIds"], properties: {
+    kind: { type: "string", enum: ["direct", "group"] }, title: { type: "string", minLength: 1, maxLength: 80 },
+    memberIds: { type: "array", minItems: 1, maxItems: 99, items: { type: "string", format: "uuid" } }
+  } } }
+}, async (request, reply) => {
+  const memberIds = [...new Set([request.user.sub, ...request.body.memberIds])];
+  const kind = request.body.kind ?? (memberIds.length === 2 ? "direct" : "group");
+  if (kind === "direct" && memberIds.length !== 2) return reply.code(400).send({ error: "direct_conversation_requires_two_members" });
+  if (kind === "group" && memberIds.length < 2) return reply.code(400).send({ error: "group_requires_multiple_members" });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const active = await client.query("SELECT id FROM users WHERE id = ANY($1::uuid[]) AND status = 'active'", [memberIds]);
+    if (active.rowCount !== memberIds.length) { await client.query("ROLLBACK"); return reply.code(400).send({ error: "one_or_more_members_unavailable" }); }
+    if (kind === "direct") {
+      const existing = await client.query<{ conversation_id: string }>(
+        "SELECT cm1.conversation_id FROM conversation_members cm1 JOIN conversation_members cm2 ON cm2.conversation_id = cm1.conversation_id JOIN conversations c ON c.id = cm1.conversation_id WHERE c.kind = 'direct' AND cm1.user_id = $1 AND cm2.user_id = $2 GROUP BY cm1.conversation_id HAVING count(*) = 2 LIMIT 1", memberIds
+      );
+      if (existing.rows[0]) { await client.query("COMMIT"); return reply.send({ id: existing.rows[0].conversation_id, existing: true }); }
+    }
+    const created = await client.query<{ id: string }>("INSERT INTO conversations (kind, title, created_by) VALUES ($1, $2, $3) RETURNING id", [kind, request.body.title ?? null, request.user.sub]);
+    const conversationId = created.rows[0]!.id;
+    for (const memberId of memberIds) await client.query("INSERT INTO conversation_members (conversation_id, user_id) VALUES ($1, $2)", [conversationId, memberId]);
+    await client.query("COMMIT");
+    return reply.code(201).send({ id: conversationId, kind, memberIds });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    request.log.error({ err: error }, "Conversation creation failed");
+    return reply.code(500).send({ error: "internal_error" });
+  } finally { client.release(); }
+});
+app.get("/v1/conversations", { preHandler: authenticate }, async (request) => {
+  const result = await pool.query(
+    "SELECT c.id, c.kind, c.title, c.created_at, (SELECT count(*)::int FROM conversation_members cm2 WHERE cm2.conversation_id = c.id) AS member_count, (SELECT jsonb_build_object('id', m.id, 'body', m.body, 'senderId', m.sender_id, 'createdAt', m.created_at) FROM messages m WHERE m.conversation_id = c.id AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 1) AS last_message FROM conversations c JOIN conversation_members cm ON cm.conversation_id = c.id WHERE cm.user_id = $1 ORDER BY COALESCE((SELECT max(m2.created_at) FROM messages m2 WHERE m2.conversation_id = c.id), c.created_at) DESC LIMIT 100",
+    [request.user.sub]
+  );
+  return { conversations: result.rows };
+});
+app.get<{ Params: { id: string }; Querystring: { before?: string; limit?: string } }>("/v1/conversations/:id/messages", { preHandler: authenticate }, async (request, reply) => {
+  if (!await assertConversationMember(request.params.id, request.user.sub)) return reply.code(404).send({ error: "conversation_not_found" });
+  const limit = Math.min(Math.max(Number(request.query.limit ?? 30), 1), 100);
+  const before = request.query.before;
+  if (before && Number.isNaN(Date.parse(before))) return reply.code(400).send({ error: "invalid_cursor" });
+  const result = await pool.query<MessageRow>(
+    "SELECT id, conversation_id, sender_id, body, created_at FROM messages WHERE conversation_id = $1 AND deleted_at IS NULL AND ($2::timestamptz IS NULL OR created_at < $2::timestamptz) ORDER BY created_at DESC, id DESC LIMIT $3",
+    [request.params.id, before ?? null, limit]
+  );
+  return { messages: result.rows.reverse(), hasMore: result.rowCount === limit };
+});
+app.post<{ Params: { id: string }; Body: { body: string } }>("/v1/conversations/:id/messages", {
+  preHandler: authenticate, config: { rateLimit: { max: 60, timeWindow: "1 minute" } },
+  schema: { body: { type: "object", additionalProperties: false, required: ["body"], properties: { body: { type: "string", minLength: 1, maxLength: 4096 } } } }
+}, async (request, reply) => {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const membership = await client.query("SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2 FOR SHARE", [request.params.id, request.user.sub]);
+    if (!membership.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "conversation_not_found" }); }
+    const inserted = await client.query<MessageRow>("INSERT INTO messages (conversation_id, sender_id, body) VALUES ($1, $2, $3) RETURNING id, conversation_id, sender_id, body, created_at", [request.params.id, request.user.sub, request.body.body.trim()]);
+    const recipients = await client.query<{ user_id: string }>("SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2", [request.params.id, request.user.sub]);
+    await client.query("COMMIT");
+    const message = inserted.rows[0]!;
+    for (const recipient of recipients.rows) publishToUser(recipient.user_id, { type: "message.new", message });
+    return reply.code(201).send({ message });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    request.log.error({ err: error }, "Message send failed");
+    return reply.code(500).send({ error: "internal_error" });
+  } finally { client.release(); }
+});
+app.get("/v1/realtime", { preHandler: authenticate, websocket: true }, (socket, request) => {
+  const userId = request.user.sub;
+  const sockets = liveSockets.get(userId) ?? new Set();
+  sockets.add(socket); liveSockets.set(userId, sockets);
+  socket.send(JSON.stringify({ type: "connection.ready" }));
+  const cleanup = () => { sockets.delete(socket); if (sockets.size === 0) liveSockets.delete(userId); };
+  socket.on("close", cleanup); socket.on("error", cleanup);
+});
 
 app.setErrorHandler((error, request, reply) => {
   if ("validation" in error) return reply.code(400).send({ error: "invalid_request" });

@@ -13,16 +13,16 @@ const migrations = [
 ];
 
 try {
-  await pool.query(\`CREATE TABLE IF NOT EXISTS schema_migrations (
+  await pool.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
     id TEXT PRIMARY KEY,
     applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
-  )\`);
+  )`);
   for (const migration of migrations) {
     const alreadyApplied = await pool.query(
       "SELECT 1 FROM schema_migrations WHERE id = $1", [migration.id]
     );
     if (alreadyApplied.rowCount) {
-      console.log(\`Skipped \${migration.id} (already applied)\`);
+      console.log(`Skipped \${migration.id} (already applied)`);
       continue;
     }
     const sql = await readFile(fileURLToPath(migration.file), "utf8");
@@ -32,7 +32,7 @@ try {
       await client.query(sql);
       await client.query("INSERT INTO schema_migrations (id) VALUES ($1)", [migration.id]);
       await client.query("COMMIT");
-      console.log(\`Applied \${migration.id}\`);
+      console.log(`Applied \${migration.id}`);
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
       throw error;
