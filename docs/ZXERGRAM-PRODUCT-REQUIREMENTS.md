@@ -54,7 +54,7 @@ Security requirements:
 - Admin authentication is separate from user activation credentials and must remain protected by a strong password/session policy.
 - User account controls must include suspend/reactivate and credential reset with audit records.
 
-Current implementation status: API provisioning, code verification, reset endpoint, panel controls, one-time consumption, and migration support have been added on the migration branch. The adapter has the verify-code/session methods but is not yet wired into the preserved upstream LoginActivity/account lifecycle. Therefore the end-to-end app login is not complete.
+Current implementation status: API provisioning, code verification, reset endpoint, panel controls, one-time consumption, migration support, and admin-only management-panel password login are implemented on the migration branch. Ordinary admins cannot manage privileged admin/owner accounts; suspending a user revokes refresh sessions. The Android adapter parses canonical ZXERGRAM account identity, encrypts it with the tokens in Android Keystore, and includes a ZXERGRAM-native inbox/message/reaction gateway. Neither gateway is yet wired into the preserved upstream LoginActivity/account lifecycle or native screen controllers. Therefore end-to-end login and native chat are not complete.
 
 ## 4. Roles and administration
 
