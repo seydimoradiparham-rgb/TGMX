@@ -48,7 +48,19 @@ class ZxergramAuthGateway(
         if (access.isBlank() || refresh.isBlank()) {
             throw AuthApiException(200, "Malformed authentication response")
         }
-        val session = AuthSession(access, refresh, expires)
+        val user = json.optJSONObject("user")
+            ?: throw AuthApiException(200, "Missing ZXERGRAM account in authentication response")
+        val account = ZxergramAccount(
+            id = user.optString("id"),
+            phoneE164 = user.optString("phone"),
+            displayName = user.optString("displayName"),
+            role = user.optString("role")
+        )
+        if (account.id.isBlank() || account.phoneE164.isBlank() ||
+            account.displayName.isBlank() || account.role !in setOf("user", "admin", "owner")) {
+            throw AuthApiException(200, "Malformed ZXERGRAM account in authentication response")
+        }
+        val session = AuthSession(access, refresh, expires, account)
         sessions.save(session)
         return session
     }
@@ -75,7 +87,7 @@ class ZxergramAuthGateway(
             sessions.clear()
             throw AuthApiException(200, "Malformed refresh response")
         }
-        return AuthSession(access, refresh, expires).also(sessions::save)
+        return AuthSession(access, refresh, expires, current.account).also(sessions::save)
     }
 
     @Throws(IOException::class, AuthApiException::class)
@@ -129,10 +141,18 @@ class ZxergramAuthGateway(
 }
 
 
+data class ZxergramAccount(
+    val id: String,
+    val phoneE164: String,
+    val displayName: String,
+    val role: String
+)
+
 data class AuthSession(
     val accessToken: String,
     val refreshToken: String,
-    val accessTokenExpiresInSeconds: Long
+    val accessTokenExpiresInSeconds: Long,
+    val account: ZxergramAccount
 )
 
 interface SessionStore {
