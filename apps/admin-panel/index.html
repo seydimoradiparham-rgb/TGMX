@@ -109,7 +109,7 @@ async function findUsers(){
    const resetCode=document.createElement("input");resetCode.type="text";resetCode.inputMode="numeric";resetCode.maxLength=8;resetCode.placeholder="کد ورود جدید ۸ رقمی";resetCode.style.width="150px";resetCode.autocomplete="off";
    const resetExpiry=document.createElement("select");resetExpiry.innerHTML="<option value='24'>۲۴ ساعت</option><option value='72'>۳ روز</option><option value='168'>۷ روز</option>";resetExpiry.style.width="100px";
    const resetButton=document.createElement("button");resetButton.className="secondary";resetButton.textContent="تغییر کد ورود";
-   resetButton.onclick=async()=>{try{await call("/v1/admin/users/"+u.id+"/activation-code",{method:"POST",body:JSON.stringify({activationCode:resetCode.value.trim(),expiresInHours:Number(resetExpiry.value)})});$("usersStatus").textContent="کد ورود جدید ثبت شد؛ کد را به صاحب حساب تحویل بده. نشست‌های قبلی او باطل شدند.";resetCode.value=""}catch(e){$("usersStatus").textContent=e.message}};
+   resetButton.onclick=async()=>{const issuedCode=resetCode.value.trim();try{await call("/v1/admin/users/"+u.id+"/activation-code",{method:"POST",body:JSON.stringify({activationCode:issuedCode,expiresInHours:Number(resetExpiry.value)})});$("usersStatus").textContent="کد جدید: "+issuedCode+" · آن را به صاحب حساب تحویل بده. نشست‌های قبلی او باطل شدند.";resetCode.value=""}catch(e){$("usersStatus").textContent=e.message}};
    actions.append(resetCode,resetExpiry,resetButton);
    const xp=document.createElement("input");xp.type="number";xp.min="1";xp.max="100000";xp.placeholder="XP +";xp.style.width="82px";
    const grantXp=document.createElement("button");grantXp.className="secondary";grantXp.textContent="افزودن XP";
