@@ -18,6 +18,8 @@ data class TgmConversation(val id: String, val kind: String, val title: String?,
     val displayTitle: String get() = title?.takeIf { it.isNotBlank() } ?: members.joinToString(", ") { it.displayName.ifBlank { "کاربر TGMX" } }.ifBlank { "گفت‌وگو" }
 }
 data class TgmMessage(val id: String, val senderId: String, val body: String, val createdAt: String)
+data class TgmChannel(val id: String, val title: String, val slug: String, val description: String, val memberCount: Int)
+data class TgmProfile(val id: String, val phone: String, val displayName: String, val username: String?, val bio: String)
 
 class TgmApi(baseUrl: String) {
     private val base = baseUrl.trimEnd('/') + "/"
@@ -140,6 +142,45 @@ class TgmApi(baseUrl: String) {
             }
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) = Unit
         })
+    }
+
+    fun profile(token: String): TgmProfile {
+        val p = get("v1/me/profile", token).optJSONObject("profile") ?: throw IOException("پروفایل دریافت نشد")
+        return TgmProfile(p.optString("id"), p.optString("phone"), p.optString("displayName"),
+            p.optString("username").takeIf(String::isNotBlank), p.optString("bio"))
+    }
+
+    fun updateProfile(token: String, displayName: String, username: String, bio: String): TgmProfile {
+        val payload = JSONObject().put("displayName", displayName.trim())
+            .put("username", username.trim().ifBlank { JSONObject.NULL })
+            .put("bio", bio.trim())
+        post("v1/me/profile", payload, token)
+        return profile(token)
+    }
+
+    fun channels(token: String, query: String = ""): List<TgmChannel> {
+        val url = (base + "v1/channels").toHttpUrl().newBuilder()
+            .addQueryParameter("q", query).build()
+        val request = Request.Builder().url(url).get()
+            .header("Accept", "application/json").header("Authorization", "Bearer $token").build()
+        val array = execute(request).optJSONArray("channels") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let {
+            TgmChannel(it.optString("id"), it.optString("title"), it.optString("slug"),
+                it.optString("description"), it.optInt("memberCount"))
+        } }
+    }
+
+    fun createChannel(token: String, title: String, slug: String, description: String): TgmChannel {
+        val result = post("v1/channels", JSONObject().put("title", title.trim())
+            .put("slug", slug.trim().lowercase()).put("description", description.trim()), token)
+        val c = result.optJSONObject("channel") ?: throw IOException("کانال ساخته نشد")
+        return TgmChannel(c.optString("id"), c.optString("title"), c.optString("slug"), description, 1)
+    }
+
+    fun joinChannel(token: String, slug: String): String {
+        val result = post("v1/channels/" + slug + "/join", JSONObject(), token)
+        return result.optString("conversationId").takeIf(String::isNotBlank)
+            ?: throw IOException("عضویت در کانال انجام نشد")
     }
 
     fun me(token: String): TgmUser = get("v1/me", token).toTgmUser()

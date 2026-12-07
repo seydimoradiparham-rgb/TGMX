@@ -226,6 +226,9 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var showNewChat by remember { mutableStateOf(false) }
+    var showChannels by remember { mutableStateOf(false) }
+    var showCreateChannel by remember { mutableStateOf(false) }
+    var showProfile by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun refreshInbox() {
@@ -318,7 +321,9 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("گفت‌وگوها", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
-                Button(onClick = { showNewChat = true }) { Text("گفت‌وگوی جدید") }
+                TextButton(onClick = { showProfile = true }) { Text("پروفایل") }
+                TextButton(onClick = { showChannels = true }) { Text("کانال‌ها") }
+                Button(onClick = { showNewChat = true }) { Text("جدید") }
             }
             if (error != null) Text(error!!, color = Color(0xFFFF8D8D), fontSize = 12.sp)
             if (loading && conversations.isEmpty()) {
@@ -358,6 +363,19 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                     } catch (e: Exception) { error = e.message ?: "گفت‌وگو ساخته شد اما بارگذاری نشد." }
                 }
             })
+        if (showChannels) ChannelBrowserDialog(api, token, onDismiss = { showChannels = false },
+            onJoined = { channel, id ->
+                showChannels = false
+                selected = TgmConversation(id, "channel", channel.title, emptyList(), null)
+                refreshInbox()
+            }, onCreate = { showChannels = false; showCreateChannel = true })
+        if (showCreateChannel) CreateChannelDialog(api, token, onDismiss = { showCreateChannel = false },
+            onCreated = { channel ->
+                showCreateChannel = false
+                selected = TgmConversation(channel.id, "channel", channel.title, emptyList(), null)
+                refreshInbox()
+            })
+        if (showProfile) ProfileDialog(api, token, me, onDismiss = { showProfile = false })
     }
 }
 
@@ -448,4 +466,143 @@ private fun NewChatDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
     )
+}
+
+
+@Composable
+private fun ChannelBrowserDialog(
+    api: TgmApi, token: String, onDismiss: () -> Unit,
+    onJoined: (TgmChannel, String) -> Unit, onCreate: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    var channels by remember { mutableStateOf<List<TgmChannel>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        busy = true
+        try { channels = withContext(Dispatchers.IO) { api.channels(token) } }
+        catch (e: Exception) { error = e.message }
+        finally { busy = false }
+    }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("کانال‌های عمومی") },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
+                    label = { Text("جست‌وجوی کانال") }, singleLine = true)
+                Row {
+                    TextButton(onClick = {
+                        busy = true
+                        scope.launch {
+                            try { channels = withContext(Dispatchers.IO) { api.channels(token, query) }; error = null }
+                            catch (e: Exception) { error = e.message }
+                            finally { busy = false }
+                        }
+                    }) { Text("جست‌وجو") }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onCreate) { Text("ساخت کانال") }
+                }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                LazyColumn {
+                    items(channels, key = { it.id }) { channel ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            Text(channel.title, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("@" + channel.slug + " · " + channel.memberCount + " عضو",
+                                color = Color(0xFF9BA9BA), fontSize = 12.sp)
+                            if (channel.description.isNotBlank()) Text(channel.description,
+                                color = Color(0xFF9BA9BA), fontSize = 12.sp)
+                            TextButton(enabled = !busy, onClick = {
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        val id = withContext(Dispatchers.IO) { api.joinChannel(token, channel.slug) }
+                                        onJoined(channel, id)
+                                    } catch (e: Exception) { error = e.message ?: "عضویت ناموفق بود." }
+                                    finally { busy = false }
+                                }
+                            }) { Text("عضویت و بازکردن") }
+                            Divider()
+                        }
+                    }
+                }
+                if (error != null) Text(error!!, color = Color(0xFFFF8D8D), fontSize = 12.sp)
+            }
+        }, confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } })
+}
+
+@Composable
+private fun CreateChannelDialog(
+    api: TgmApi, token: String, onDismiss: () -> Unit, onCreated: (TgmChannel) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var slug by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("ساخت کانال") },
+        text = {
+            Column {
+                OutlinedTextField(title, { title = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("نام کانال") })
+                OutlinedTextField(slug, { slug = it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(32) },
+                    Modifier.fillMaxWidth(), label = { Text("شناسه انگلیسی (۴ تا ۳۲ حرف)") })
+                OutlinedTextField(description, { description = it.take(500) }, Modifier.fillMaxWidth(),
+                    label = { Text("توضیحات") }, maxLines = 3)
+                if (error != null) Text(error!!, color = Color(0xFFFF8D8D), fontSize = 12.sp)
+            }
+        }, confirmButton = {
+            Button(enabled = !busy && title.trim().length >= 2 && slug.length >= 4, onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        val channel = withContext(Dispatchers.IO) { api.createChannel(token, title, slug, description) }
+                        onCreated(channel)
+                    } catch (e: Exception) { error = e.message ?: "ساخت کانال ناموفق بود." }
+                    finally { busy = false }
+                }
+            }) { Text(if (busy) "در حال ساخت..." else "ساخت") }
+        }, dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } })
+}
+
+@Composable
+private fun ProfileDialog(api: TgmApi, token: String, me: TgmUser, onDismiss: () -> Unit) {
+    var displayName by remember { mutableStateOf(me.displayName) }
+    var username by remember { mutableStateOf("") }
+    var bio by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(token) {
+        try {
+            val p = withContext(Dispatchers.IO) { api.profile(token) }
+            displayName = p.displayName
+            username = p.username ?: ""
+            bio = p.bio
+        } catch (e: Exception) { error = e.message }
+        finally { loading = false }
+    }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("پروفایل من") },
+        text = {
+            Column {
+                Text(me.phone, color = Color(0xFF9BA9BA), fontSize = 12.sp)
+                OutlinedTextField(displayName, { displayName = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("نام نمایشی") })
+                OutlinedTextField(username, { username = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(32) },
+                    Modifier.fillMaxWidth(), label = { Text("نام کاربری") })
+                OutlinedTextField(bio, { bio = it.take(160) }, Modifier.fillMaxWidth(), label = { Text("درباره من") }, maxLines = 3)
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (error != null) Text(error!!, color = Color(0xFFFF8D8D), fontSize = 12.sp)
+            }
+        }, confirmButton = {
+            Button(enabled = !busy && !loading && displayName.isNotBlank(), onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { api.updateProfile(token, displayName, username, bio) }
+                        onDismiss()
+                    } catch (e: Exception) { error = e.message ?: "ذخیره پروفایل ناموفق بود." }
+                    finally { busy = false }
+                }
+            }) { Text(if (busy) "در حال ذخیره..." else "ذخیره") }
+        }, dismissButton = { TextButton(onClick = onDismiss) { Text("بستن") } })
 }
