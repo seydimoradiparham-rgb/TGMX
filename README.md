@@ -83,6 +83,7 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [x] Pin official Telegram Android source as a Git submodule at a reviewed commit; verify its presence and GPL notice in CI.
 - [x] Native TGMX gift catalog, user ownership, admin grants, selectable upgrade options, separate upgrade prices, and transactional Stars ledger deductions.
 - [x] Gift acquisition and upgrade idempotency; preview returns exact model/backdrop/symbol before confirmation.
+- [x] Message editing and sender-only soft deletion with realtime update events.
 - [ ] Replace Telegram-specific authentication, MTProto/API networking, synchronization, media, and push with TGMX-owned modules.
 - [ ] Integrate TGMX gift collection and reveal animation into the migrated Android UI.
 - [ ] Media upload/download authorization, push notifications, refresh-token rotation, durable realtime, and production hardening.
