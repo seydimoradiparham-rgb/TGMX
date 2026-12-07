@@ -4,6 +4,8 @@ import com.zxergram.adapter.auth.ZxergramSessionCoordinator
 import java.io.IOException
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.Executors
 
 /**
@@ -22,6 +24,8 @@ class ZxergramNativeMessagingRepository(
     private val io: ExecutorService = Executors.newFixedThreadPool(3),
     private val callbackExecutor: Executor
 ) : AutoCloseable {
+    private val closed = AtomicBoolean(false)
+    private val sockets = java.util.concurrent.ConcurrentHashMap.newKeySet<okhttp3.WebSocket>()
 
     fun loadInbox(callback: Callback<List<ZxergramConversation>>) = submit(callback) { token ->
         messaging.conversations(token)
@@ -93,23 +97,59 @@ class ZxergramNativeMessagingRepository(
     }
 
     fun connectRealtime(listener: ZxergramRealtimeGateway.Listener, callback: Callback<okhttp3.WebSocket>) {
-        submit(callback) { token -> realtime.connect(token, listener) }
-    }
-
-    private fun <T> submit(callback: Callback<T>, operation: (String) -> T) {
-        io.execute {
-            val result = runCatching {
-                val token = sessions.validAccessToken()
-                    ?: throw IOException("No active ZXERGRAM session")
-                operation(token)
-            }
-            callbackExecutor.execute {
-                result.fold(callback::onSuccess, callback::onError)
+        submit(callback) { token ->
+            realtime.connect(token, object : ZxergramRealtimeGateway.Listener {
+                override fun onConnected() = listener.onConnected()
+                override fun onEvent(event: org.json.JSONObject) = listener.onEvent(event)
+                override fun onClosing(code: Int, reason: String) = listener.onClosing(code, reason)
+                override fun onClosed(code: Int, reason: String) {
+                    sockets.removeIf { it == currentSocket.get() }
+                    listener.onClosed(code, reason)
+                }
+                override fun onFailure(error: Throwable, httpStatus: Int?) {
+                    sockets.removeIf { it == currentSocket.get() }
+                    listener.onFailure(error, httpStatus)
+                }
+                override fun onProtocolError(message: String) = listener.onProtocolError(message)
+            }).also { socket ->
+                currentSocket.set(socket)
+                if (closed.get()) socket.close(1000, "repository_closed") else sockets.add(socket)
             }
         }
     }
 
+    private val currentSocket = ThreadLocal<okhttp3.WebSocket>()
+
+    private fun <T> submit(callback: Callback<T>, operation: (String) -> T) {
+        if (closed.get()) {
+            callbackExecutor.execute { callback.onError(IOException("ZXERGRAM repository is closed")) }
+            return
+        }
+        try {
+            io.execute {
+                val result = runCatching {
+                    if (closed.get()) throw IOException("ZXERGRAM repository is closed")
+                    val token = sessions.validAccessToken()
+                        ?: throw IOException("No active ZXERGRAM session")
+                    operation(token)
+                }
+                try {
+                    callbackExecutor.execute {
+                        result.fold(callback::onSuccess, callback::onError)
+                    }
+                } catch (_: RejectedExecutionException) {
+                    // Host is shutting down; there is no UI left to receive the callback.
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            callbackExecutor.execute { callback.onError(IOException("ZXERGRAM repository is closed")) }
+        }
+    }
+
     override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        sockets.forEach { it.close(1000, "repository_closed") }
+        sockets.clear()
         io.shutdown()
     }
 
