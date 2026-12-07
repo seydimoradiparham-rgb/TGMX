@@ -1,0 +1,256 @@
+package com.zxergram.adapter.host
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import com.zxergram.adapter.auth.AndroidKeystoreSessionStore
+import com.zxergram.adapter.auth.ZxergramAuthGateway
+import com.zxergram.adapter.auth.ZxergramLoginActivity
+import com.zxergram.adapter.auth.ZxergramSessionCoordinator
+import com.zxergram.adapter.messaging.ZxergramMessagingGateway
+import java.util.concurrent.Executors
+
+/**
+ * ZXERGRAM-owned native host. It intentionally never launches Telegram's
+ * LoginActivity/LaunchActivity and never creates a Telegram/MTProto account.
+ *
+ * This is a safe integration milestone for the independent API/session.
+ * It is not a replacement for the preserved Telegram UI yet.
+ */
+class ZxergramNativeHostActivity : Activity() {
+    private val worker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var sessions: ZxergramSessionCoordinator
+    private lateinit var gateway: ZxergramMessagingGateway
+    private lateinit var root: LinearLayout
+    private var activeConversationId: String? = null
+    private var accountId: String = ""
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(10, 12, 18)
+        window.navigationBarColor = Color.rgb(10, 12, 18)
+        window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        val baseUrl = applicationInfo.metaData?.getString(ZxergramLoginActivity.META_API_BASE_URL)
+            ?: intent.getStringExtra(ZxergramLoginActivity.EXTRA_API_BASE_URL)
+        if (baseUrl.isNullOrBlank() || !baseUrl.startsWith("https://", true)) {
+            showMessage("پیکربندی سرور", "نشانی HTTPS سرور ZXERGRAM در تنظیمات برنامه تعریف نشده است.")
+            return
+        }
+        val store = AndroidKeystoreSessionStore(applicationContext)
+        sessions = ZxergramSessionCoordinator(ZxergramAuthGateway(baseUrl, store), store)
+        gateway = ZxergramMessagingGateway(baseUrl)
+        val account = sessions.currentAccount()
+        if (account == null) openLogin() else {
+            accountId = account.id
+            showInbox()
+        }
+    }
+
+    private fun openLogin() {
+        startActivityForResult(
+            Intent(this, ZxergramLoginActivity::class.java)
+                .putExtra(ZxergramLoginActivity.EXTRA_API_BASE_URL,
+                    applicationInfo.metaData?.getString(ZxergramLoginActivity.META_API_BASE_URL)
+                        ?: intent.getStringExtra(ZxergramLoginActivity.EXTRA_API_BASE_URL)),
+            LOGIN_REQUEST
+        )
+    }
+
+    @Deprecated("Legacy activity result is retained for compatibility with the pinned Android baseline")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == LOGIN_REQUEST) {
+            if (resultCode == RESULT_OK) {
+                accountId = data?.getStringExtra(ZxergramLoginActivity.RESULT_ACCOUNT_ID).orEmpty()
+                showInbox()
+            } else finish()
+        }
+    }
+
+    private fun baseRoot(): LinearLayout = LinearLayout(this).also {
+        it.orientation = LinearLayout.VERTICAL
+        it.setBackgroundColor(BG)
+        it.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        it.setPadding(dp(16), dp(12), dp(16), dp(10))
+    }
+
+    private fun showInbox() {
+        root = baseRoot()
+        root.addView(label("ZXERGRAM", 23f, true), matchWrap())
+        root.addView(label("پیام‌ها", 14f, false, MUTED), matchWrap(bottom = 12))
+        val scroll = ScrollView(this)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(list)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(action("گفتگوی جدید") { showNewConversation() }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        actions.addView(action("خروج") { logout() }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        root.addView(actions, matchWrap(top = 8))
+        setContentView(root)
+        list.addView(label("در حال دریافت گفتگوها…", 14f, false, MUTED), matchWrap(top = 24))
+        worker.execute {
+            runCatching { gateway.conversations(sessions.validAccessToken() ?: error("نشست معتبر نیست")) }
+                .onSuccess { conversations ->
+                    main.post {
+                        list.removeAllViews()
+                        if (conversations.isEmpty()) list.addView(label("هنوز گفتگویی ندارید.", 14f, false, MUTED), matchWrap(top = 24))
+                        conversations.forEach { conversation ->
+                            val title = conversation.title
+                                ?: conversation.members.firstOrNull { it.id != accountId }?.displayName
+                                ?: "گفتگو"
+                            val preview = conversation.lastMessage?.body ?: "شروع گفتگو"
+                            list.addView(action("$title\n$preview") { openChat(conversation.id, title) }, matchWrap(bottom = 8, height = 76))
+                        }
+                    }
+                }
+                .onFailure { error -> main.post { list.removeAllViews(); list.addView(label(error.message ?: "خطا در دریافت گفتگوها", 14f, false, ERROR), matchWrap(top = 24)) } }
+        }
+    }
+
+    private fun openChat(conversationId: String, title: String) {
+        activeConversationId = conversationId
+        root = baseRoot()
+        root.addView(action("‹  $title") { showInbox() }, matchWrap(bottom = 8, height = 48))
+        val scroll = ScrollView(this)
+        val messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(messages)
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val input = EditText(this).apply {
+            hint = "پیام…"; setTextColor(Color.WHITE); setHintTextColor(MUTED)
+            setPadding(dp(12), 0, dp(12), 0); background = rounded(CARD, 18)
+        }
+        composer.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
+        composer.addView(action("ارسال") {
+            val body = input.text.toString().trim()
+            if (body.isNotEmpty()) {
+                input.setText("")
+                worker.execute {
+                    runCatching { gateway.sendMessage(sessions.validAccessToken() ?: error("نشست معتبر نیست"), conversationId, body) }
+                        .onSuccess { main.post { renderMessages(conversationId, messages, scroll) } }
+                        .onFailure { e -> main.post { messages.addView(label(e.message ?: "ارسال ناموفق بود", 12f, false, ERROR), matchWrap()) } }
+                }
+            }
+        }, LinearLayout.LayoutParams(dp(76), dp(48)))
+        root.addView(composer, matchWrap(top = 8))
+        setContentView(root)
+        renderMessages(conversationId, messages, scroll)
+    }
+
+    private fun renderMessages(conversationId: String, container: LinearLayout, scroll: ScrollView) {
+        worker.execute {
+            runCatching { gateway.messages(sessions.validAccessToken() ?: error("نشست معتبر نیست"), conversationId, null, 50) }
+                .onSuccess { page -> main.post {
+                    container.removeAllViews()
+                    page.messages.forEach { message ->
+                        val mine = message.senderId == accountId
+                        val bubble = label(message.body, 15f, false, Color.WHITE).apply {
+                            setPadding(dp(14), dp(10), dp(14), dp(10))
+                            background = rounded(if (mine) BLUE_DARK else CARD, 16)
+                        }
+                        val line = LinearLayout(this).apply {
+                            gravity = if (mine) Gravity.END else Gravity.START
+                            setPadding(dp(4), dp(4), dp(4), dp(4))
+                            addView(bubble, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { maxWidth = resources.displayMetrics.widthPixels * 3 / 4 })
+                        }
+                        container.addView(line, matchWrap())
+                    }
+                    scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                    worker.execute { runCatching { gateway.markConversationRead(sessions.validAccessToken() ?: return@execute, conversationId) } }
+                } }
+                .onFailure { e -> main.post { container.removeAllViews(); container.addView(label(e.message ?: "خطا در دریافت پیام‌ها", 13f, false, ERROR), matchWrap()) } }
+        }
+    }
+
+    private fun showNewConversation() {
+        root = baseRoot()
+        root.addView(action("‹  بازگشت") { showInbox() }, matchWrap(bottom = 12, height = 48))
+        root.addView(label("گفتگوی جدید", 20f, true), matchWrap(bottom = 10))
+        val query = EditText(this).apply { hint = "نام کاربری یا نام شخص"; setTextColor(Color.WHITE); setHintTextColor(MUTED); background = rounded(CARD, 14); setPadding(dp(12), 0, dp(12), 0) }
+        root.addView(query, matchWrap(height = 50, bottom = 8))
+        val results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(results, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(action("جست‌وجو") {
+            val value = query.text.toString().trim()
+            if (value.length >= 2) worker.execute {
+                runCatching { gateway.searchUsers(sessions.validAccessToken() ?: error("نشست معتبر نیست"), value) }
+                    .onSuccess { users -> main.post {
+                        results.removeAllViews()
+                        users.filter { it.id != accountId }.forEach { user ->
+                            results.addView(action(user.displayName + (user.username?.let { "  @$it" } ?: "")) {
+                                worker.execute {
+                                    runCatching { gateway.createConversation(sessions.validAccessToken() ?: error("نشست معتبر نیست"), listOf(user.id), "direct") }
+                                        .onSuccess { created -> main.post { openChat(created.id, user.displayName) } }
+                                        .onFailure { e -> main.post { results.addView(label(e.message ?: "ساخت گفتگو ناموفق بود", 12f, false, ERROR), matchWrap()) } }
+                                }
+                            }, matchWrap(bottom = 8, height = 58))
+                        }
+                        if (users.isEmpty()) results.addView(label("کاربری پیدا نشد.", 13f, false, MUTED), matchWrap())
+                    } }
+                    .onFailure { e -> main.post { results.addView(label(e.message ?: "جست‌وجو ناموفق بود", 13f, false, ERROR), matchWrap()) } }
+            }
+        }, matchWrap(height = 48))
+        setContentView(root)
+    }
+
+    private fun logout() {
+        worker.execute {
+            runCatching { sessions.logout() }
+            main.post { accountId = ""; openLogin() }
+        }
+    }
+
+    private fun showMessage(title: String, message: String) {
+        root = baseRoot()
+        root.addView(label(title, 22f, true), matchWrap(bottom = 12))
+        root.addView(label(message, 14f, false, MUTED), matchWrap())
+        setContentView(root)
+    }
+
+    private fun label(text: String, size: Float, bold: Boolean, color: Int = Color.WHITE) = TextView(this).apply {
+        this.text = text; textSize = size; setTextColor(color)
+        if (bold) typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        setPadding(dp(4), dp(5), dp(4), dp(5))
+    }
+
+    private fun action(text: String, click: () -> Unit) = Button(this).apply {
+        this.text = text; isAllCaps = false; textSize = 14f; setTextColor(Color.WHITE)
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        background = rounded(CARD, 14); setPadding(dp(14), 0, dp(14), 0)
+        setOnClickListener { click() }
+    }
+
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(radius).toFloat() }
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun matchWrap(top: Int = 0, bottom: Int = 0, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT) =
+        LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height).apply { topMargin = dp(top); bottomMargin = dp(bottom) }
+
+    override fun onDestroy() {
+        worker.shutdownNow()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val LOGIN_REQUEST = 701
+        private const val BG = 0xFF0A0C12.toInt()
+        private const val CARD = 0xFF171B26.toInt()
+        private const val BLUE_DARK = 0xFF244D88.toInt()
+        private const val BLUE = 0xFF3478E5.toInt()
+        private const val MUTED = 0xFF929DB1.toInt()
+        private const val ERROR = 0xFFFF8585.toInt()
+    }
+}
