@@ -372,6 +372,30 @@ class TgmApi(baseUrl: String) {
         post("v1/gifts/" + giftId + "/transfer", JSONObject().put("recipientId", recipientId), token)
     }
 
+    fun activeCalls(token: String): List<JSONObject> {
+        val array = get("v1/me/calls/active", token).optJSONArray("calls") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+    }
+
+    fun startCall(token: String, conversationId: String, callType: String): String {
+        val result = post("v1/conversations/" + conversationId + "/calls",
+            JSONObject().put("callType", callType), token)
+        return result.optString("callId").takeIf(String::isNotBlank) ?: throw IOException("شروع تماس ناموفق بود")
+    }
+
+    fun acceptCall(token: String, callId: String) {
+        post("v1/calls/" + callId + "/accept", JSONObject(), token)
+    }
+
+    fun closeCall(token: String, callId: String, reason: String = "ended") {
+        post("v1/calls/" + callId + "/close", JSONObject().put("reason", reason), token)
+    }
+
+    fun sendCallSignal(token: String, callId: String, signalType: String, payload: JSONObject) {
+        post("v1/calls/" + callId + "/signals",
+            JSONObject().put("signalType", signalType).put("payload", payload), token)
+    }
+
     fun registerPushDevice(token: String, installationId: String, provider: String, deviceToken: String, deviceLabel: String? = null) {
         val payload = JSONObject().put("installationId", installationId).put("provider", provider).put("deviceToken", deviceToken)
         if (deviceLabel != null) payload.put("deviceLabel", deviceLabel)
