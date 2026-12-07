@@ -8,7 +8,7 @@
             android:screenOrientation="portrait" />
         <activity
             android:name="com.zxergram.adapter.host.ZxergramNativeHostActivity"
-            android:exported="false"
+            android:exported="true"
             android:label="ZXERGRAM"
             android:screenOrientation="portrait" />
     </application>
