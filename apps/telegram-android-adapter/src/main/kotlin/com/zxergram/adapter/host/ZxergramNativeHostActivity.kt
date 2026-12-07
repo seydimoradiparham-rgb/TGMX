@@ -775,7 +775,7 @@ class ZxergramNativeHostActivity : Activity() {
                             stickerUploadPackId = pack.id
                             val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                                 addCategory(Intent.CATEGORY_OPENABLE)
-                                type = "application/x-tgsticker"
+                                type = "*/*"
                             }
                             startActivityForResult(picker, STICKER_REQUEST)
                         }, LinearLayout.LayoutParams(0, dp(42), 1f))
