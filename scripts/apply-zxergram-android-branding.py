@@ -95,6 +95,21 @@ def main() -> int:
             raise RuntimeError("Could not attach ZXERGRAM adapter to TMessagesProj_App")
         app_gradle.write_text(updated, encoding="utf-8")
 
+    # Route Telegram's enabled launcher alias to the ZXERGRAM-owned host.
+    # The adapter Activity is exported for the same-app launcher alias; the
+    # login Activity remains private. This prevents the launcher from opening
+    # Telegram LoginActivity/LaunchActivity and creating a Telegram session.
+    upstream_manifest = UPSTREAM / "TMessagesProj" / "src" / "main" / "AndroidManifest.xml"
+    manifest_content = upstream_manifest.read_text(encoding="utf-8")
+    launch_target = 'android:targetActivity="org.telegram.ui.LaunchActivity"'
+    host_target = 'android:targetActivity="com.zxergram.adapter.host.ZxergramNativeHostActivity"'
+    alias_count = manifest_content.count(launch_target)
+    if alias_count < 1:
+        raise RuntimeError("Could not find Telegram launcher aliases to redirect")
+    manifest_content = manifest_content.replace(launch_target, host_target)
+    upstream_manifest.write_text(manifest_content, encoding="utf-8")
+    print(f"Redirected {alias_count} Telegram icon aliases to the ZXERGRAM native host.")
+
     print("Integrated ZXERGRAM adapter as a compiled library dependency of TMessagesProj_App.")
 
     print(f"Applied ZXERGRAM app ID and display name to upstream revision {revision}.")
