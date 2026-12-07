@@ -1,6 +1,7 @@
 name: ZXERGRAM Telegram UI baseline validation
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - ".gitmodules"
