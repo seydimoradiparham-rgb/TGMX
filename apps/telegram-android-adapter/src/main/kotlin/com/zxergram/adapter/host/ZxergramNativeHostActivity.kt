@@ -54,6 +54,8 @@ class ZxergramNativeHostActivity : Activity() {
     private var activeConversationTitle: String = "گفتگو"
     private var accountId: String = ""
     private var serverBaseUrl: String = ""
+    private var activeMessageAdapter: MessageAdapter? = null
+    private var activeMessageList: RecyclerListView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -149,6 +151,8 @@ class ZxergramNativeHostActivity : Activity() {
     }
 
     private fun showInbox() {
+        activeMessageAdapter = null
+        activeMessageList = null
         root = baseRoot()
         root.addView(telegramActionBar("پیام‌ها"), matchWrap(height = dp(56), bottom = 8))
         val list = RecyclerListView(this).apply {
@@ -264,6 +268,8 @@ class ZxergramNativeHostActivity : Activity() {
         }
         val adapter = MessageAdapter()
         messages.adapter = adapter
+        activeMessageAdapter = adapter
+        activeMessageList = messages
         messages.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 val manager = recyclerView.layoutManager as? LinearLayoutManager ?: return
@@ -708,8 +714,12 @@ worker.execute {
             ?: message?.optString("conversation_id")?.takeIf { it.isNotBlank() }
         when (type) {
             "message.new", "message.updated", "message.deleted" -> {
-                if (conversationId == activeConversationId && conversationId != null) {
-                    openChat(conversationId, activeConversationTitle)
+                if (conversationId != null && conversationId == activeConversationId) {
+                    val adapter = activeMessageAdapter
+                    val list = activeMessageList
+                    if (adapter != null && list != null) {
+                        renderMessages(conversationId, adapter, list)
+                    }
                 } else if (activeConversationId == null) {
                     showInbox()
                 }
