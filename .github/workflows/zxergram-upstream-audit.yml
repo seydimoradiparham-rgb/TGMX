@@ -36,7 +36,7 @@ jobs:
           git submodule sync --recursive
           git submodule update --init --recursive
           git submodule status --recursive
-          test -d vendor/telegram-android/.git
+          test -e vendor/telegram-android/.git
           git -C vendor/telegram-android rev-parse HEAD
           bash scripts/verify-android-upstream.sh
 
