@@ -358,7 +358,7 @@ app.post<{ Params: { id: string }; Body: { body: string } }>("/v1/conversations/
     await client.query("BEGIN");
     const membership = await client.query("SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2 FOR SHARE", [request.params.id, request.user.sub]);
     if (!membership.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "conversation_not_found" }); }
-    const inserted = await client.query<MessageRow>("INSERT INTO messages (conversation_id, sender_id, body) VALUES ($1, $2, $3) RETURNING id, conversation_id, sender_id, body, created_at", [request.params.id, request.user.sub, request.body.body.trim()]);
+    const inserted = await client.query<MessageRow>("INSERT INTO messages (conversation_id, sender_id, body) VALUES ($1, $2, $3) RETURNING id, conversation_id, sender_id, body, created_at, edited_at", [request.params.id, request.user.sub, request.body.body.trim()]);
     const recipients = await client.query<{ user_id: string }>("SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2", [request.params.id, request.user.sub]);
     await client.query("COMMIT");
     const message = inserted.rows[0]!;
