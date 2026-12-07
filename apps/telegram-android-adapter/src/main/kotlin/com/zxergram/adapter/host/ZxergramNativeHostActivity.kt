@@ -69,6 +69,11 @@ class ZxergramNativeHostActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (::sessions.isInitialized && accountId.isNotBlank()) ensureRealtimeConnected()
+    }
+
     private fun openLogin() {
         startActivityForResult(
             Intent(this, ZxergramLoginActivity::class.java)
