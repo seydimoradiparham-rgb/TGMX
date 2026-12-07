@@ -1,0 +1,158 @@
+# ZXERGRAM — Product requirements and project decisions
+
+This document consolidates the product decisions recovered from the recent ZXERGRAM/TGMX planning conversations. Treat the requirements below as the working source of truth. Do not silently replace a requirement with a smaller prototype or a different architecture.
+
+## 1. Product identity and core rule
+
+- Product name: **ZXERGRAM**.
+- ZXERGRAM is an independent messenger, not a Telegram client and not an app that logs into Telegram.
+- Preserve the actual Telegram Android user-facing experience from the pinned Android source: screen hierarchy, navigation, chat list, chat view, composer, message cells, menus, gestures, dialogs, interaction patterns, and animations.
+- Do not replace the target app with a Jetpack Compose imitation or a redesigned messenger UI.
+- The Compose application in this repository is a prototype only. The final client must be based on the real Telegram Android UI source.
+- The app must not authenticate with Telegram, create Telegram sessions, use MTProto, call Telegram API/DC hosts, or rely on Telegram accounts, bots, cloud storage, push, payments, or infrastructure.
+- Preserve applicable upstream copyright notices and satisfy GPL-2.0-or-later source-distribution obligations before distributing a derivative.
+
+## 2. Independent ZXERGRAM infrastructure
+
+All operational systems belong to ZXERGRAM:
+- Accounts, authentication, sessions, roles, and account lifecycle.
+- Database and all user/profile/contact data.
+- Private conversations, groups, channels, messages, reactions, read state, typing, presence, and synchronization.
+- Media, files, voice messages, uploads, downloads, and storage permissions.
+- Notifications and push delivery.
+- Sticker and emoji packs.
+- Gifts, Stars, Premium, XP, levels, badges, events, and all platform economy.
+- Hosting, API, realtime services, storage, and administration.
+
+Current technical foundation:
+- Android client: Kotlin, using the preserved Telegram Android source as the final UI baseline.
+- Backend: Node.js + Fastify + TypeScript.
+- Database: PostgreSQL.
+- Realtime: WebSocket; current in-process fan-out is a prototype and must be replaced with durable/distributed delivery before production.
+- Private media: S3-compatible object storage.
+- Redis is a planned scale component, not a substitute for PostgreSQL durability.
+- Admin panel: dark, polished, RTL Persian-first management UI. The current static panel is an implementation starting point; a production panel may be componentized without changing the product requirements.
+
+## 3. Account creation and login — critical requirement
+
+**Administrators provision user accounts and credentials from the ZXERGRAM admin panel. Do not add a self-service SMS/Telegram OTP flow.**
+
+Required flow:
+1. Administrator signs in to the management panel.
+2. Administrator creates a user account by entering the user's phone number and choosing the eight-digit activation/login code.
+3. Administrator may set the code expiry, suspend/reactivate accounts, and reset the activation code.
+4. Administrator gives the phone number and code to the intended user.
+5. User enters the supplied phone number and code in the Android app.
+6. ZXERGRAM verifies the pair, consumes the code once, activates the account if needed, and creates a ZXERGRAM session.
+7. Admin reset must invalidate outstanding activation codes and revoke existing refresh sessions.
+
+Security requirements:
+- Never store raw activation codes in the database; store keyed hashes.
+- Rate-limit verification attempts and make codes single-use.
+- Store Android session tokens using Android Keystore-backed encryption.
+- Do not fabricate Telegram TL user/session objects to force this flow into MTProto.
+- Admin authentication is separate from user activation credentials and must remain protected by a strong password/session policy.
+- User account controls must include suspend/reactivate and credential reset with audit records.
+
+Current implementation status: API provisioning, code verification, reset endpoint, panel controls, one-time consumption, and migration support have been added on the migration branch. The adapter has the verify-code/session methods but is not yet wired into the preserved upstream LoginActivity/account lifecycle. Therefore the end-to-end app login is not complete.
+
+## 4. Roles and administration
+
+- Roles: user, admin, owner.
+- Admin panel should provide user search and account lifecycle controls.
+- Owner can appoint/revoke admins and manage privileged platform settings.
+- Admin can manage levels, XP, badges, events, and account status.
+- Owner-only operations include internal Stars adjustments, official-channel selection, reserved/special username assignment, and role administration.
+- Maintain audit records for privileged actions and credential resets.
+- Avoid exposing raw session tokens, passwords, or activation codes in logs.
+
+## 5. Profiles, IDs, badges, and progression
+
+- Support profile names, usernames, profile photos, and account settings.
+- Support special/reserved short IDs, including four-character IDs where available; allocation must be unique and owner-controlled.
+- Support platform-native badges:
+  - Verified ✓
+  - Major / notable ★
+  - Official ◆
+  - Creator ✦
+- Progression supports levels 1–1000 and XP.
+- Support automatic progression, administrator-set/locked levels, XP grants, and progression history.
+- Keep ZXERGRAM badges and economy independent from Telegram-issued status.
+
+## 6. Independent economy: Stars, Premium, and Gifts
+
+- ZXERGRAM has its own Stars balance and ledger; it is not Telegram Stars, Fragment, or a Telegram payment integration.
+- Premium is a ZXERGRAM entitlement managed by the platform.
+- Gifts are platform-owned collectible items with:
+  - A defined purchase price.
+  - A separate, explicit upgrade cost.
+  - Multiple upgrade levels/states and a polished upgrade animation in the app.
+  - Visual model/background/symbol variants and ownership/serial identity.
+  - Expiry and extension where applicable.
+  - Restore/reclaim, transfer, and ownership history.
+  - Admin grants and a transaction ledger.
+- Buying a gift and upgrading a gift are separate transactions and must be priced separately.
+- All balance and ownership changes must be atomic, auditable, and protected against duplicate/replayed requests.
+- No paid random-roll mechanic, cash-out, or Telegram Stars/Fragment dependency is part of the current design.
+
+## 7. Messaging and community
+
+- Preserve Telegram-like user-facing interaction patterns while all data comes from ZXERGRAM APIs.
+- Direct chats, groups, channels, private messages, replies, forwards, edits, deletes, reactions, read receipts, typing, and presence.
+- Media and files must be private and authorization-checked by conversation membership.
+- Voice messages are desired; media upload/storage is not complete until playback/recording and real-device tests pass.
+- Channels include an official-channel concept controlled by the owner.
+- When a user joins the official channel, support an in-app notification/alert according to platform settings.
+- Event/reminder publishing should create in-app notifications and, when configured, push notifications.
+- Multi-device synchronization, offline cache, pagination, durable reconnect/replay, and ordering are required for production.
+
+## 8. Stickers, emoji packs, and Zesticker
+
+- Include a verified in-app sticker-management bot named **Zesticker ✓**, modeled on the usability of Telegram's sticker-management bot but fully ZXERGRAM-native.
+- Sticker workflows:
+  - Create a sticker pack.
+  - Upload TGS animated stickers.
+  - Add/remove stickers.
+  - Assign/change emoji associations.
+  - Publish/update packs.
+  - List/manage the user's packs.
+  - Install packs and use them in chats.
+  - Cancel an in-progress workflow.
+- Expected command family includes /newpack, /addsticker, /delsticker, /editemoji, /publish, /mysets, and /cancel.
+- Sticker/emoji management must be backed by ZXERGRAM storage and API. Telegram bot APIs and Telegram sticker servers are not allowed.
+- Animated TGS rendering, upload limits, moderation, pack publication, and native UI integration still require implementation and tests.
+
+## 9. Calls, push, and notifications
+
+- Voice/video calls are desired, but signaling endpoints alone do not constitute a working call feature.
+- Production calls require Android WebRTC media integration, camera/microphone UI, TURN infrastructure, reconnect/recovery, permissions, and real-device testing.
+- Push uses ZXERGRAM device registration and FCM/APNs infrastructure; no Telegram push dependency.
+- In-app notifications should remain available even if remote push is not configured.
+- Events and reminders should be dispatched by durable workers, not only process-local timers.
+
+## 10. Branding and visual direction
+
+- Brand spelling: ZXERGRAM.
+- Logo direction: simple, recognizable black circular mark with a clean white geometric Z; avoid extra decorative white lines.
+- Admin panel: polished, dark, premium visual design with clear hierarchy and responsive behavior; Persian RTL should be supported.
+- The final messenger UI must preserve the Telegram Android UI baseline rather than redesigning it.
+
+## 11. Build, release, and verification gates
+
+Do not call the project complete or distribute an APK as a working independent messenger until all of these are true:
+- The upstream Telegram Android UI is the actual app build target.
+- ZXERGRAM admin-provisioned login is wired into the native account lifecycle.
+- All Telegram authentication, MTProto, data centers, push, media, payments, bots, and service traffic have been replaced.
+- Runtime network tests prove that the app does not contact Telegram services.
+- Messages, groups, channels, media, stickers, notifications, and multi-device state work against ZXERGRAM backend.
+- CI builds the upstream-derived app and runs backend/database contract tests.
+- GPL notices and corresponding source obligations are satisfied.
+- A release build is signed using a proper release key and tested on real Android devices.
+
+## 12. Current repository boundary
+
+- Work is being done in the private repository seydimoradiparham-rgb/TGMX.
+- The current native UI migration work is on branch feat/zxergram-real-telegram-android-client and Draft PR #7.
+- Do not merge to main without explicit user permission.
+- The APK analysis report for the user-supplied Kuark APK is a static archive analysis only; it is not a modified or rebuilt ZXERGRAM app.
+- Current adapter and admin-auth changes are groundwork. They do not prove that the native Telegram UI has been switched to ZXERGRAM services or that a production APK exists.
