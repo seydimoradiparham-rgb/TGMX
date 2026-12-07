@@ -241,6 +241,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     var editingMessage by remember { mutableStateOf<TgmMessage?>(null) }
     var editDraft by remember { mutableStateOf("") }
     var deletingMessage by remember { mutableStateOf<TgmMessage?>(null) }
+    var forwardingMessage by remember { mutableStateOf<TgmMessage?>(null) }
     var reactionsByMessage by remember { mutableStateOf<Map<String, List<TgmReaction>>>(emptyMap()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -342,6 +343,37 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
         onDispose { realtimeSocket = null; socket.close(1000, "screen closed") }
     }
 
+    if (forwardingMessage != null) {
+        AlertDialog(
+            onDismissRequest = { forwardingMessage = null },
+            title = { Text("فوروارد به گفت‌وگو") },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                    conversations.filter { it.id != selected?.id }.forEach { destination ->
+                        TextButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                val item = forwardingMessage!!
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            api.forwardMessage(token, selected!!.id, item.id, destination.id)
+                                        }
+                                        forwardingMessage = null
+                                        error = "پیام به " + destination.displayTitle + " فوروارد شد."
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "فوروارد پیام ناموفق بود."
+                                    }
+                                }
+                            }
+                        ) { Text(destination.displayTitle) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { forwardingMessage = null }) { Text("بستن") } }
+        )
+    }
+
     if (editingMessage != null) {
         AlertDialog(onDismissRequest = { editingMessage = null },
             title = { Text("ویرایش پیام") },
@@ -432,6 +464,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                                     Text(if (count > 0) "$emoji $count" else emoji, fontSize = 12.sp)
                                 }
                             }
+                            TextButton(onClick = { forwardingMessage = message }) { Text("فوروارد", fontSize = 11.sp) }
                             TextButton(onClick = {
                                 scope.launch {
                                     try { withContext(Dispatchers.IO) { api.pinMessage(token, selected!!.id, message.id) }; error = "پیام سنجاق شد." }
