@@ -5,44 +5,53 @@
 - PostgreSQL 15+
 
 ## Configure and run
-From \`apps/api\` install dependencies:
+From `apps/api` install dependencies:
 
-\`\`\`bash
+```bash
 npm install
 Copy-Item ..\\..\\.env.example .env
-\`\`\`
+```
 
-Edit \`apps/api/.env\`: set a real PostgreSQL connection string, then generate a unique JWT secret of at least 32 random bytes. Keep this file private; it is ignored by Git.
+Edit `apps/api/.env`: set a real PostgreSQL connection string, then generate a unique JWT secret of at least 32 random bytes. Keep this file private; it is ignored by Git.
 
-Apply database migrations from \`apps/api\`:
+Apply database migrations from `apps/api`:
 
-\`\`\`bash
+```bash
 npm run db:migrate
-\`\`\`
+```
 
-Create the first administrator once. Set \`TGMX_ADMIN_PHONE\`, \`TGMX_ADMIN_PASSWORD\` (at least 14 characters), and optionally \`TGMX_ADMIN_NAME\` in \`apps/api/.env\`, then run:
+Create the first administrator once. Set `TGMX_ADMIN_PHONE`, `TGMX_ADMIN_PASSWORD` (at least 14 characters), and optionally `TGMX_ADMIN_NAME` in `apps/api/.env`, then run:
 
-\`\`\`bash
+```bash
 npm run admin:create
-\`\`\`
+```
 
 The command refuses to overwrite an existing account. Remove the bootstrap password from the environment after creation.
 
 Start the API:
 
-\`\`\`bash
+```bash
 npm run dev
-\`\`\`
+```
 
-Default address: \`http://127.0.0.1:3000\`.
+Default address: `http://127.0.0.1:3000`.
 
 ## Authentication endpoints
-- \`POST /v1/auth/activate\` — consume a one-time activation code and set a password.
-- \`POST /v1/auth/login\` — verify phone and password; returns a 15-minute bearer access token.
-- \`GET /v1/me\` — return the authenticated account.
-- \`POST /v1/admin/users\` — administrator-only account provisioning; returns the activation code once.
+- `POST /v1/auth/activate` — consume a one-time activation code and set a password.
+- `POST /v1/auth/login` — verify phone and password; returns a 15-minute bearer access token.
+- `GET /v1/me` — return the authenticated account.
+- `POST /v1/admin/users` — administrator-only account provisioning; returns the activation code once.
 
-Phone numbers use E.164 format (for example \`+491234567890\`). Passwords must be at least 10 characters; the initial admin password must be at least 14 characters.
+Phone numbers use E.164 format (for example `+491234567890`). Passwords must be at least 10 characters; the initial admin password must be at least 14 characters.
+
+## Messaging endpoints
+- `POST /v1/conversations` — create a direct or group conversation.
+- `GET /v1/conversations` — list the authenticated user's conversations.
+- `GET /v1/conversations/:id/messages` — retrieve member-only message history.
+- `POST /v1/conversations/:id/messages` — send a text message.
+- `GET /v1/realtime` — authenticated WebSocket notifications (`message.new`).
+
+Run migrations with `npm run db:migrate`; the runner tracks applied migrations in `schema_migrations`.
 
 ## Security
 Passwords use Argon2id. Activation codes are cryptographically random, stored only as SHA-256 hashes, expire (24 hours by default), and can be consumed once. Sensitive routes are rate-limited; admin authorization is checked server-side; sensitive request fields are redacted from logs.
