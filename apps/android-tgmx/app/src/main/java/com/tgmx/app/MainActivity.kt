@@ -257,7 +257,6 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     }
 
     val context = LocalContext.current
-    val context = LocalContext.current
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         val active = selected
         if (uri != null && active != null) {
