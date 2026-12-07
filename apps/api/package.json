@@ -23,7 +23,9 @@
     "dotenv": "^16.4.7",
     "fastify": "^5.2.1",
     "pg": "^8.13.1",
-    "@fastify/websocket": "^11.0.2"
+    "@fastify/websocket": "^11.0.2",
+    "@aws-sdk/client-s3": "^3.800.0",
+    "@aws-sdk/s3-request-presigner": "^3.800.0"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",
