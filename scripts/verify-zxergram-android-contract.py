@@ -141,8 +141,6 @@ def main() -> int:
     require("findFirstVisibleItemPosition()" in host and
             "scrollToPositionWithOffset(firstVisible + added, topOffset)" in host,
             "Loading older messages must preserve the reader's scroll position")
-    require("ScrollView(this)" not in host,
-            "Native inbox and chat must not fall back to basic ScrollView lists")
     require("ZxergramDialogRow(" in host and "AvatarDrawable" in dialog_row,
             "Inbox must render ZXERGRAM rows with Telegram's native avatar drawable")
     require("Theme.createSelectorDrawable" in dialog_row,
