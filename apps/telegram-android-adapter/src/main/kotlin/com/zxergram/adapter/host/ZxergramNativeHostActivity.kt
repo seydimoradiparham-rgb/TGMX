@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.widget.FrameLayout
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
@@ -206,45 +207,42 @@ class ZxergramNativeHostActivity : Activity() {
         override fun isEnabled(holder: RecyclerView.ViewHolder): Boolean = items.isNotEmpty()
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val view = if (items.isEmpty()) {
-                label("هنوز گفتگویی ندارید.", 14f, false, MUTED).apply {
-                    gravity = Gravity.CENTER
-                    setPadding(dp(20), dp(28), dp(20), dp(28))
-                }
-            } else {
-                ZxergramDialogRow(this@ZxergramNativeHostActivity, "", "", "")
-            }
-            return RecyclerView.ViewHolder(view) {}
+            val frame = FrameLayout(this@ZxergramNativeHostActivity)
+            return object : RecyclerView.ViewHolder(frame) {}
         }
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            if (items.isEmpty()) return
+            val frame = holder.itemView as FrameLayout
+            frame.removeAllViews()
+            if (items.isEmpty()) {
+                frame.addView(
+                    label("هنوز گفتگویی ندارید.", 14f, false, MUTED).apply {
+                        gravity = Gravity.CENTER
+                    },
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(76)
+                    )
+                )
+                return
+            }
             val conversation = items[position]
             val title = conversation.title
                 ?: conversation.members.firstOrNull { it.id != accountId }?.displayName
                 ?: "گفتگو"
             val preview = conversation.lastMessage?.body ?: "شروع گفتگو"
-            val row = ZxergramDialogRow(
-                this@ZxergramNativeHostActivity,
-                title,
-                preview,
-                conversation.id
+            frame.addView(
+                ZxergramDialogRow(
+                    this@ZxergramNativeHostActivity,
+                    title,
+                    preview,
+                    conversation.id
+                ),
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(76)
+                )
             )
-            holder.itemView.layoutParams = RecyclerView.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(76)
-            )
-            // Replace the recycled holder's row contents with the current
-            // ZXERGRAM-bound row while keeping RecyclerListView's item handling.
-            (holder.itemView as? ViewGroup)?.let { parent ->
-                if (parent !== row) {
-                    parent.removeAllViews()
-                    parent.addView(row, ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    ))
-                }
-            }
         }
     }
 
