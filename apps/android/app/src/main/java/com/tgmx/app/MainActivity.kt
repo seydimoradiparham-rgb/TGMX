@@ -221,7 +221,7 @@ private fun ChatList(token: String, realtimeSignal: Int, onOpen: (ChatItem) -> U
                 val last = item.optJSONObject("last_message")
                 val title = item.optString("title").takeIf { it.isNotBlank() } ?: "گفتگوی TGMX"
                 mapped += ChatItem(name = title, message = last?.optString("body") ?: "هنوز پیامی ارسال نشده",
-                    time = last?.optString("created_at")?.take(16)?.replace("T", " ") ?: "",
+                    time = last?.optString("createdAt")?.take(16)?.replace("T", " ") ?: "",
                     unread = 0, initials = title.take(1), online = false, id = item.optString("id"))
             }
             chats = mapped
