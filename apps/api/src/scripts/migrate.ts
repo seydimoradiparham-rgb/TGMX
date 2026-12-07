@@ -28,7 +28,8 @@ const migrations = [
   { id: "018_push_outbox", file: new URL("../../db/migrations/018_push_outbox.sql", import.meta.url) },
   { id: "019_xp_progression", file: new URL("../../db/migrations/019_xp_progression.sql", import.meta.url) },
   { id: "020_media_quotas_cleanup", file: new URL("../../db/migrations/020_media_quotas_cleanup.sql", import.meta.url) },
-  { id: "021_sticker_packs", file: new URL("../../db/migrations/021_sticker_packs.sql", import.meta.url) }
+  { id: "021_sticker_packs", file: new URL("../../db/migrations/021_sticker_packs.sql", import.meta.url) },
+  { id: "022_emoji_packs", file: new URL("../../db/migrations/022_emoji_packs.sql", import.meta.url) }
 ];
 
 try {
