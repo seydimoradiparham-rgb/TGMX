@@ -48,22 +48,22 @@ class ZxergramNativeHostActivity : Activity() {
     private var activeConversationId: String? = null
     private var activeConversationTitle: String = "گفتگو"
     private var accountId: String = ""
+    private var serverBaseUrl: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(10, 12, 18)
         window.navigationBarColor = Color.rgb(10, 12, 18)
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        val baseUrl = applicationInfo.metaData?.getString(ZxergramLoginActivity.META_API_BASE_URL)
+        val configured = applicationInfo.metaData?.getString(ZxergramLoginActivity.META_API_BASE_URL)
             ?: intent.getStringExtra(ZxergramLoginActivity.EXTRA_API_BASE_URL)
-        if (baseUrl.isNullOrBlank() || !baseUrl.startsWith("https://", true)) {
-            showMessage("پیکربندی سرور", "نشانی HTTPS سرور ZXERGRAM در تنظیمات برنامه تعریف نشده است.")
+            ?: getSharedPreferences(CONFIG_PREFS, MODE_PRIVATE).getString(CONFIG_API_URL, null)
+        serverBaseUrl = configured.orEmpty().trim().trimEnd('/')
+        if (!isValidApiBaseUrl(serverBaseUrl)) {
+            showServerSetup()
             return
         }
-        val store = AndroidKeystoreSessionStore(applicationContext)
-        sessions = ZxergramSessionCoordinator(ZxergramAuthGateway(baseUrl, store), store)
-        gateway = ZxergramMessagingGateway(baseUrl)
-        realtimeGateway = ZxergramRealtimeGateway(baseUrl)
+        initializeGateways(serverBaseUrl)
         val account = sessions.currentAccount()
         if (account == null) openLogin() else {
             accountId = account.id
@@ -76,14 +76,58 @@ class ZxergramNativeHostActivity : Activity() {
         if (::sessions.isInitialized && accountId.isNotBlank()) ensureRealtimeConnected()
     }
 
+    private fun initializeGateways(baseUrl: String) {
+        val store = AndroidKeystoreSessionStore(applicationContext)
+        sessions = ZxergramSessionCoordinator(ZxergramAuthGateway(baseUrl, store), store)
+        gateway = ZxergramMessagingGateway(baseUrl)
+        realtimeGateway = ZxergramRealtimeGateway(baseUrl)
+        val account = sessions.currentAccount()
+        if (account == null) openLogin() else {
+            accountId = account.id
+            showInbox()
+        }
+    }
+
     private fun openLogin() {
         startActivityForResult(
             Intent(this, ZxergramLoginActivity::class.java)
-                .putExtra(ZxergramLoginActivity.EXTRA_API_BASE_URL,
-                    applicationInfo.metaData?.getString(ZxergramLoginActivity.META_API_BASE_URL)
-                        ?: intent.getStringExtra(ZxergramLoginActivity.EXTRA_API_BASE_URL)),
+                .putExtra(ZxergramLoginActivity.EXTRA_API_BASE_URL, serverBaseUrl),
             LOGIN_REQUEST
         )
+    }
+
+    private fun isValidApiBaseUrl(value: String): Boolean = runCatching {
+        val uri = android.net.Uri.parse(value)
+        uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() &&
+            uri.query == null && uri.fragment == null && uri.userInfo == null
+    }.getOrDefault(false)
+
+    private fun showServerSetup() {
+        root = baseRoot()
+        root.addView(telegramActionBar("اتصال به سرور ZXERGRAM"), matchWrap(height = dp(56), bottom = 16))
+        root.addView(label("برای ورود، نشانی HTTPS سرور اختصاصی ZXERGRAM را وارد کنید.", 14f, false, MUTED), matchWrap(bottom = 12))
+        val url = EditText(this).apply {
+            hint = "https://api.example.com"
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(MUTED)
+            setPadding(dp(12), 0, dp(12), 0)
+            background = rounded(CARD, 14)
+            setText(serverBaseUrl)
+        }
+        root.addView(url, matchWrap(height = 52, bottom = 12))
+        root.addView(action("ذخیره و ادامه") {
+            val candidate = url.text.toString().trim().trimEnd('/')
+            if (!isValidApiBaseUrl(candidate)) {
+                showMessage("نشانی نامعتبر", "آدرس باید HTTPS معتبر باشد و شامل مسیر، پارامتر یا اطلاعات ورود نباشد.")
+            } else {
+                serverBaseUrl = candidate
+                getSharedPreferences(CONFIG_PREFS, MODE_PRIVATE).edit()
+                    .putString(CONFIG_API_URL, candidate).apply()
+                initializeGateways(candidate)
+            }
+        }, matchWrap(height = 50))
+        setContentView(root)
     }
 
     @Deprecated("Legacy activity result is retained for compatibility with the pinned Android baseline")
@@ -484,6 +528,8 @@ worker.execute {
 
     companion object {
         private const val LOGIN_REQUEST = 701
+        private const val CONFIG_PREFS = "zxergram_connection"
+        private const val CONFIG_API_URL = "api_base_url"
         private const val BG = 0xFF0A0C12.toInt()
         private const val CARD = 0xFF171B26.toInt()
         private const val BLUE_DARK = 0xFF244D88.toInt()
