@@ -377,7 +377,64 @@ private fun AdminDashboard(onBack: () -> Unit) {
         AdminAction("گزارش‌ها و نظارت", "رسیدگی به گزارش‌ها و رویدادهای امنیتی", Icons.Filled.Gavel)
         AdminAction("سلامت و تنظیمات", "وضعیت API، دیتابیس و تنظیمات سرویس", Icons.Filled.Settings)
         Spacer(Modifier.height(14.dp))
-        Text("دموی رابط کاربری است؛ هیچ عملیات مدیریتی در این صفحه به سرور متصل نیست.", color = MutedText, fontSize = 11.sp)
+        Spacer(Modifier.height(22.dp))
+        Text("مدیریت TGMX Stars", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("موجودی کل کاربران: " + (overview?.optJSONObject("stars")?.optString("outstanding", "—") ?: "—") + " Stars", color = Cyan, fontSize = 12.sp)
+        OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("جستجوی کاربر با شماره یا نام") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Button(onClick = {
+            busy = true
+            scope.launch {
+                try { users = TGMXApi.searchUsers(token, query); selectedUserId = null; selectedUserLabel = ""; history = null; actionMessage = "جستجو انجام شد" }
+                catch (e: Exception) { actionMessage = e.message ?: "جستجو ناموفق بود" }
+                finally { busy = false }
+            }
+        }, enabled = !busy && query.trim().length >= 2, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "در حال جستجو…" else "جستجوی کاربر") }
+        users?.let { results ->
+            for (i in 0 until results.length()) {
+                val user = results.optJSONObject(i) ?: continue
+                val id = user.optString("id")
+                val label = user.optString("display_name", "بدون نام") + " · " + user.optString("phone_e164")
+                Surface(color = if (selectedUserId == id) SurfaceTwo else SurfaceOne, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp).clickable {
+                    selectedUserId = id; selectedUserLabel = label
+                    scope.launch {
+                        try { history = TGMXApi.getStarHistory(token, id).optJSONArray("transactions") }
+                        catch (e: Exception) { actionMessage = e.message ?: "دریافت تاریخچه ناموفق بود" }
+                    }
+                }) { Text(label, color = MainText, modifier = Modifier.padding(12.dp), fontSize = 12.sp) }
+            }
+        }
+        if (selectedUserId != null) {
+            Text("کاربر انتخاب‌شده: " + selectedUserLabel, color = Mint, fontSize = 11.sp)
+            history?.let { entries ->
+                Text("تاریخچه تراکنش‌ها", color = MainText, fontWeight = FontWeight.SemiBold)
+                for (i in 0 until minOf(entries.length(), 8)) {
+                    val entry = entries.optJSONObject(i) ?: continue
+                    Text(entry.optString("delta") + " Stars • " + entry.optString("reason"), color = MutedText, fontSize = 10.sp, modifier = Modifier.padding(vertical = 2.dp))
+                }
+            }
+            OutlinedTextField(value = delta, onValueChange = { value -> delta = value.filterIndexed { index, c -> c.isDigit() || (index == 0 && c == '-') }.take(11) }, label = { Text("مقدار تغییر؛ مثبت شارژ، منفی کسر") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(value = reason, onValueChange = { reason = it.take(240) }, label = { Text("دلیل عملیات (اجباری)") }, modifier = Modifier.fillMaxWidth())
+            Button(onClick = {
+                val target = selectedUserId ?: return@Button
+                val amount = delta.toIntOrNull() ?: return@Button
+                busy = true
+                scope.launch {
+                    try {
+                        val response = TGMXApi.adjustStars(token, target, amount, reason.trim())
+                        actionMessage = "ثبت شد؛ موجودی جدید: " + response.optString("balance") + " Stars"
+                        history = TGMXApi.getStarHistory(token, target).optJSONArray("transactions")
+                        overview = TGMXApi.adminOverview(token)
+                        delta = ""; reason = ""
+                    } catch (e: Exception) { actionMessage = e.message ?: "عملیات ناموفق بود" }
+                    finally { busy = false }
+                }
+            }, enabled = !busy && delta.toIntOrNull()?.let { it != 0 } == true && reason.trim().length >= 3, modifier = Modifier.fillMaxWidth()) {
+                Text(if (busy) "در حال ثبت…" else "ثبت تغییر موجودی")
+            }
+        }
+        actionMessage?.let { Text(it, color = Mint, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+        Spacer(Modifier.height(14.dp))
+        Text("تغییرات موجودی با تراکنش و گزارش مدیریتی در سرور ثبت می‌شوند. خرید Stars هنوز فعال نیست.", color = MutedText, fontSize = 11.sp)
     }
 }
 

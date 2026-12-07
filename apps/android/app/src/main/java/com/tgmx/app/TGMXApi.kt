@@ -10,13 +10,14 @@ import java.net.URL
 object TGMXApi {
     private val baseUrl get() = BuildConfig.TGMX_API_BASE_URL.trimEnd('/')
 
-    private fun request(method: String, path: String, body: JSONObject? = null): JSONObject {
+    private fun request(method: String, path: String, token: String? = null, body: JSONObject? = null): JSONObject {
         require(baseUrl.startsWith("https://")) { "API URL must use HTTPS" }
         val connection = (URL(baseUrl + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 10_000
             readTimeout = 15_000
             setRequestProperty("Accept", "application/json")
+            token?.let { setRequestProperty("Authorization", "Bearer " + it) }
             if (body != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
@@ -34,6 +35,22 @@ object TGMXApi {
     }
 
     suspend fun login(phone: String, password: String): JSONObject = withContext(Dispatchers.IO) {
-        request("POST", "/v1/auth/login", JSONObject().put("phone", phone).put("password", password))
+        request("POST", "/v1/auth/login", body = JSONObject().put("phone", phone).put("password", password))
+    }
+    suspend fun getStars(token: String): JSONObject = withContext(Dispatchers.IO) {
+        request("GET", "/v1/me/stars", token = token)
+    }
+    suspend fun adminOverview(token: String): JSONObject = withContext(Dispatchers.IO) {
+        request("GET", "/v1/admin/overview", token = token)
+    }
+    suspend fun searchUsers(token: String, query: String): org.json.JSONArray = withContext(Dispatchers.IO) {
+        val encoded = java.net.URLEncoder.encode(query, "UTF-8")
+        request("GET", "/v1/admin/users?q=" + encoded + "&limit=20", token = token).optJSONArray("users") ?: org.json.JSONArray()
+    }
+    suspend fun adjustStars(token: String, userId: String, delta: Int, reason: String): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/v1/admin/users/" + userId + "/stars", token = token, body = JSONObject().put("delta", delta).put("reason", reason))
+    }
+    suspend fun getStarHistory(token: String, userId: String): JSONObject = withContext(Dispatchers.IO) {
+        request("GET", "/v1/admin/users/" + userId + "/stars?limit=30", token = token)
     }
 }
