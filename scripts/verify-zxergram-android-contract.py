@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 API = ROOT / "apps/api/src/server.ts"
 ADAPTER = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter"
 HOST = ADAPTER / "host/ZxergramNativeHostActivity.kt"
+DIALOG_ROW = ADAPTER / "host/ZxergramDialogRow.kt"
 AUTH = ADAPTER / "auth/ZxergramAuthGateway.kt"
 MESSAGING = ADAPTER / "messaging/ZxergramMessagingGateway.kt"
 REALTIME = ADAPTER / "messaging/ZxergramRealtimeGateway.kt"
@@ -30,6 +31,7 @@ def main() -> int:
     sources = {
         "Fastify API": API,
         "native host": HOST,
+        "ZXERGRAM dialog row": DIALOG_ROW,
         "auth gateway": AUTH,
         "messaging gateway": MESSAGING,
         "realtime gateway": REALTIME,
@@ -41,6 +43,7 @@ def main() -> int:
 
     api = API.read_text(encoding="utf-8")
     host = HOST.read_text(encoding="utf-8")
+    dialog_row = DIALOG_ROW.read_text(encoding="utf-8")
     auth = AUTH.read_text(encoding="utf-8")
     messaging = MESSAGING.read_text(encoding="utf-8")
     realtime = REALTIME.read_text(encoding="utf-8")
@@ -95,6 +98,12 @@ def main() -> int:
             "Login and native host Activities must be registered")
     require("org.telegram.ui.ActionBar.ActionBar" in host and "telegramActionBar(" in host,
             "Native host must reuse Telegram Android ActionBar")
+    require("ZxergramDialogRow(" in host and "AvatarDrawable" in dialog_row,
+            "Inbox must render ZXERGRAM rows with Telegram's native avatar drawable")
+    require("Theme.createSelectorDrawable" in dialog_row,
+            "Inbox row must use Telegram's pressed-state selector")
+    require("TLRPC." not in dialog_row and "DialogCell" not in dialog_row,
+            "ZXERGRAM dialog row must not depend on Telegram protocol models")
     require('implementation(project(":TMessagesProj"))' in module_gradle,
             "Adapter must compile against the pinned Telegram Android UI module")
     require("TLRPC." not in host and "ConnectionsManager" not in host,
