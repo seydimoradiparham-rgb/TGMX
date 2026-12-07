@@ -224,9 +224,8 @@ class ZxergramNativeHostActivity : Activity() {
             if (member == null) {
                 results.addView(label("برای گفتگوی خصوصی دقیقاً یک نفر انتخاب کنید.", 12f, false, ERROR), matchWrap())
             } else {
-                val selectedName = results.children().filterIsInstance<CheckBox>()
-                    .firstOrNull { it.isChecked }?.text?.toString() ?: "گفتگو"
-                worker.execute {
+                val selectedName = "گفتگوی خصوصی"
+worker.execute {
                     runCatching {
                         gateway.createConversation(
                             sessions.validAccessToken() ?: error("نشست معتبر نیست"),
