@@ -54,3 +54,15 @@ A user can transfer an active gift they own to another active TGMX account. Tran
 - `POST /v1/gifts/:giftId/transfer` — transfer a gift to another user.
 
 All money-like balances in this prototype are internal, non-cash TGMX credits. Do not enable external payments or claim financial value without a separate reviewed implementation.
+
+## Private media
+
+Media bytes are stored in a private S3-compatible bucket; PostgreSQL stores metadata only. Configure `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT` (when using a compatible provider), credentials, and path-style behavior in deployment secrets. The API issues short-lived presigned PUT/GET URLs, checks conversation membership, verifies uploaded object size and MIME metadata, and only returns download URLs to conversation members for attached media. Uploads are capped at 25 MiB and restricted to a media MIME allowlist. The Android app can select and send supported attachments and open short-lived download URLs.
+
+This is a storage/API foundation, not a complete media-processing pipeline: malware scanning, image/video transcoding, thumbnail generation, content moderation, quotas, CDN delivery, and object lifecycle cleanup remain production tasks.
+
+## Calls
+
+The API now has authenticated call sessions and a WebRTC signalling relay for offer/answer/ICE messages. It enforces conversation membership, excludes channels, limits active sessions per conversation, and sends incoming/accepted/rejected/ended events over the authenticated realtime socket.
+
+This is **not yet a complete working audio/video calling feature**. The app still needs an integrated WebRTC media engine, microphone/camera permission UX, STUN/TURN infrastructure, call UI, reconnect logic, and device/network testing. Do not present signalling as a completed voice/video call.
