@@ -6,13 +6,13 @@ on:
       - ".gitmodules"
       - "vendor/telegram-android"
       - "scripts/**"
-      - ".github/workflows/zxergram-telegram-ui-baseline.yml"
+      - ".github/workflows/zxergram-upstream-audit.yml"
   pull_request:
     paths:
       - ".gitmodules"
       - "vendor/telegram-android"
       - "scripts/**"
-      - ".github/workflows/zxergram-telegram-ui-baseline.yml"
+      - ".github/workflows/zxergram-upstream-audit.yml"
 
 permissions:
   contents: read
@@ -35,6 +35,8 @@ jobs:
         run: |
           git submodule sync --recursive
           git submodule update --init --recursive
+          git submodule status --recursive
+          test -d vendor/telegram-android/.git
           git -C vendor/telegram-android rev-parse HEAD
           bash scripts/verify-android-upstream.sh
 
@@ -52,6 +54,29 @@ jobs:
       - name: Apply ZXERGRAM product identity in the CI checkout
         run: python3 scripts/apply-zxergram-android-branding.py
 
+      - name: Provide CI-only Google Services config
+        working-directory: vendor/telegram-android
+        run: |
+          cat > ci-google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "zxergram-ci",
+              "storage_bucket": "zxergram-ci.appspot.com"
+            },
+            "client": [{
+              "client_info": {
+                "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+                "android_client_info": { "package_name": "com.zxergram.app.beta" }
+              },
+              "api_key": [{ "current_key": "ci-placeholder-not-a-real-key" }]
+            }],
+            "configuration_version": "1"
+          }
+          JSON
+          cp ci-google-services.json TMessagesProj/google-services.json
+          cp ci-google-services.json TMessagesProj_App/google-services.json
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -66,8 +91,6 @@ jobs:
 
       - name: Build Telegram UI baseline (compile validation only)
         working-directory: vendor/telegram-android
-        env:
-          APP_PACKAGE: com.zxergram.app
         run: ./gradlew --no-daemon :TMessagesProj_App:assembleAfatDebug
 
       - name: Confirm APK was produced (do not publish)
