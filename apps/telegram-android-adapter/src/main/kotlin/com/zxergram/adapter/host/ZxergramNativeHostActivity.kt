@@ -22,6 +22,9 @@ import com.zxergram.adapter.auth.ZxergramAuthGateway
 import com.zxergram.adapter.auth.ZxergramLoginActivity
 import com.zxergram.adapter.auth.ZxergramSessionCoordinator
 import com.zxergram.adapter.messaging.ZxergramMessagingGateway
+import com.zxergram.adapter.messaging.ZxergramRealtimeGateway
+import okhttp3.WebSocket
+import org.json.JSONObject
 import java.util.concurrent.Executors
 
 /**
@@ -36,8 +39,12 @@ class ZxergramNativeHostActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var sessions: ZxergramSessionCoordinator
     private lateinit var gateway: ZxergramMessagingGateway
+    private lateinit var realtimeGateway: ZxergramRealtimeGateway
+    private var realtimeSocket: WebSocket? = null
+    private var realtimeConnecting = false
     private lateinit var root: LinearLayout
     private var activeConversationId: String? = null
+    private var activeConversationTitle: String = "گفتگو"
     private var accountId: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,6 +61,7 @@ class ZxergramNativeHostActivity : Activity() {
         val store = AndroidKeystoreSessionStore(applicationContext)
         sessions = ZxergramSessionCoordinator(ZxergramAuthGateway(baseUrl, store), store)
         gateway = ZxergramMessagingGateway(baseUrl)
+        realtimeGateway = ZxergramRealtimeGateway(baseUrl)
         val account = sessions.currentAccount()
         if (account == null) openLogin() else {
             accountId = account.id
@@ -102,6 +110,8 @@ class ZxergramNativeHostActivity : Activity() {
         actions.addView(action("خروج") { logout() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         root.addView(actions, matchWrap(top = 8))
         setContentView(root)
+        activeConversationId = null
+        ensureRealtimeConnected()
         list.addView(label("در حال دریافت گفتگوها…", 14f, false, MUTED), matchWrap(top = 24))
         worker.execute {
             runCatching { gateway.conversations(sessions.validAccessToken() ?: error("نشست معتبر نیست")) }
@@ -124,6 +134,7 @@ class ZxergramNativeHostActivity : Activity() {
 
     private fun openChat(conversationId: String, title: String) {
         activeConversationId = conversationId
+        activeConversationTitle = title
         root = baseRoot()
         root.addView(action("‹  $title") { showInbox() }, matchWrap(bottom = 8, height = 48))
         val scroll = ScrollView(this)
@@ -269,7 +280,70 @@ worker.execute {
         setContentView(root)
     }
 
+    private fun ensureRealtimeConnected() {
+        if (!::realtimeGateway.isInitialized || realtimeSocket != null || realtimeConnecting || accountId.isBlank()) return
+        realtimeConnecting = true
+        worker.execute {
+            runCatching {
+                val token = sessions.validAccessToken() ?: error("نشست معتبر نیست")
+                realtimeGateway.connect(token, object : ZxergramRealtimeGateway.Listener {
+                    override fun onConnected() = Unit
+                    override fun onEvent(event: JSONObject) {
+                        main.post { handleRealtimeEvent(event) }
+                    }
+                    override fun onClosed(code: Int, reason: String) {
+                        main.post {
+                            realtimeSocket = null
+                            realtimeConnecting = false
+                        }
+                    }
+                    override fun onFailure(error: Throwable, httpStatus: Int?) {
+                        main.post {
+                            realtimeSocket = null
+                            realtimeConnecting = false
+                        }
+                    }
+                })
+            }.onSuccess { socket ->
+                main.post {
+                    if (isFinishing || isDestroyed) {
+                        socket.close(1000, "host_destroyed")
+                        realtimeConnecting = false
+                    } else {
+                        realtimeSocket = socket
+                        realtimeConnecting = false
+                    }
+                }
+            }.onFailure {
+                main.post { realtimeConnecting = false }
+            }
+        }
+    }
+
+    private fun handleRealtimeEvent(event: JSONObject) {
+        if (isFinishing || isDestroyed) return
+        val type = event.optString("type")
+        val message = event.optJSONObject("message")
+        val conversationId = event.optString("conversationId").takeIf { it.isNotBlank() }
+            ?: message?.optString("conversation_id")?.takeIf { it.isNotBlank() }
+        when (type) {
+            "message.new", "message.updated", "message.deleted" -> {
+                if (conversationId == activeConversationId && conversationId != null) {
+                    openChat(conversationId, activeConversationTitle)
+                } else if (activeConversationId == null) {
+                    showInbox()
+                }
+            }
+            "conversation.read" -> {
+                if (activeConversationId == null) showInbox()
+            }
+        }
+    }
+
     private fun logout() {
+        realtimeSocket?.close(1000, "logout")
+        realtimeSocket = null
+        realtimeConnecting = false
         worker.execute {
             runCatching { sessions.logout() }
             main.post { accountId = ""; openLogin() }
@@ -302,6 +376,8 @@ worker.execute {
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height).apply { topMargin = dp(top); bottomMargin = dp(bottom) }
 
     override fun onDestroy() {
+        realtimeSocket?.close(1000, "host_destroyed")
+        realtimeSocket = null
         worker.shutdownNow()
         super.onDestroy()
     }
