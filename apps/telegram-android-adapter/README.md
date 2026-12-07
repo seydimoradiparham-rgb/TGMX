@@ -15,7 +15,7 @@ startActivityForResult(
 )
 ```
 
-The host must declare Internet permission. The API URL must be a real HTTPS deployment URL; no insecure HTTP fallback exists. The activity is non-exported. It does not offer a request-code button, send SMS, or contact Telegram for verification.
+The host must declare Internet permission. On first launch, the native host asks for the deployed HTTPS API base URL and stores it in private app preferences; no insecure HTTP fallback exists. The URL can be supplied in application metadata or an explicit launch intent to preconfigure managed builds. The activity is non-exported. It does not offer a request-code button, send SMS, or contact Telegram for verification.
 
 **Important integration boundary:** successful login deliberately does not launch Telegram `LoginActivity` or `LaunchActivity`. Those paths create Telegram account state and MTProto connections. The next host integration step is a ZXERGRAM-owned native activity/navigation shell that consumes the stored session and routes to screens backed by `ZxergramMessagingGateway`. Until that shell replaces the upstream launcher, this login Activity is an isolated entry point and is not the app's default launcher.
 
