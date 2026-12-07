@@ -26,6 +26,19 @@ class TgmApi(baseUrl: String) {
         return token to user.toTgmUser()
     }
 
+    fun activate(phone: String, activationCode: String, password: String, displayName: String): Pair<String, TgmUser> {
+        val payload = JSONObject()
+            .put("phone", phone.trim())
+            .put("activationCode", activationCode.trim())
+            .put("password", password)
+            .put("displayName", displayName.trim())
+        val result = post("v1/auth/activate", payload)
+        val token = result.optString("accessToken")
+        if (token.isBlank()) throw IOException("پاسخ فعال‌سازی معتبر نیست")
+        val user = result.optJSONObject("user") ?: throw IOException("اطلاعات حساب دریافت نشد")
+        return token to user.toTgmUser()
+    }
+
     fun me(token: String): TgmUser = get("v1/me", token).toTgmUser()
 
     private fun post(path: String, body: JSONObject): JSONObject {
