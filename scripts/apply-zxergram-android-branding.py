@@ -52,14 +52,13 @@ def main() -> int:
     for resource in resource_files:
         content = resource.read_text(encoding="utf-8")
         updated, count = re.subn(
-            r'(<string\s+name="AppName">).*?(</string>)',
-            r"\1ZXERGRAM\2",
+            r'(<string\s+name="(AppNameBeta|AppName)">).*?(</string>)',
+            lambda match: match.group(1) + ("ZXERGRAM Dev" if match.group(2) == "AppNameBeta" else "ZXERGRAM") + match.group(3),
             content,
-            count=1,
         )
         if count:
             resource.write_text(updated, encoding="utf-8")
-            changed += 1
+            changed += count
     if changed == 0:
         raise RuntimeError("Could not find AppName or AppNameBeta resources to brand")
 
