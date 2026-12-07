@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Static contract checks between the ZXERGRAM Android adapter and Fastify API.
+
+This is deliberately not a replacement for Kotlin compilation or API integration
+tests. It catches accidental route/field drift even when hosted CI is unavailable.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+API = ROOT / "apps/api/src/server.ts"
+ADAPTER = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter"
+HOST = ADAPTER / "host/ZxergramNativeHostActivity.kt"
+AUTH = ADAPTER / "auth/ZxergramAuthGateway.kt"
+MESSAGING = ADAPTER / "messaging/ZxergramMessagingGateway.kt"
+REALTIME = ADAPTER / "messaging/ZxergramRealtimeGateway.kt"
+MANIFEST = ROOT / "apps/telegram-android-adapter/src/main/AndroidManifest.xml"
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise RuntimeError(message)
+
+
+def main() -> int:
+    sources = {
+        "Fastify API": API,
+        "native host": HOST,
+        "auth gateway": AUTH,
+        "messaging gateway": MESSAGING,
+        "realtime gateway": REALTIME,
+        "adapter manifest": MANIFEST,
+    }
+    missing = [f"{name}: {path}" for name, path in sources.items() if not path.is_file()]
+    require(not missing, "Missing source files:\n" + "\n".join(missing))
+
+    api = API.read_text(encoding="utf-8")
+    host = HOST.read_text(encoding="utf-8")
+    auth = AUTH.read_text(encoding="utf-8")
+    messaging = MESSAGING.read_text(encoding="utf-8")
+    realtime = REALTIME.read_text(encoding="utf-8")
+    manifest = MANIFEST.read_text(encoding="utf-8")
+
+    auth_routes = [
+        "/v1/auth/verify-code",
+        "/v1/auth/refresh",
+        "/v1/auth/logout",
+    ]
+    api_routes = [
+        "/v1/users/search",
+        "/v1/conversations",
+        "/v1/conversations/:id/messages",
+        "/v1/conversations/:id/messages/:messageId",
+        "/v1/conversations/:id/read",
+        "/v1/messages/:messageId/reactions",
+        "/v1/realtime",
+    ]
+    for route in auth_routes:
+        require(route in api and route in auth, f"Auth route missing or drifted: {route}")
+
+    for route in api_routes:
+        require(route in api, f"Fastify API route missing: {route}")
+
+    gateway_routes = [
+        "/v1/users/search",
+        "/v1/conversations",
+        "/v1/conversations/$conversationId/messages",
+        "/v1/conversations/$conversationId/messages/$messageId",
+        "/v1/conversations/$conversationId/read",
+        "/v1/messages/$messageId/reactions",
+    ]
+    for route in gateway_routes:
+        require(route in messaging, f"Android messaging gateway route missing: {route}")
+
+    # Check response names that intentionally differ between SQL snake_case
+    # rows and the API's JSON objects.
+    for field in ("display_name", "conversation_id", "sender_id", "created_at", "edited_at"):
+        require(field in api and field in messaging, f"Expected API/Android field mapping missing: {field}")
+    require("expiresIn: 900" in api and 'optLong("expiresIn"' in auth,
+            "Access-token expiry response field must stay aligned")
+    require('optString("error")' in auth, "Auth gateway must parse Fastify's {error: ...} responses")
+
+    for event in ("message.new", "message.updated", "message.deleted", "conversation.read"):
+        require(event in api, f"API realtime event missing: {event}")
+        require(event in host, f"Native host does not handle realtime event: {event}")
+
+    require('"/v1/realtime"' in realtime, "Realtime gateway endpoint is missing")
+    require("ZxergramLoginActivity" in manifest and "ZxergramNativeHostActivity" in manifest,
+            "Login and native host Activities must be registered")
+    require("return@execute" not in host, "Ambiguous nested execute return label in native host")
+    imports = re.findall(r"^import ([\\w.]+)$", host, flags=re.MULTILINE)
+    require(len(imports) == len(set(imports)), "Duplicate import in native host")
+
+    print("PASS: ZXERGRAM Android/API route, JSON-field, auth-error and realtime contract checks")
+    print("NOTE: static contract validation is not Kotlin compilation, runtime testing or network-isolation proof")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except RuntimeError as error:
+        print(f"FAIL: {error}", file=sys.stderr)
+        raise SystemExit(1)
