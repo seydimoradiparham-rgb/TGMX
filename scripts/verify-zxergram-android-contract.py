@@ -121,6 +121,14 @@ def main() -> int:
             "Inbox and message history must bind ZXERGRAM models through native list adapters")
     require("setOnItemLongClickListener" in host and "showMessageActions(" in host,
             "Native message list must route long-press actions to the selected ZXERGRAM message")
+    require("loadOlderMessages(" in host and "adapter.prependOlder(page)" in host,
+            "Native chat must support cursor-based loading of older messages")
+    require("before = items.firstOrNull()?.createdAt" in host and
+            "gateway.messages(" in host and "cursor," in host,
+            "Message pagination cursor must use the API's created_at timestamp field")
+    require("findFirstVisibleItemPosition()" in host and
+            "scrollToPositionWithOffset(firstVisible + added, topOffset)" in host,
+            "Loading older messages must preserve the reader's scroll position")
     require("ScrollView(this)" not in host,
             "Native inbox and chat must not fall back to basic ScrollView lists")
     require("ZxergramDialogRow(" in host and "AvatarDrawable" in dialog_row,
