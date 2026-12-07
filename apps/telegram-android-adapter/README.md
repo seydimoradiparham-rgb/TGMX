@@ -40,9 +40,10 @@ The administrator provisions the phone and code in the management panel. The use
 
 `ZxergramMessagingGateway.kt` uses HTTPS + bearer ZXERGRAM sessions for:
 - Conversation inbox and paginated message history.
+- User search and direct/group conversation creation.
 - Sending, editing, and deleting the signed-in user's messages.
 - Read receipts.
-- Fetching, adding, and removing message reactions.
+- Fetching, adding, and removing message reactions through authenticated API routes.
 
 It maps JSON into ZXERGRAM-owned models and never converts them into Telegram TL objects or writes Telegram's local account database. Native Telegram screens/controllers have not yet been switched to consume these models.
 
