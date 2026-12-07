@@ -568,6 +568,8 @@ app.get<{ Params: { id: string }; Querystring: { before?: string; limit?: string
   if (before && Number.isNaN(Date.parse(before))) return reply.code(400).send({ error: "invalid_cursor" });
   const result = await pool.query<MessageRow>(
     `SELECT m.id, m.conversation_id, m.sender_id, m.body, m.created_at, m.edited_at,
+            (SELECT count(*)::int FROM message_read_receipts rr WHERE rr.message_id = m.id) AS read_by_count,
+            m.reply_to_message_id, m.forwarded_from_message_id,
             COALESCE((
               SELECT json_agg(json_build_object(
                 'id', ma.id, 'filename', ma.original_name,
