@@ -76,7 +76,7 @@ jobs:
           ZXERGRAM_API_HASH: ${{ secrets.ZXERGRAM_API_HASH }}
         run: |
           python3 - <<'PY'
-          import os, re
+          import json, os, re
           from pathlib import Path
 
           props = Path("gradle.properties")
@@ -110,6 +110,28 @@ jobs:
           data = re.sub(r'(<string name="AppName">).*?(</string>)', r'\1ZXERGRAM\2', data, count=1)
           data = re.sub(r'(<string name="AppNameBeta">).*?(</string>)', r'\1ZXERGRAM\2', data, count=1)
           strings.write_text(data, encoding="utf-8")
+
+          # Do not ship or depend on Telegram's Firebase project configuration.
+          # This dummy file exists only so the Google Services Gradle plugin can generate
+          # resources for a compile-only CI build. Push delivery needs ZXERGRAM-owned Firebase.
+          firebase = {
+              "project_info": {
+                  "project_number": "000000000000",
+                  "project_id": "zxergram-build-placeholder",
+                  "storage_bucket": "zxergram-build-placeholder.appspot.com"
+              },
+              "client": [{
+                  "client_info": {
+                      "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+                      "android_client_info": {"package_name": "com.zxergram.app.beta"}
+                  },
+                  "api_key": [{"current_key": "ZXERGRAM_BUILD_PLACEHOLDER_ONLY"}],
+                  "services": {"appinvite_service": {"other_platform_oauth_client": []}}
+              }]
+          }
+          Path("TMessagesProj_App/google-services.json").write_text(
+              json.dumps(firebase, indent=2), encoding="utf-8"
+          )
           PY
 
       - name: Build Telegram-derived APK
