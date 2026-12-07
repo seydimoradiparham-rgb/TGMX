@@ -15,7 +15,7 @@ const s3 = new S3Client({
     : undefined
 });
 const allowedTypes = new Set([
-  "image/jpeg", "image/png", "image/webp",
+  "image/jpeg", "image/png", "image/webp", "image/gif",
   "video/mp4", "video/webm",
   "audio/mpeg", "audio/mp4", "audio/ogg", "audio/webm", "audio/wav"
 ]);
