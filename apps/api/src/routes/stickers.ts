@@ -24,7 +24,11 @@ function validateSticker(bytes: Buffer, type: string) {
     if (bytes.length < 24 || bytes.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") throw new Error("invalid_png");
     return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20), durationMs: null };
   }
-  if (type === "image/jpeg") {\n    if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[bytes.length-2] !== 0xff || bytes[bytes.length-1] !== 0xd9) throw new Error("invalid_jpeg");\n    return { width: null, height: null, durationMs: null };\n  }\n  if (type === "image/webp") {
+  if (type === "image/jpeg") {
+    if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[bytes.length-2] !== 0xff || bytes[bytes.length-1] !== 0xd9) throw new Error("invalid_jpeg");
+    return { width: null, height: null, durationMs: null };
+  }
+  if (type === "image/webp") {
     if (bytes.length < 30 || bytes.toString("ascii", 0, 4) !== "RIFF" || bytes.toString("ascii", 8, 12) !== "WEBP") throw new Error("invalid_webp");
     return { width: null, height: null, durationMs: null };
   }
