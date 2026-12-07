@@ -512,6 +512,139 @@ app.post<{ Params: { id: string }; Body: { planId: string } }>("/v1/admin/users/
 });
 
 
+
+app.get("/v1/admin/overview", { preHandler: requireAdmin }, async () => {
+  const [users, orders, premium, stars] = await Promise.all([
+    pool.query("SELECT count(*)::int AS total, count(*) FILTER (WHERE status = 'active')::int AS active, count(*) FILTER (WHERE status = 'pending_activation')::int AS pending_activation, count(*) FILTER (WHERE status = 'suspended')::int AS suspended FROM users"),
+    pool.query("SELECT count(*)::int AS pending FROM marketplace_orders WHERE status = 'pending_review'"),
+    pool.query("SELECT count(*)::int AS active FROM premium_subscriptions WHERE status = 'active' AND ends_at > now()"),
+    pool.query("SELECT COALESCE(sum(balance), 0)::text AS outstanding FROM stars_wallets")
+  ]);
+  return {
+    users: users.rows[0],
+    marketplace: orders.rows[0],
+    premium: premium.rows[0],
+    stars: { outstanding: stars.rows[0]!.outstanding, currency: "TGMX_STARS" }
+  };
+});
+
+app.get<{ Querystring: { q?: string; status?: string; limit?: string; offset?: string } }>(
+  "/v1/admin/users",
+  { preHandler: requireAdmin },
+  async (request, reply) => {
+    const status = request.query.status;
+    if (status && !["pending_activation", "active", "suspended"].includes(status)) {
+      return reply.code(400).send({ error: "invalid_user_status_filter" });
+    }
+    const limit = Math.min(Math.max(Number(request.query.limit ?? 50), 1), 100);
+    const offset = Math.max(Number(request.query.offset ?? 0), 0);
+    const q = request.query.q?.trim() ?? "";
+    const result = await pool.query(
+      `SELECT id, phone_e164, display_name, role, status, created_at
+       FROM users
+       WHERE ($1 = '' OR phone_e164 ILIKE '%' || $1 || '%' OR display_name ILIKE '%' || $1 || '%')
+         AND ($2::text IS NULL OR status = $2)
+       ORDER BY created_at DESC LIMIT $3 OFFSET $4`,
+      [q, status ?? null, limit, offset]
+    );
+    return { users: result.rows, limit, offset };
+  }
+);
+
+app.patch<{ Params: { id: string }; Body: { status: "active" | "suspended" } }>(
+  "/v1/admin/users/:id/status",
+  {
+    preHandler: requireAdmin,
+    schema: { body: { type: "object", additionalProperties: false, required: ["status"], properties: {
+      status: { type: "string", enum: ["active", "suspended"] }
+    } } }
+  },
+  async (request, reply) => {
+    if (request.params.id === request.user.sub && request.body.status === "suspended") {
+      return reply.code(409).send({ error: "cannot_suspend_current_admin" });
+    }
+    const result = await pool.query<{ id: string; status: string }>(
+      "UPDATE users SET status = $2, updated_at = now() WHERE id = $1 AND status <> 'pending_activation' RETURNING id, status",
+      [request.params.id, request.body.status]
+    );
+    if (!result.rowCount) return reply.code(404).send({ error: "user_not_found_or_not_activated" });
+    await pool.query(
+      "INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details) VALUES ($1, $2, 'user', $3, jsonb_build_object('status', $4))",
+      [request.user.sub, request.body.status === "suspended" ? "account.suspended" : "account.reactivated", request.params.id, request.body.status]
+    );
+    return { user: result.rows[0] };
+  }
+);
+
+app.get("/v1/admin/gifts", { preHandler: requireAdmin }, async () => {
+  const result = await pool.query("SELECT id, code, title, description, price_minor, currency, duration_days, is_active, created_at FROM gifts ORDER BY created_at DESC LIMIT 200");
+  return { gifts: result.rows };
+});
+app.post<{ Body: { code: string; title: string; description?: string; priceMinor: number; currency?: string; durationDays?: number | null } }>(
+  "/v1/admin/gifts",
+  {
+    preHandler: requireAdmin,
+    schema: { body: { type: "object", additionalProperties: false, required: ["code", "title", "priceMinor"], properties: {
+      code: { type: "string", pattern: "^[a-zA-Z0-9_-]{2,40}$" },
+      title: { type: "string", minLength: 1, maxLength: 80 },
+      description: { type: "string", maxLength: 500 },
+      priceMinor: { type: "integer", minimum: 0, maximum: 100000000 },
+      currency: { type: "string", pattern: "^[A-Za-z]{3}$" },
+      durationDays: { anyOf: [{ type: "integer", minimum: 1, maximum: 3650 }, { type: "null" }] }
+    } } }
+  },
+  async (request, reply) => {
+    try {
+      const result = await pool.query<{ id: string }>(
+        "INSERT INTO gifts (code, title, description, price_minor, currency, duration_days) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+        [request.body.code, request.body.title, request.body.description ?? "", request.body.priceMinor, (request.body.currency ?? "EUR").toUpperCase(), request.body.durationDays ?? null]
+      );
+      await pool.query("INSERT INTO audit_events (actor_id, action, subject_type, subject_id) VALUES ($1, 'gift.created', 'gift', $2)", [request.user.sub, result.rows[0]!.id]);
+      return reply.code(201).send({ id: result.rows[0]!.id });
+    } catch (error) {
+      if ((error as { code?: string }).code === "23505") return reply.code(409).send({ error: "gift_code_exists" });
+      request.log.error({ err: error }, "Gift creation failed");
+      return reply.code(500).send({ error: "internal_error" });
+    }
+  }
+);
+app.patch<{ Params: { id: string }; Body: { isActive: boolean } }>(
+  "/v1/admin/gifts/:id",
+  {
+    preHandler: requireAdmin,
+    schema: { body: { type: "object", additionalProperties: false, required: ["isActive"], properties: { isActive: { type: "boolean" } } } }
+  },
+  async (request, reply) => {
+    const result = await pool.query("UPDATE gifts SET is_active = $2, updated_at = now() WHERE id = $1 RETURNING id, is_active", [request.params.id, request.body.isActive]);
+    if (!result.rowCount) return reply.code(404).send({ error: "gift_not_found" });
+    await pool.query("INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details) VALUES ($1, 'gift.status_changed', 'gift', $2, jsonb_build_object('isActive', $3))", [request.user.sub, request.params.id, request.body.isActive]);
+    return { gift: result.rows[0] };
+  }
+);
+
+app.get("/v1/admin/marketplace/assets", { preHandler: requireAdmin }, async () => {
+  const result = await pool.query(
+    "SELECT id, asset_type, asset_code, title, description, price_minor, currency, status, current_owner_id, created_at FROM marketplace_assets ORDER BY created_at DESC LIMIT 300"
+  );
+  return { assets: result.rows };
+});
+app.patch<{ Params: { id: string }; Body: { status: "available" | "disabled" } }>(
+  "/v1/admin/marketplace/assets/:id",
+  {
+    preHandler: requireAdmin,
+    schema: { body: { type: "object", additionalProperties: false, required: ["status"], properties: { status: { type: "string", enum: ["available", "disabled"] } } } }
+  },
+  async (request, reply) => {
+    const result = await pool.query(
+      "UPDATE marketplace_assets SET status = $2, updated_at = now() WHERE id = $1 AND status IN ('draft', 'available', 'disabled') RETURNING id, status",
+      [request.params.id, request.body.status]
+    );
+    if (!result.rowCount) return reply.code(404).send({ error: "asset_not_found_or_reserved" });
+    await pool.query("INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details) VALUES ($1, 'marketplace.asset_status_changed', 'marketplace_asset', $2, jsonb_build_object('status', $3))", [request.user.sub, request.params.id, request.body.status]);
+    return { asset: result.rows[0] };
+  }
+);
+
 app.get("/v1/me/stars", { preHandler: authenticate }, async (request) => {
   const result = await pool.query<{ balance: string }>(
     "INSERT INTO stars_wallets (user_id) VALUES ($1) ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id RETURNING balance",

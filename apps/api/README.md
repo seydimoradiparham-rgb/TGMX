@@ -36,7 +36,7 @@ npm run dev
 
 Default address: `http://127.0.0.1:3000`.
 
-## Authentication endpoints
+## Administrator endpoints\n- `GET /v1/admin/overview` — operational counts for users, pending orders, Premium, and outstanding Stars.\n- `GET /v1/admin/users` — searchable and filterable account list.\n- `PATCH /v1/admin/users/:id/status` — suspend/reactivate an activated account.\n- `GET /v1/admin/gifts`, `POST /v1/admin/gifts`, `PATCH /v1/admin/gifts/:id` — manage gift catalog entries.\n- `GET /v1/admin/marketplace/assets`, `PATCH /v1/admin/marketplace/assets/:id` — review inventory and enable/disable available assets.\n\n## Authentication endpoints
 - `POST /v1/auth/activate` — consume a one-time activation code and set a password.
 - `POST /v1/auth/login` — verify phone and password; returns a 15-minute bearer access token.
 - `GET /v1/me` — return the authenticated account.
