@@ -11,7 +11,6 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewGroup
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -172,7 +171,12 @@ class ZxergramNativeHostActivity : Activity() {
                         container.addView(line, matchWrap())
                     }
                     scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
-                    worker.execute { runCatching { gateway.markConversationRead(sessions.validAccessToken() ?: return@execute, conversationId) } }
+                    worker.execute {
+                        runCatching {
+                            val token = sessions.validAccessToken()
+                            if (token != null) gateway.markConversationRead(token, conversationId)
+                        }
+                    }
                 } }
                 .onFailure { e -> main.post { container.removeAllViews(); container.addView(label(e.message ?: "خطا در دریافت پیام‌ها", 13f, false, ERROR), matchWrap()) } }
         }
