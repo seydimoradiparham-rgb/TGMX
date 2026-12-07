@@ -1152,6 +1152,66 @@ app.patch<{ Params: { id: string }; Body: { status: "active" | "suspended" } }>(
   }
 );
 
+app.post<{ Params: { id: string }; Body: { activationCode: string; expiresInHours?: number } }>(
+  "/v1/admin/users/:id/activation-code",
+  {
+    preHandler: requireAdmin,
+    config: { rateLimit: { max: 10, timeWindow: "1 hour" } },
+    schema: {
+      params: { type: "object", additionalProperties: false, required: ["id"],
+        properties: { id: { type: "string", format: "uuid" } } },
+      body: { type: "object", additionalProperties: false, required: ["activationCode"],
+        properties: {
+          activationCode: { type: "string", pattern: "^[0-9]{8}$" },
+          expiresInHours: { type: "integer", minimum: 1, maximum: 168 }
+        } }
+    }
+  },
+  async (request, reply) => {
+    const expiresInHours = request.body.expiresInHours ?? 24;
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const account = await client.query<{ status: string }>(
+        "SELECT status FROM users WHERE id = $1 FOR UPDATE", [request.params.id]
+      );
+      if (!account.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({ error: "user_not_found" });
+      }
+      if (account.rows[0]!.status === "suspended") {
+        await client.query("ROLLBACK");
+        return reply.code(409).send({ error: "suspended_account" });
+      }
+      await client.query(
+        "UPDATE activation_codes SET consumed_at = COALESCE(consumed_at, now()) WHERE user_id = $1 AND consumed_at IS NULL",
+        [request.params.id]
+      );
+      await client.query(
+        `INSERT INTO activation_codes (user_id, code_hash, expires_at, created_by)
+         VALUES ($1, $2, now() + ($3::int * interval '1 hour'), $4)`,
+        [request.params.id, hashOtpCode(request.body.activationCode), expiresInHours, request.user.sub]
+      );
+      await client.query(
+        "UPDATE refresh_sessions SET revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1",
+        [request.params.id]
+      );
+      await client.query(
+        `INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details)
+         VALUES ($1, 'account.activation_code_reset', 'user', $2,
+                 jsonb_build_object('expiresInHours', $3))`,
+        [request.user.sub, request.params.id, expiresInHours]
+      );
+      await client.query("COMMIT");
+      return { codeUpdated: true, expiresInHours };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "Admin activation code reset failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally { client.release(); }
+  }
+);
+
 app.get("/v1/admin/gifts", { preHandler: requireAdmin }, async () => {
   const result = await pool.query("SELECT id, code, title, description, price_minor, currency, duration_days, is_active, created_at FROM gifts ORDER BY created_at DESC LIMIT 200");
   return { gifts: result.rows };
