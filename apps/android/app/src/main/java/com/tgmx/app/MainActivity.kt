@@ -466,6 +466,11 @@ private fun AdminDashboard(token: String, onBack: () -> Unit) {
     var planDays by remember { mutableStateOf("30") }
     var premiumPlans by remember { mutableStateOf<org.json.JSONArray?>(null) }
     var selectedPlanId by remember { mutableStateOf<String?>(null) }
+    var assetType by remember { mutableStateOf("username") }
+    var assetCode by remember { mutableStateOf("") }
+    var assetTitle by remember { mutableStateOf("") }
+    var assetPrice by remember { mutableStateOf("0") }
+    var orders by remember { mutableStateOf<org.json.JSONArray?>(null) }
     var users by remember { mutableStateOf<org.json.JSONArray?>(null) }
     var selectedUserId by remember { mutableStateOf<String?>(null) }
     var selectedUserLabel by remember { mutableStateOf("") }
@@ -475,7 +480,7 @@ private fun AdminDashboard(token: String, onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf<org.json.JSONArray?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(token) { try { overview = TGMXApi.adminOverview(token); gifts = TGMXApi.adminGifts(token); premiumPlans = TGMXApi.premiumPlans(token) } catch (e: Exception) { actionMessage = e.message ?: "دریافت داشبورد ناموفق بود" } }
+    LaunchedEffect(token) { try { overview = TGMXApi.adminOverview(token); gifts = TGMXApi.adminGifts(token); premiumPlans = TGMXApi.premiumPlans(token); orders = TGMXApi.adminOrders(token) } catch (e: Exception) { actionMessage = e.message ?: "دریافت داشبورد ناموفق بود" } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowForward, "بازگشت", tint = MainText) }
@@ -588,6 +593,41 @@ private fun AdminDashboard(token: String, onBack: () -> Unit) {
                 }
             }, enabled = !busy && delta.toIntOrNull()?.let { it != 0 } == true && reason.trim().length >= 3, modifier = Modifier.fillMaxWidth()) {
                 Text(if (busy) "در حال ثبت…" else "ثبت تغییر موجودی")
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Text("بازار یوزرنیم و شماره‌های خاص", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        OutlinedTextField(value = assetType, onValueChange = { assetType = it.take(20) }, label = { Text("نوع: username یا vanity_number") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = assetCode, onValueChange = { assetCode = it.take(32) }, label = { Text("کد یوزرنیم یا شماره") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = assetTitle, onValueChange = { assetTitle = it.take(80) }, label = { Text("عنوان نمایشی") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = assetPrice, onValueChange = { assetPrice = it.filter { c -> c.isDigit() }.take(9) }, label = { Text("قیمت (واحد کوچک ارز)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Button(onClick = {
+            busy = true
+            scope.launch {
+                try { TGMXApi.createAsset(token, assetType.trim(), assetCode.trim(), assetTitle.trim(), assetPrice.toInt()); actionMessage = "آیتم بازار ساخته شد."; assetCode = ""; assetTitle = "" }
+                catch (e: Exception) { actionMessage = e.message ?: "ساخت آیتم ناموفق بود" }
+                finally { busy = false }
+            }
+        }, enabled = !busy && (assetType == "username" || assetType == "vanity_number") && assetCode.length >= 3 && assetTitle.isNotBlank() && assetPrice.toIntOrNull() != null, modifier = Modifier.fillMaxWidth()) { Text("ثبت آیتم در بازار") }
+        Spacer(Modifier.height(14.dp))
+        Text("بررسی سفارش‌های بازار", color = MainText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        orders?.let { list ->
+            for (i in 0 until list.length()) {
+                val order = list.optJSONObject(i) ?: continue
+                val orderId = order.optString("id")
+                Surface(color = SurfaceOne, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(order.optString("title") + " • " + order.optString("asset_code"), color = MainText, fontWeight = FontWeight.SemiBold)
+                        Text(order.optString("phone_e164") + " • " + order.optString("amount_minor") + " " + order.optString("currency"), color = MutedText, fontSize = 10.sp)
+                        Text("وضعیت: " + order.optString("status"), color = Cyan, fontSize = 10.sp)
+                        if (order.optString("status") == "pending_review") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { scope.launch { try { TGMXApi.reviewOrder(token, orderId, "approve"); orders = TGMXApi.adminOrders(token); actionMessage = "سفارش تأیید شد." } catch (e: Exception) { actionMessage = e.message ?: "تأیید ناموفق بود" } } }, enabled = !busy) { Text("تأیید") }
+                                OutlinedButton(onClick = { scope.launch { try { TGMXApi.reviewOrder(token, orderId, "reject"); orders = TGMXApi.adminOrders(token); actionMessage = "سفارش رد شد." } catch (e: Exception) { actionMessage = e.message ?: "رد سفارش ناموفق بود" } } }, enabled = !busy) { Text("رد") }
+                            }
+                        }
+                    }
+                }
             }
         }
         Spacer(Modifier.height(22.dp))

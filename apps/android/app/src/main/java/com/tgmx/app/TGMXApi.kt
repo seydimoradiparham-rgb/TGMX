@@ -101,4 +101,14 @@ object TGMXApi {
     suspend fun grantPremium(token: String, userId: String, planId: String): JSONObject = withContext(Dispatchers.IO) {
         request("POST", "/v1/admin/users/" + userId + "/premium", token = token, body = JSONObject().put("planId", planId))
     }
+    suspend fun adminOrders(token: String): org.json.JSONArray = withContext(Dispatchers.IO) {
+        request("GET", "/v1/admin/marketplace/orders", token = token).optJSONArray("orders") ?: org.json.JSONArray()
+    }
+    suspend fun reviewOrder(token: String, orderId: String, decision: String): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/v1/admin/marketplace/orders/" + orderId + "/review", token = token, body = JSONObject().put("decision", decision))
+    }
+    suspend fun createAsset(token: String, assetType: String, code: String, title: String, priceMinor: Int): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/v1/admin/marketplace/assets", token = token,
+            body = JSONObject().put("assetType", assetType).put("assetCode", code).put("title", title).put("priceMinor", priceMinor).put("currency", "EUR"))
+    }
 }
