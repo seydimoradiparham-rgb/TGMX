@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>پنل مدیریت ZXERGRAM</title>
+<style>
+:root{color-scheme:dark;--bg:#0b111b;--panel:#131e2c;--line:#26384b;--muted:#91a4b9;--teal:#39c6b3;--white:#f4f8fc}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 80% 0,#173342 0,transparent 45%),var(--bg);color:var(--white);font-family:Tahoma,Arial,sans-serif;min-height:100vh}
+main{width:min(980px,calc(100% - 32px));margin:42px auto}.brand{display:flex;align-items:center;gap:14px;margin-bottom:26px}.mark{width:48px;height:48px;border-radius:16px;background:linear-gradient(145deg,#43d4bd,#168d91);display:grid;place-items:center;font-size:26px;font-weight:900;color:#06201d}.brand h1{font-size:22px;margin:0}.brand p{margin:5px 0 0;color:var(--muted);font-size:12px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.card{background:linear-gradient(180deg,#172434,#111b28);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 18px 50px #0003}.wide{grid-column:1/-1}h2{font-size:17px;margin:0 0 16px}.hint{color:var(--muted);font-size:12px;line-height:1.9;margin:8px 0 16px}
+label{display:block;color:#b8c7d8;font-size:12px;margin:12px 0 7px}input{width:100%;background:#0b1420;border:1px solid #2a4056;border-radius:11px;color:white;padding:13px;font:inherit;outline:none}input:focus{border-color:var(--teal)}
+button{border:0;border-radius:11px;background:var(--teal);color:#06201d;font-weight:700;padding:12px 17px;font:inherit;cursor:pointer;margin-top:14px}button.secondary{background:#26384b;color:#e9f2fb}button:disabled{opacity:.5;cursor:wait}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row button{margin-top:0}.status{font-size:12px;color:var(--muted);min-height:22px;margin-top:12px}.hidden{display:none!important}.badge-controls{display:flex;flex-direction:column;gap:6px;min-width:190px}.badge-option{display:flex;align-items:center;gap:7px;margin:2px 0;color:#cbd7e4;font-size:11px}.request{display:flex;align-items:center;justify-content:space-between;gap:16px;border:1px solid var(--line);background:#0e1926;border-radius:13px;padding:14px;margin-top:10px}.phone{font-weight:700;direction:ltr;text-align:right}.code{font:800 22px ui-monospace,monospace;letter-spacing:4px;color:#67e2cf;direction:ltr}.tag{font-size:11px;color:#b5c5d5}.danger{color:#ffb6b6}
+@media(max-width:700px){main{margin:22px auto}.grid{grid-template-columns:1fr}.wide{grid-column:auto}.card{padding:18px}}
+</style></head>
+<body><main>
+<header class="brand"><div class="mark">T</div><div><h1>ZXERGRAM · پنل مدیریت</h1><p>مدیریت حساب‌ها و کدهای ورود یک‌بارمصرف</p></div></header>
+<section id="login" class="card">
+<h2>ورود مدیر</h2><p class="hint">با حساب مدیریتی ZXERGRAM وارد شو. رمز عبور فقط برای ورود مدیر استفاده می‌شود.</p>
+<label>آدرس API</label><input id="api" type="url" placeholder="https://api.your-domain.tld" autocomplete="url">
+<label>شماره مدیر</label><input id="adminPhone" type="tel" placeholder="+98912..." dir="ltr">
+<label>رمز عبور</label><input id="adminPassword" type="password" autocomplete="current-password">
+<button id="loginBtn">ورود به پنل</button><div id="loginStatus" class="status"></div>
+</section>
+<section id="dashboard" class="hidden">
+<div class="grid">
+<article class="card"><h2>ساخت حساب کاربر</h2><p class="hint">شماره را در فهرست مجاز قرار بده. کاربر بعداً از اپ درخواست کد می‌کند.</p>
+<label>شماره تلفن کاربر</label><input id="newPhone" type="tel" placeholder="+98912..." dir="ltr">
+<label>نام نمایشی (اختیاری)</label><input id="newName" type="text" maxlength="60" placeholder="نام کاربر">
+<button id="createBtn">ایجاد حساب</button><div id="createStatus" class="status"></div>
+</article>
+<article class="card"><h2>درخواست‌های ورود</h2><p class="hint">با دریافت درخواست‌ها، کدها فقط یک‌بار نمایش داده می‌شوند. آن‌ها را فقط به صاحب همان شماره بده.</p>
+<div class="row"><button id="loadBtn">نمایش درخواست‌های جدید</button><button class="secondary" id="logoutBtn">خروج</button></div><div id="queueStatus" class="status"></div>
+</article>
+<article class="card wide"><h2>کدهای آماده تحویل</h2><div id="requests"><p class="hint">هنوز درخواستی دریافت نشده است.</p></div></article>
+<article class="card"><h2>مدیریت سطح و نقش کاربران</h2><p class="hint">با شماره یا نام نمایشی جست‌وجو کن؛ سطح را تنظیم کن و در صورت مالک بودن، مدیر جدید بساز.</p>
+<label>جست‌وجوی کاربر</label><input id="userQuery" placeholder="شماره یا نام نمایشی">
+<button id="searchUsersBtn">جست‌وجو</button><div id="userResults"></div><div id="usersStatus" class="status"></div>
+</article>
+<article class="card"><h2>ساخت رویداد و یادآور</h2><p class="hint">رویداد در اپ نمایش داده می‌شود و برای کاربران اعلان داخل برنامه ثبت می‌شود.</p>
+<label>عنوان رویداد</label><input id="eventTitle" maxlength="100">
+<label>توضیحات</label><input id="eventBody" maxlength="2000">
+<label>زمان شروع (ISO 8601)</label><input id="eventStarts" placeholder="2027-01-15T18:00:00+03:30" dir="ltr">
+<button id="createEventBtn">انتشار رویداد</button><div id="eventStatus" class="status"></div>
+</article>
+<article class="card"><h2>تنظیم کانال رسمی</h2><p class="hint">فقط مالک می‌تواند کانال اصلی را تعیین کند. شناسه‌ی UUID کانال را وارد کن.</p>
+<label>شناسه کانال</label><input id="officialChannelId" placeholder="UUID" dir="ltr">
+<button id="officialBtn">تنظیم کانال اصلی</button><div id="officialStatus" class="status"></div>
+</article>
+<article class="card"><h2>اختصاص شناسه ویژه</h2><p class="hint">مالک می‌تواند شناسه‌ی کوتاه رزروشده را به حساب فعال اختصاص دهد.</p>
+<label>شناسه (۴ تا ۳۲ کاراکتر)</label><input id="reservedUsername" maxlength="32">
+<label>شناسه کاربر (UUID)</label><input id="reservedUserId" dir="ltr">
+<button id="assignUsernameBtn">اختصاص شناسه</button><div id="usernameStatus" class="status"></div>
+</article>
+</div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let token=sessionStorage.getItem("tgmx_admin_token")||"";let refreshToken=sessionStorage.getItem("tgmx_admin_refresh")||"";let base=sessionStorage.getItem("tgmx_admin_api")||location.origin;
+$("api").value=base;
+async function call(path,options={}){
+ const url=base.replace(/\/$/,"")+path;
+ const send=auth=>fetch(url,{...options,headers:{"Content-Type":"application/json",...(auth?{Authorization:"Bearer "+auth}:{}),...(options.headers||{})}});
+ let response=await send(token);
+ if(response.status===401&&refreshToken&&!path.includes("/v1/auth/refresh")){
+  const renewed=await fetch(base.replace(/\/$/,"")+"/v1/auth/refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refreshToken})});
+  const session=await renewed.json().catch(()=>({}));
+  if(renewed.ok&&session.accessToken&&session.refreshToken){
+   token=session.accessToken;refreshToken=session.refreshToken;
+   sessionStorage.setItem("tgmx_admin_token",token);sessionStorage.setItem("tgmx_admin_refresh",refreshToken);
+   response=await send(token);
+  }else{
+   token="";refreshToken="";sessionStorage.removeItem("tgmx_admin_token");sessionStorage.removeItem("tgmx_admin_refresh");
+  }
+ }
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||"خطای ارتباط با سرور ("+response.status+")");
+ return data;
+}
+
+function showDashboard(){ $("login").classList.toggle("hidden",!!token);$("dashboard").classList.toggle("hidden",!token)}
+$("loginBtn").onclick=async()=>{base=$("api").value.trim().replace(/\/$/,"");$("loginStatus").textContent="در حال ورود...";try{const d=await call("/v1/auth/login",{method:"POST",body:JSON.stringify({phone:$("adminPhone").value.trim(),password:$("adminPassword").value})});if(!["admin","owner"].includes(d.user?.role))throw new Error("این حساب دسترسی مدیر ندارد.");currentRole=d.user.role;token=d.accessToken;refreshToken=d.refreshToken||"";sessionStorage.setItem("tgmx_admin_token",token);sessionStorage.setItem("tgmx_admin_refresh",refreshToken);sessionStorage.setItem("tgmx_admin_api",base);showDashboard();$("loginStatus").textContent=""}catch(e){$("loginStatus").textContent=e.message}};
+$("createBtn").onclick=async()=>{ $("createStatus").textContent="در حال ایجاد حساب...";try{const d=await call("/v1/admin/users",{method:"POST",body:JSON.stringify({phone:$("newPhone").value.trim(),displayName:$("newName").value.trim()})});$("createStatus").textContent="حساب ساخته شد: "+d.user.phone+" · اکنون کاربر می‌تواند درخواست کد بدهد.";$("newPhone").value="";$("newName").value=""}catch(e){$("createStatus").textContent=e.message}};
+let queueBusy=false;
+async function loadRequests(manual=false){
+ if(!token||queueBusy)return;
+ if(manual&&!confirm("کدهای جدید فقط همین یک‌بار نمایش داده می‌شوند. ادامه می‌دهی؟"))return;
+ queueBusy=true;$("queueStatus").textContent="در حال بررسی درخواست‌ها...";
+ try{const d=await call("/v1/admin/activation-requests");if(d.requests?.length){for(const item of d.requests){const box=document.createElement("div");box.className="request";const details=document.createElement("div");const phone=document.createElement("div");phone.className="phone";phone.textContent=item.phone;const meta=document.createElement("div");meta.className="tag";meta.textContent=(item.displayName||"بدون نام")+" · اعتبار تا "+new Date(item.expiresAt).toLocaleTimeString("fa-IR");details.append(phone,meta);const code=document.createElement("div");code.className="code";code.textContent=item.code;box.append(details,code);const remaining=new Date(item.expiresAt).getTime()-Date.now();if(remaining>0)setTimeout(()=>{code.textContent="منقضی شد";code.classList.remove("code")},remaining);$("requests").prepend(box)}}$("queueStatus").textContent=d.requests.length?d.requests.length+" درخواست جدید دریافت شد.":"درخواست جدیدی وجود ندارد."}
+ catch(e){$("queueStatus").textContent=e.message}
+ finally{queueBusy=false}
+}
+
+let currentRole="user";
+const ownerOnly=()=>currentRole==="owner";
+async function findUsers(){
+ $("usersStatus").textContent="در حال جست‌وجو...";
+ try{
+  const d=await call("/v1/admin/users?q="+encodeURIComponent($("userQuery").value.trim()));
+  const root=$("userResults");root.replaceChildren();
+  for(const u of d.users){
+   const box=document.createElement("div");box.className="request";
+   const info=document.createElement("div");const phone=document.createElement("div");phone.className="phone";phone.textContent=u.phone_e164;
+   const meta=document.createElement("div");meta.className="tag";meta.textContent=(u.display_name||"بدون نام")+" · "+u.role+" · "+u.status;
+   info.append(phone,meta);
+   const actions=document.createElement("div");actions.className="row";
+   const level=document.createElement("input");level.type="number";level.min="1";level.max="1000";level.value="1";level.style.width="82px";level.title="سطح کاربر";
+   const save=document.createElement("button");save.textContent="ثبت سطح";save.onclick=async()=>{try{await call("/v1/admin/users/"+u.id+"/level",{method:"PATCH",body:JSON.stringify({level:Number(level.value)})});$("usersStatus").textContent="سطح کاربر ذخیره شد."}catch(e){$("usersStatus").textContent=e.message}};
+   actions.append(level,save);
+   const xp=document.createElement("input");xp.type="number";xp.min="1";xp.max="100000";xp.placeholder="XP +";xp.style.width="82px";
+   const grantXp=document.createElement("button");grantXp.className="secondary";grantXp.textContent="افزودن XP";
+   grantXp.onclick=async()=>{try{const result=await call("/v1/admin/users/"+u.id+"/xp",{method:"POST",body:JSON.stringify({amount:Number(xp.value),reason:"Admin XP adjustment"})});$("usersStatus").textContent="XP ثبت شد؛ مجموع: "+result.totalXp;findUsers()}catch(e){$("usersStatus").textContent=e.message}};
+   const automatic=document.createElement("input");automatic.type="checkbox";automatic.checked=!u.levelLocked;automatic.style.width="auto";
+   const automaticLabel=document.createElement("label");automaticLabel.className="badge-option";automaticLabel.append(automatic,document.createTextNode("سطح‌دهی خودکار"));
+   const saveProgress=document.createElement("button");saveProgress.className="secondary";saveProgress.textContent="ذخیره پیشرفت";
+   saveProgress.onclick=async()=>{try{await call("/v1/admin/users/"+u.id+"/progression",{method:"PATCH",body:JSON.stringify({automatic:automatic.checked})});$("usersStatus").textContent="حالت پیشرفت ذخیره شد.";findUsers()}catch(e){$("usersStatus").textContent=e.message}};
+   actions.append(xp,grantXp,automaticLabel,saveProgress);
+   const badgeWrap=document.createElement("div");badgeWrap.className="badge-controls";
+   const badgeFields=[
+    ["verified","تأیید هویت ✓"],["major","میجر / چهره شناخته‌شده ★"],
+    ["official","رسمی ◆"],["creator","سازنده محتوا ✦"]
+   ];
+   const badgeState={};
+   for(const [key,labelText] of badgeFields){
+    const label=document.createElement("label");label.className="badge-option";
+    const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=!!u[key];checkbox.style.width="auto";
+    badgeState[key]=checkbox;label.append(checkbox,document.createTextNode(labelText));badgeWrap.append(label);
+   }
+   const saveBadges=document.createElement("button");saveBadges.className="secondary";saveBadges.textContent="ذخیره نشان‌ها";
+   saveBadges.onclick=async()=>{
+    try{
+     const payload={};for(const [key,checkbox] of Object.entries(badgeState))payload[key]=checkbox.checked;
+     await call("/v1/admin/users/"+u.id+"/badges",{method:"PATCH",body:JSON.stringify(payload)});
+     $("usersStatus").textContent="نشان‌های حساب ذخیره شد.";
+    }catch(e){$("usersStatus").textContent=e.message}
+   };
+   badgeWrap.append(saveBadges);actions.append(badgeWrap);
+   if(ownerOnly()&&u.role!=="owner"){
+    const role=document.createElement("select");role.innerHTML="<option value='user'>کاربر</option><option value='admin'>ادمین با دسترسی ویژه</option>";role.value=u.role;
+    const setRole=document.createElement("button");setRole.className="secondary";setRole.textContent="ثبت نقش";setRole.onclick=async()=>{try{await call("/v1/owner/users/"+u.id+"/role",{method:"PATCH",body:JSON.stringify({role:role.value})});$("usersStatus").textContent="نقش کاربر تغییر کرد؛ دسترسی‌ها به‌روز شدند.";findUsers()}catch(e){$("usersStatus").textContent=e.message}};
+    actions.append(role,setRole);
+    const delta=document.createElement("input");delta.type="number";delta.placeholder="Stars ±";delta.style.width="90px";
+    const grant=document.createElement("button");grant.textContent="ارسال Stars";grant.onclick=async()=>{try{await call("/v1/admin/users/"+u.id+"/stars",{method:"POST",body:JSON.stringify({delta:Number(delta.value),reason:"Owner-issued Stars grant"})});$("usersStatus").textContent="Stars ثبت شد."}catch(e){$("usersStatus").textContent=e.message}};
+    actions.append(delta,grant);
+   }
+   box.append(info,actions);root.append(box);
+  }
+  $("usersStatus").textContent=d.users.length+" کاربر پیدا شد.";
+ }catch(e){$("usersStatus").textContent=e.message}
+}
+$("searchUsersBtn").onclick=findUsers;
+$("createEventBtn").onclick=async()=>{try{await call("/v1/admin/events",{method:"POST",body:JSON.stringify({title:$("eventTitle").value.trim(),body:$("eventBody").value.trim(),startsAt:$("eventStarts").value.trim()})});$("eventStatus").textContent="رویداد منتشر شد."}catch(e){$("eventStatus").textContent=e.message}};
+$("officialBtn").onclick=async()=>{if(!ownerOnly()){ $("officialStatus").textContent="فقط مالک مجاز است.";return}try{await call("/v1/owner/channels/"+$("officialChannelId").value.trim()+"/official",{method:"POST",body:"{}"});$("officialStatus").textContent="کانال رسمی تنظیم شد."}catch(e){$("officialStatus").textContent=e.message}};
+$("assignUsernameBtn").onclick=async()=>{if(!ownerOnly()){ $("usernameStatus").textContent="فقط مالک مجاز است.";return}try{await call("/v1/owner/usernames/assign",{method:"POST",body:JSON.stringify({username:$("reservedUsername").value.trim(),userId:$("reservedUserId").value.trim()})});$("usernameStatus").textContent="شناسه اختصاص داده شد."}catch(e){$("usernameStatus").textContent=e.message}};
+$("loadBtn").onclick=()=>loadRequests(true);
+$("logoutBtn").onclick=async()=>{if(refreshToken){try{await fetch(base.replace(/\/$/,"")+"/v1/auth/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refreshToken})})}catch{}}token="";refreshToken="";sessionStorage.removeItem("tgmx_admin_token");sessionStorage.removeItem("tgmx_admin_refresh");showDashboard()};
+showDashboard();
+if(token){call("/v1/me").then(u=>{currentRole=u.role||"user"}).catch(()=>{});}
+setInterval(()=>loadRequests(false),8000);
+</script></body></html>

@@ -1,0 +1,54 @@
+name: ZXERGRAM deployment checks
+
+on:
+  push:
+    paths:
+      - "compose.yaml"
+      - "deploy/**"
+      - "apps/api/**"
+      - "apps/admin-panel/**"
+      - "scripts/check-admin-panel.mjs"
+      - ".github/workflows/deploy-ci.yml"
+  pull_request:
+    paths:
+      - "compose.yaml"
+      - "deploy/**"
+      - "apps/api/**"
+      - "apps/admin-panel/**"
+      - "scripts/check-admin-panel.mjs"
+      - ".github/workflows/deploy-ci.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deployment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate admin panel JavaScript
+        run: node scripts/check-admin-panel.mjs
+      - name: Validate Compose configuration
+        run: |
+          cat > .env <<'EOF'
+          ZXERGRAM_DOMAIN=messenger.example.test
+          POSTGRES_USER=zxergram
+          POSTGRES_PASSWORD=ci-uri-safe-password-12345
+          POSTGRES_DB=zxergram
+          MINIO_ROOT_USER=zxergramci
+          MINIO_ROOT_PASSWORD=ci-storage-password-12345
+          JWT_SECRET=ci-only-secret-not-for-production-32-bytes-minimum
+          TGMX_ADMIN_PHONE=+491234567890
+          TGMX_ADMIN_PASSWORD=ci-only-admin-password-12345
+          TGMX_ADMIN_NAME=CI Admin
+          EOF
+          docker compose config --quiet
+      - name: Build deployment images
+        run: docker compose build api web
