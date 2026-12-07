@@ -131,6 +131,8 @@ def main() -> int:
             "ZXERGRAM dialog row must not depend on Telegram protocol models")
     require('implementation(project(":TMessagesProj"))' in module_gradle,
             "Adapter must compile against the pinned Telegram Android UI module")
+    require('androidx.recyclerview:recyclerview:' in module_gradle,
+            "Adapter must declare AndroidX RecyclerView types exposed by Telegram RecyclerListView")
     require("TLRPC." not in host and "ConnectionsManager" not in host,
             "ZXERGRAM host must not create Telegram account or protocol objects")
     require("return@execute" not in host, "Ambiguous nested execute return label in native host")
