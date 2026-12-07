@@ -43,7 +43,7 @@ export const mediaRoutes: FastifyPluginAsync<MediaOptions> = async (app, { pool,
       );
       if (!membership.rowCount) return reply.code(404).send({ error: "conversation_not_found" });
       const id = randomUUID();
-      const safeName = request.body.filename.replace(/[\\/\\\0-\\x1f]/g, "_").slice(0, 180);
+      const safeName = request.body.filename.replace(/[\\/]/g, "_").replace(/[\\u0000-\\u001f]/g, "_").slice(0, 180);
       const objectKey = `private/${request.body.conversationId}/${id}`;
       await pool.query(
         `INSERT INTO media_assets(id, conversation_id, uploader_id, object_key, original_name, content_type, size_bytes)
