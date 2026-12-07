@@ -74,16 +74,16 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 ## Current implementation status
 
 - [x] API foundation and PostgreSQL model.
-- [x] Administrator-provisioned activation and password setup foundation.
+- [x] Administrator-provisioned activation, password setup, and rotating 30-day refresh sessions with reuse detection.
 - [x] Authenticated direct/group conversation and message endpoints.
 - [x] Initial WebSocket message notifications (single-process prototype delivery).
 - [x] Message edit (15-minute window), soft-delete, emoji reactions, and per-conversation read cursors.
 - [x] Android prototype controls for group creation, message edit/delete, reactions, and read marking.
 - [x] Username/vanity-number inventory and marketplace ownership ledger foundation.
-- [x] Initial Android Compose prototype for activation, conversations, editable profile, Stars, Premium, gift ownership, and admin tools.
+- [x] Initial Android Compose prototype for activation, encrypted Android Keystore session storage, editable profile, direct/group chats, message editing/deletion/reactions, read cursors, Stars, Premium, gift ownership, and admin tools.
 - [x] Admin endpoints for account provisioning/status, Stars ledger adjustments, gift catalog, Premium plans, marketplace inventory, and order review.
 - [ ] Telegram-Android-derived TGMX client migration and independent transport/domain layer.
-- [ ] Media upload/download authorization, push notifications, refresh-token rotation, durable realtime, read-receipt display, and production hardening.
+- [ ] Media upload/download authorization, push notifications, durable realtime, read-receipt display, and production hardening.
 - [ ] Gift purchase/upgrade UX and server-side transaction workflows.
 - [ ] Payment-provider integration (disabled pending review).
 
