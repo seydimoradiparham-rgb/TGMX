@@ -201,6 +201,11 @@ def main() -> int:
     require("stickerGateway.installedPacks(token) + stickerGateway.myPacks(token)" in host and
             ".distinctBy { it.id }" in host,
             "Sticker picker must include both installed packs and the current user's own packs")
+    require("showPublicStickerPacks()" in host and "loadPublicStickerPacks(" in host and
+            "stickerGateway.search(token, query)" in host and
+            "stickerGateway.install(token, pack.id)" in host and
+            "stickerGateway.uninstall(token, pack.id)" in host,
+            "Native sticker manager must support public-pack discovery and install/uninstall")
     require("application/x-tgsticker" in stickers and
             "stickerGateway.publish(" in host and "stickerGateway.myPacks(" in host,
             "TGS sticker upload, listing and publishing must be wired")
