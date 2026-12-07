@@ -18,6 +18,7 @@ DIALOG_ROW = ADAPTER / "host/ZxergramDialogRow.kt"
 AUTH = ADAPTER / "auth/ZxergramAuthGateway.kt"
 MESSAGING = ADAPTER / "messaging/ZxergramMessagingGateway.kt"
 REALTIME = ADAPTER / "messaging/ZxergramRealtimeGateway.kt"
+MEDIA = ADAPTER / "messaging/ZxergramMediaGateway.kt"
 MANIFEST = ROOT / "apps/telegram-android-adapter/src/main/AndroidManifest.xml"
 MODULE_GRADLE = ROOT / "apps/telegram-android-adapter/build.gradle.kts"
 
@@ -35,6 +36,7 @@ def main() -> int:
         "auth gateway": AUTH,
         "messaging gateway": MESSAGING,
         "realtime gateway": REALTIME,
+        "private media gateway": MEDIA,
         "adapter manifest": MANIFEST,
         "adapter Gradle module": MODULE_GRADLE,
     }
@@ -47,6 +49,7 @@ def main() -> int:
     auth = AUTH.read_text(encoding="utf-8")
     messaging = MESSAGING.read_text(encoding="utf-8")
     realtime = REALTIME.read_text(encoding="utf-8")
+    media = MEDIA.read_text(encoding="utf-8")
     manifest = MANIFEST.read_text(encoding="utf-8")
     module_gradle = MODULE_GRADLE.read_text(encoding="utf-8")
 
@@ -155,6 +158,25 @@ def main() -> int:
             "val replyToId = activeReplyTarget?.id" in host and
             "replyToId" in host,
             "Native chat must support reply-to-message using the ZXERGRAM API reply target")
+    media_routes = [
+        "/v1/media/upload-intents",
+        "/v1/media/$mediaId/complete",
+        "/v1/conversations/$conversationId/messages/$messageId/attachments",
+        "/v1/conversations/$conversationId/media/$mediaId/url",
+    ]
+    for route in media_routes:
+        require(route in media, f"Private media gateway route missing: {route}")
+    require("ZxergramMediaGateway" in host and "Intent.ACTION_OPEN_DOCUMENT" in host and
+            "uploadSelectedAttachment(" in host,
+            "Native chat must expose a document picker for private attachments")
+    require("mediaGateway.upload(" in host and "mediaGateway.attachToMessage(" in host and
+            "mediaGateway.downloadUrl(" in host,
+            "Private attachment upload, attach, and download flows must be wired")
+    require("uploadUrl.startsWith(\"https://\"" in media and
+            "url.startsWith(\"https://\"" in media,
+            "Signed private media URLs must require HTTPS")
+    require("Authorization" in media and "objectClient.newCall(uploadBuilder.build())" in media,
+            "Only the ZXERGRAM API receives the bearer token; object storage gets the signed URL")
     imports = re.findall(r"^import ([\w.]+)$", host, flags=re.MULTILINE)
     require(len(imports) == len(set(imports)), "Duplicate import in native host")
 
