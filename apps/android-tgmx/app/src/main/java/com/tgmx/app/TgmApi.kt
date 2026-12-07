@@ -21,6 +21,8 @@ data class TgmMessage(val id: String, val senderId: String, val body: String, va
 data class TgmReaction(val emoji: String, val count: Int, val reactedByMe: Boolean)
 data class TgmChannel(val id: String, val title: String, val slug: String, val description: String, val memberCount: Int)
 data class TgmProfile(val id: String, val phone: String, val displayName: String, val username: String?, val bio: String)
+data class TgmNotification(val id: String, val kind: String, val title: String, val body: String, val read: Boolean)
+data class TgmEvent(val id: String, val title: String, val body: String, val startsAt: String, val reminderSet: Boolean)
 
 class TgmApi(baseUrl: String) {
     private val base = baseUrl.trimEnd('/') + "/"
@@ -225,6 +227,45 @@ class TgmApi(baseUrl: String) {
         val id = result.optString("conversationId").takeIf(String::isNotBlank)
             ?: throw IOException("عضویت در کانال انجام نشد")
         return id to (result.optString("role") in setOf("owner", "moderator"))
+    }
+
+    fun notifications(token: String): List<TgmNotification> {
+        val array = get("v1/me/notifications", token).optJSONArray("notifications") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let {
+            TgmNotification(it.optString("id"), it.optString("kind"), it.optString("title"),
+                it.optString("body"), it.optString("readAt").isNotBlank())
+        } }
+    }
+
+    fun markNotificationRead(token: String, id: String) {
+        val request = Request.Builder().url(base + "v1/me/notifications/" + id + "/read")
+            .patch("{}".toRequestBody(jsonType))
+            .header("Accept", "application/json").header("Authorization", "Bearer $token").build()
+        execute(request)
+    }
+
+    fun events(token: String): List<TgmEvent> {
+        val array = get("v1/events", token).optJSONArray("events") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let {
+            TgmEvent(it.optString("id"), it.optString("title"), it.optString("body"),
+                it.optString("startsAt"), it.optBoolean("reminderSet"))
+        } }
+    }
+
+    fun setEventReminder(token: String, id: String) {
+        post("v1/events/" + id + "/reminder", JSONObject(), token)
+    }
+
+    fun officialChannel(token: String): TgmChannel {
+        val c = get("v1/channels/official", token).optJSONObject("channel")
+            ?: throw IOException("کانال رسمی تنظیم نشده است")
+        return TgmChannel(c.optString("id"), c.optString("title"), c.optString("slug"), c.optString("description"), 0)
+    }
+
+    fun joinOfficialChannel(token: String): Pair<TgmChannel, Boolean> {
+        val channel = officialChannel(token)
+        val result = post("v1/channels/" + channel.slug + "/join", JSONObject(), token)
+        return channel to (result.optString("role") in setOf("owner", "moderator"))
     }
 
     fun me(token: String): TgmUser = get("v1/me", token).toTgmUser()
