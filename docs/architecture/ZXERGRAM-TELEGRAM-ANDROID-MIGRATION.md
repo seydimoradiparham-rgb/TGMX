@@ -84,3 +84,10 @@ The migration branch now contains reproducible groundwork and an explicit ZXERGR
 The migration branch now includes `apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/auth/ZxergramAuthGateway.kt`. It implements the initial ZXERGRAM HTTP authentication calls (request code, verify code, refresh, logout), enforces HTTPS and input validation, and delegates encrypted token persistence to a `SessionStore` abstraction. Its API field-name assumptions and integration gates are documented in `apps/telegram-android-adapter/README.md`.
 
 This is a service-layer implementation only. It is not yet a Gradle-integrated module, is not wired to upstream `LoginActivity` or `UserConfig`, and does not establish that Telegram networking has been removed. The next required steps are to verify the exact Fastify request/response schemas, add Android Keystore-backed `SessionStore` and tests, then integrate the gateway into the upstream account/session lifecycle without changing the existing UI.
+
+
+## Adapter staged into the actual upstream build
+
+The branding overlay now copies `apps/telegram-android-adapter` into the pinned Telegram Android checkout as `ZXERGRAMAdapter`, includes it in upstream `settings.gradle`, and adds it as a dependency of `TMessagesProj_App`. The adapter library uses minSdk 23 to remain compatible with the upstream app's current minimum API level. This means the upstream compile-only CI target now attempts to compile the adapter in the same Gradle build as the preserved Telegram Android app, rather than only compiling it as a separate prototype dependency.
+
+This is still **build integration, not runtime integration**: upstream `LoginActivity` and `UserConfig` are unchanged, the login UI still uses Telegram's own auth/network path, and the adapter is not yet invoked by the upstream application. The workflow must pass before this integration is considered build-verified.
