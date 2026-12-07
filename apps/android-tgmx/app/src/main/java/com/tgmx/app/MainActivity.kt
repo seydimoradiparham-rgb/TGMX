@@ -1184,7 +1184,7 @@ private fun GiftCollectionDialog(api: TgmApi, token: String, onDismiss: () -> Un
 private fun ZestickerManagerDialog(api: TgmApi, token: String, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var packs by remember { mutableStateOf<List<TgmStickerPack>>(emptyList()) }
+    var packs by remember { mutableStateOf<List<TgmStickerPack>>(emptyList()) }\n    var publicPacks by remember { mutableStateOf<List<TgmStickerPack>>(emptyList()) }
     var title by remember { mutableStateOf("") }
     var shortName by remember { mutableStateOf("") }
     var selectedPackId by remember { mutableStateOf<String?>(null) }
@@ -1193,7 +1193,7 @@ private fun ZestickerManagerDialog(api: TgmApi, token: String, onDismiss: () -> 
 
     fun reload() {
         scope.launch {
-            try { packs = withContext(Dispatchers.IO) { api.myStickerPacks(token) } }
+            try {\n                val result = withContext(Dispatchers.IO) { api.myStickerPacks(token) to api.publicStickerPacks(token) }\n                packs = result.first; publicPacks = result.second\n            }
             catch (e: Exception) { error = e.message ?: "دریافت پک‌ها ناموفق بود." }
         }
     }
@@ -1296,6 +1296,28 @@ private fun ZestickerManagerDialog(api: TgmApi, token: String, onDismiss: () -> 
                                 }
                             }
                         }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Text("پک‌های عمومی", color = Color(0xFF67D5C2), fontWeight = FontWeight.Bold)
+                if (publicPacks.isEmpty()) Text("فعلاً پک عمومی منتشرشده‌ای وجود ندارد.", color = Color(0xFF91A4B9), fontSize = 12.sp)
+                publicPacks.filter { item -> packs.none { it.id == item.id } }.forEach { pack ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(pack.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("@${pack.shortName} · ${pack.stickerCount} استیکر", color = Color(0xFF91A4B9), fontSize = 10.sp)
+                        }
+                        OutlinedButton(enabled = !busy, onClick = {
+                            scope.launch {
+                                busy = true
+                                try { withContext(Dispatchers.IO) { api.installStickerPack(token, pack.id) }; reload() }
+                                catch (e: Exception) { error = e.message ?: "نصب پک ناموفق بود." }
+                                finally { busy = false }
+                            }
+                        }) { Text("نصب") }
                     }
                 }
                 Text("فرمت‌های استیکر: PNG، JPG، WebP و TGS. GIF قابلیت جداگانه‌ای است.",
