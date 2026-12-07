@@ -18,6 +18,15 @@ export const communityRoutes: FastifyPluginAsync<CommunityOptions> = async (app,
     async (request, reply) => {
       const { displayName, username, bio, avatarUrl } = request.body;
       try {
+        if (username) {
+          const reserved = await pool.query<{ assigned_user_id: string | null }>(
+            "SELECT assigned_user_id FROM reserved_usernames WHERE lower(username) = lower($1)",
+            [username.trim()]
+          );
+          if (reserved.rowCount && reserved.rows[0]!.assigned_user_id !== request.user.sub) {
+            return reply.code(403).send({ error: "username_reserved" });
+          }
+        }
         const result = await pool.query(
           `UPDATE users SET
              display_name = COALESCE($2, display_name),
@@ -139,8 +148,8 @@ export const communityRoutes: FastifyPluginAsync<CommunityOptions> = async (app,
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      const found = await client.query<{ conversation_id: string; visibility: string }>(
-        "SELECT conversation_id, visibility FROM channel_details WHERE slug = $1 FOR UPDATE",
+      const found = await client.query<{ conversation_id: string; visibility: string; is_official: boolean }>(
+        "SELECT conversation_id, visibility, is_official FROM channel_details WHERE slug = $1 FOR UPDATE",
         [request.params.slug]
       );
       const channel = found.rows[0];
@@ -148,9 +157,29 @@ export const communityRoutes: FastifyPluginAsync<CommunityOptions> = async (app,
         await client.query("ROLLBACK");
         return reply.code(404).send({ error: "public_channel_not_found" });
       }
-      await client.query("INSERT INTO conversation_members (conversation_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [channel.conversation_id, request.user.sub]);
+      const joined = await client.query(
+        "INSERT INTO conversation_members (conversation_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING user_id",
+        [channel.conversation_id, request.user.sub]
+      );
       await client.query("INSERT INTO channel_members (conversation_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [channel.conversation_id, request.user.sub]);
       await client.query("COMMIT");
+      if (joined.rowCount) {
+        if (channel.is_official) {
+          await client.query(
+            `INSERT INTO app_notifications(user_id, kind, title, body, payload)
+             VALUES ($1, 'channel_join', 'به کانال رسمی خوش آمدی', 'عضویت شما در کانال رسمی ثبت شد', jsonb_build_object('conversationId', $2))`,
+            [request.user.sub, channel.conversation_id]
+          );
+        }
+        await client.query(
+          `INSERT INTO app_notifications(user_id, kind, title, body, payload)
+           SELECT cm.user_id, 'channel_join', 'عضو جدید در کانال', 'یک کاربر جدید به کانال شما پیوست',
+                  jsonb_build_object('conversationId', $1, 'newMemberId', $2)
+           FROM channel_members cm
+           WHERE cm.conversation_id = $1 AND cm.role IN ('owner', 'moderator') AND cm.user_id <> $2`,
+          [channel.conversation_id, request.user.sub]
+        );
+      }
       const membership = await client.query<{ role: string }>(
         "SELECT role FROM channel_members WHERE conversation_id = $1 AND user_id = $2",
         [channel.conversation_id, request.user.sub]
