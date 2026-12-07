@@ -18,6 +18,7 @@ DIALOG_ROW = ADAPTER / "host/ZxergramDialogRow.kt"
 AUTH = ADAPTER / "auth/ZxergramAuthGateway.kt"
 MESSAGING = ADAPTER / "messaging/ZxergramMessagingGateway.kt"
 REALTIME = ADAPTER / "messaging/ZxergramRealtimeGateway.kt"
+STICKERS = ADAPTER / "messaging/ZxergramStickerGateway.kt"
 MEDIA = ADAPTER / "messaging/ZxergramMediaGateway.kt"
 MANIFEST = ROOT / "apps/telegram-android-adapter/src/main/AndroidManifest.xml"
 MODULE_GRADLE = ROOT / "apps/telegram-android-adapter/build.gradle.kts"
@@ -36,6 +37,7 @@ def main() -> int:
         "auth gateway": AUTH,
         "messaging gateway": MESSAGING,
         "realtime gateway": REALTIME,
+        "sticker gateway": STICKERS,
         "private media gateway": MEDIA,
         "adapter manifest": MANIFEST,
         "adapter Gradle module": MODULE_GRADLE,
@@ -49,6 +51,7 @@ def main() -> int:
     auth = AUTH.read_text(encoding="utf-8")
     messaging = MESSAGING.read_text(encoding="utf-8")
     realtime = REALTIME.read_text(encoding="utf-8")
+    stickers = STICKERS.read_text(encoding="utf-8")
     media = MEDIA.read_text(encoding="utf-8")
     manifest = MANIFEST.read_text(encoding="utf-8")
     module_gradle = MODULE_GRADLE.read_text(encoding="utf-8")
@@ -183,6 +186,26 @@ def main() -> int:
     require("mediaGateway.upload(" in host and "mediaGateway.attachToMessage(" in host and
             "mediaGateway.downloadUrl(" in host,
             "Private attachment upload, attach, and download flows must be wired")
+    sticker_routes = [
+        "/v1/sticker-packs",
+        "/v1/me/sticker-packs",
+        "/v1/sticker-packs/$packId/upload-intents",
+        "/v1/stickers/$stickerId/complete",
+        "/v1/sticker-packs/$packId/publish",
+        "/v1/sticker-packs/$packId/install",
+        "/v1/stickers/$stickerId/url",
+    ]
+    for route in sticker_routes:
+        require(route in stickers, f"Native sticker gateway route missing: {route}")
+    require("ZxergramStickerGateway" in host and "showStickerPacks()" in host and
+            "promptCreateStickerPack()" in host and "uploadSelectedTgs(" in host,
+            "Native host must expose sticker pack creation and TGS upload")
+    require("application/x-tgsticker" in stickers and
+            "stickerGateway.publish(" in host and "stickerGateway.myPacks(" in host,
+            "TGS sticker upload, listing and publishing must be wired")
+    require("uploadUrl.startsWith(\\"https://\\"") in stickers and
+            "stickerDownloadUrl(" in stickers,
+            "Sticker object storage must use signed HTTPS URLs")
     require("DownloadManager.Request" in host and
             "VISIBILITY_VISIBLE_NOTIFY_COMPLETED" in host,
             "Private attachment downloads must use Android's visible download manager")
