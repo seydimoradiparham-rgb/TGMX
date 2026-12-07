@@ -88,16 +88,28 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [x] Native TGMX gift catalog, user ownership, admin grants, selectable upgrade options, separate upgrade prices, and transactional Stars ledger deductions.
 - [x] Gift acquisition and upgrade idempotency; preview returns exact model/backdrop/symbol before confirmation.
 - [x] Message editing and sender-only soft deletion with realtime update events.
+- [x] Native channel role-aware posting permissions, channel discovery, and official-channel membership notifications.
+- [x] Owner/admin role model, manually assigned account levels, unlimited Stars/Premium privileges, and owner-only Stars ledger issuance.
+- [x] Owner controls for appointing admins, reserving/assigning special usernames, and selecting the official channel.
+- [x] In-app event announcements, event reminders, and notification inbox; a scheduled reminder dispatcher is available.
+- [x] Gift transfers between users with transactional ownership updates and recipient notifications.
+- [x] Android UI for message edit/delete/reactions, events/reminders, notifications, official channel entry, account levels, and gift transfers.
 - [x] Standalone Android app with Persian RTL phone + admin-relayed TGMX one-time-code sign-in and Android Keystore-protected access-token storage.
 - [x] Admin panel for provisioning allowed phone numbers and one-time retrieval of requested TGMX login codes.
 - [x] Member-scoped conversation inbox endpoint and initial Android direct-chat UI (conversation list, contact search, message history, send).
 - [x] Android debug-build workflow added; build result pending CI.
 - [ ] Replace Telegram-specific authentication, MTProto/API networking, synchronization, media, and push with TGMX-owned modules.
 - [ ] Integrate TGMX gift collection and reveal animation into the migrated Android UI.
-- [ ] Media upload/download authorization, push notifications, refresh-token rotation, durable realtime, and production hardening.
+- [ ] Secure media upload/download and attachment previews.
+- [ ] Device-local alarms and real push notifications (FCM token registration/provider setup).
+- [ ] Voice messages, audio/video calls, and WebRTC infrastructure.
+- [ ] Sticker packs, animated media, contact sync, and richer group/channel moderation UI.
+- [ ] Automatic XP/level progression, premium feature gating, and complete owner/admin dashboard workflows.
+- [ ] Refresh-token rotation, durable realtime, rate-limit/abuse controls, monitoring, backups, and production hardening.
+- [ ] Full migration of the Telegram-derived Android UI to TGMX-owned auth/networking/domain layers.
 - [ ] Payment-provider integration (disabled pending provider, legal, policy, and age-safety review).
 
-The checked items describe the current prototype/foundation, not production readiness. Do not deploy publicly until the outstanding security, reliability, privacy, and operational work is completed.
+The checked items describe the current prototype/foundation, not production readiness. See [platform roles, events, reminders, and gifts](docs/product/platform-roles-events-and-gifts.md) for owner bootstrap, internal Stars limitations, and reminder scheduling details. Do not deploy publicly until the outstanding security, reliability, privacy, and operational work is completed.
 
 ## Security
 
