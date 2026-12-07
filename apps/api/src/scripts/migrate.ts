@@ -14,7 +14,8 @@ const migrations = [
   { id: "004_marketplace_premium", file: new URL("../../db/migrations/004_marketplace_premium.sql", import.meta.url) },
   { id: "005_tgmx_stars", file: new URL("../../db/migrations/005_tgmx_stars.sql", import.meta.url) },
   { id: "006_gift_economy", file: new URL("../../db/migrations/006_gift_economy.sql", import.meta.url) },
-  { id: "007_gift_upgrade_state", file: new URL("../../db/migrations/007_gift_upgrade_state.sql", import.meta.url) }
+  { id: "007_gift_upgrade_state", file: new URL("../../db/migrations/007_gift_upgrade_state.sql", import.meta.url) },
+  { id: "008_message_edit_state", file: new URL("../../db/migrations/008_message_edit_state.sql", import.meta.url) }
 ];
 
 try {
