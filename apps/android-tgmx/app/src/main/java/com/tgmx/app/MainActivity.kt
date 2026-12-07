@@ -235,6 +235,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     var showProfile by remember { mutableStateOf(false) }
     var showNotifications by remember { mutableStateOf(false) }
     var showEvents by remember { mutableStateOf(false) }
+    var showGifts by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun refreshInbox() {
@@ -411,6 +412,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                 TextButton(onClick = { showChannels = true }) { Text("کانال‌ها") }
                 TextButton(onClick = { showNotifications = true }) { Text("اعلان‌ها") }
                 TextButton(onClick = { showEvents = true }) { Text("رویدادها") }
+                TextButton(onClick = { showGifts = true }) { Text("گیفت‌های من") }
                 TextButton(onClick = {
                     scope.launch {
                         try {
@@ -474,6 +476,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
         if (showProfile) ProfileDialog(api, token, me, onDismiss = { showProfile = false })
         if (showNotifications) NotificationsDialog(api, token, onDismiss = { showNotifications = false })
         if (showEvents) EventsDialog(api, token, onDismiss = { showEvents = false })
+        if (showGifts) GiftCollectionDialog(api, token, onDismiss = { showGifts = false })
     }
 }
 
@@ -779,6 +782,70 @@ private fun EventsDialog(api: TgmApi, token: String, onDismiss: () -> Unit) {
                             }) { Text(if (event.reminderSet) "یادآور فعال است" else "یادآوری در زمان رویداد") }
                             Divider()
                         }
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } })
+}
+
+@Composable
+private fun GiftCollectionDialog(api: TgmApi, token: String, onDismiss: () -> Unit) {
+    var gifts by remember { mutableStateOf<List<TgmGift>>(emptyList()) }
+    var query by remember { mutableStateOf("") }
+    var contacts by remember { mutableStateOf<List<TgmContact>>(emptyList()) }
+    var selectedRecipient by remember { mutableStateOf<TgmContact?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(token) {
+        try { gifts = withContext(Dispatchers.IO) { api.myGifts(token) } }
+        catch (e: Exception) { error = e.message ?: "دریافت گیفت‌ها ناموفق بود." }
+        finally { loading = false }
+    }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("مجموعه گیفت‌های من") },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (error != null) Text(error!!, color = Color(0xFFFF8D8D), fontSize = 12.sp)
+                if (gifts.isEmpty() && !loading) Text("هنوز گیفتی نداری.", color = Color(0xFF9BA9BA))
+                LazyColumn(Modifier.weight(1f, fill = false)) {
+                    items(gifts, key = { it.id }) { gift ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                            Text("${gift.title} · #${gift.serialNumber}", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            if (selectedRecipient != null) {
+                                TextButton(enabled = !busy, onClick = {
+                                    busy = true
+                                    scope.launch {
+                                        try {
+                                            withContext(Dispatchers.IO) { api.transferGift(token, gift.id, selectedRecipient!!.id) }
+                                            gifts = withContext(Dispatchers.IO) { api.myGifts(token) }
+                                            error = "گیفت برای ${selectedRecipient!!.displayName} ارسال شد."
+                                        } catch (e: Exception) { error = e.message ?: "ارسال گیفت ناموفق بود." }
+                                        finally { busy = false }
+                                    }
+                                }) { Text("ارسال به ${selectedRecipient!!.displayName}") }
+                            }
+                            Divider()
+                        }
+                    }
+                }
+                Text("ارسال هدیه به کاربر", color = Color.White, fontWeight = FontWeight.Bold)
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("نام کاربری یا نام") }, singleLine = true)
+                Row {
+                    TextButton(enabled = !busy && query.trim().length >= 2, onClick = {
+                        busy = true
+                        scope.launch {
+                            try { contacts = withContext(Dispatchers.IO) { api.searchUsers(token, query.trim()) }; error = null }
+                            catch (e: Exception) { error = e.message }
+                            finally { busy = false }
+                        }
+                    }) { Text("جست‌وجو") }
+                    if (selectedRecipient != null) TextButton(onClick = { selectedRecipient = null }) { Text("تغییر گیرنده") }
+                }
+                contacts.forEach { contact ->
+                    TextButton(onClick = { selectedRecipient = contact }, modifier = Modifier.fillMaxWidth()) {
+                        Text((if (selectedRecipient?.id == contact.id) "✓ " else "") + contact.displayName + (contact.username?.let { " · @$it" } ?: ""))
                     }
                 }
             }
