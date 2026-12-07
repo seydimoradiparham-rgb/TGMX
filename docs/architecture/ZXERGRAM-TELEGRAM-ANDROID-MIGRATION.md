@@ -182,3 +182,10 @@ The independent host now authenticates a WSS connection to `GET /v1/realtime` af
 The adapter Gradle module now depends on the pinned upstream `:TMessagesProj` project, and `ZxergramNativeHostActivity` uses Telegram's own `org.telegram.ui.ActionBar.ActionBar` for the inbox, chat, new-conversation and configuration/error headers. This is a real upstream UI widget, not a Compose imitation. The screen data, authentication and navigation remain ZXERGRAM-owned; the host does not create `TLRPC` users or initialize `ConnectionsManager`.
 
 This is only the first visual integration slice. The list rows, message timeline, composer, contextual menus, gestures and navigation still use the temporary host implementation and must be replaced with their upstream UI equivalents in staged work. The upstream `DialogCell` itself accepts `TLRPC.Dialog` / `MessageObject`, so it cannot safely be fed fabricated Telegram models; a ZXERGRAM-native row adapter using the same upstream theme, avatar and layout primitives is required.
+
+
+## ZXERGRAM-native inbox row using upstream Telegram UI primitives
+
+The native host now renders conversation entries with `ZxergramDialogRow`. This row is owned by ZXERGRAM and consumes only the ZXERGRAM conversation title, preview and stable identifier. Its avatar is rendered by the pinned upstream `AvatarDrawable`, and its pressed state uses Telegram's `Theme.createSelectorDrawable`. The row does not construct or depend on `TLRPC`, `MessageObject`, or Telegram's `DialogCell`.
+
+This preserves the visual language and actual upstream avatar/selection primitives without inventing Telegram account models. It is an incremental adapter, not yet a pixel-identical replacement for `DialogCell`: unread counters, message status, timestamps, swipe actions, context menus and the complete native dialog-list behavior still need to be migrated to ZXERGRAM-owned state.
