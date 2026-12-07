@@ -1,7 +1,12 @@
 package com.tgmx.app
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -237,6 +243,44 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     var showEvents by remember { mutableStateOf(false) }
     var showGifts by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        val active = selected
+        if (uri != null && active != null) {
+            scope.launch {
+                loading = true
+                try {
+                    val uploaded = withContext(Dispatchers.IO) {
+                        val resolver = context.contentResolver
+                        val mime = resolver.getType(uri) ?: throw IllegalArgumentException("نوع فایل قابل تشخیص نیست.")
+                        var filename = "attachment"
+                        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) {
+                                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                if (index >= 0) filename = cursor.getString(index) ?: filename
+                            }
+                        }
+                        val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: throw IllegalArgumentException("خواندن فایل ممکن نشد.")
+                        if (bytes.isEmpty() || bytes.size > 25 * 1024 * 1024) {
+                            throw IllegalArgumentException("حجم فایل باید حداکثر ۲۵ مگابایت باشد.")
+                        }
+                        Triple(filename, mime, bytes)
+                    }
+                    val (mediaId, uploadUrl) = withContext(Dispatchers.IO) {
+                        api.createMediaUploadIntent(token, active.id, uploaded.first, uploaded.second, uploaded.third.size.toLong())
+                    }
+                    withContext(Dispatchers.IO) { api.uploadPresigned(uploadUrl, uploaded.third, uploaded.second) }
+                    withContext(Dispatchers.IO) { api.completeMediaUpload(token, mediaId) }
+                    val messageId = withContext(Dispatchers.IO) { api.sendMessage(token, active.id, "📎 ${uploaded.first}") }
+                    withContext(Dispatchers.IO) { api.attachMedia(token, active.id, messageId, mediaId) }
+                    messages = withContext(Dispatchers.IO) { api.messages(token, active.id) }
+                    refreshInbox()
+                } catch (e: Exception) { error = e.message ?: "ارسال فایل ناموفق بود." }
+                finally { loading = false }
+            }
+        }
+    }
 
     fun refreshInbox() {
         scope.launch {
@@ -331,6 +375,20 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                         ) {
                             Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                 Text(message.body, color = Color.White)
+                                message.attachments.forEach { attachment ->
+                                    TextButton(onClick = {
+                                        scope.launch {
+                                            try {
+                                                val url = withContext(Dispatchers.IO) {
+                                                    api.mediaDownloadUrl(token, selected!!.id, attachment.id)
+                                                }
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                            } catch (e: Exception) { error = e.message ?: "دریافت فایل ناموفق بود." }
+                                        }
+                                    }, contentPadding = PaddingValues(0.dp)) {
+                                        Text("📎 ${attachment.filename}", color = Color(0xFF8C9EFF), fontSize = 12.sp)
+                                    }
+                                }
                                 if (message.editedAt != null) Text("ویرایش‌شده", color = Color(0xFF9BA9BA), fontSize = 10.sp)
                             }
                         }
@@ -367,6 +425,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                     fontSize = 13.sp)
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { attachmentPicker.launch("*/*") }) { Text("پیوست") }
                     OutlinedTextField(draft, { draft = it }, Modifier.weight(1f),
                         placeholder = { Text(if (selected!!.kind == "channel") "پست جدید..." else "پیام بنویس...") }, maxLines = 4)
                     Spacer(Modifier.width(8.dp))
