@@ -199,7 +199,7 @@ Private attachment support is now wired end-to-end at the API boundary:
 - Android's document picker accepts the backend's supported image, video and audio types up to 25 MB.
 - The API issues a short-lived signed object-storage upload URL. The bearer token is sent only to the ZXERGRAM API, never to object storage.
 - The app uploads the bytes with the required content type, completes the media intent, sends a message and attaches the uploaded media ID.
-- Attachment taps request a fresh short-lived, authenticated download URL and open it through Android.
+- Attachment taps request a fresh short-lived, authenticated download URL and enqueue the file in Android DownloadManager with a completion notification.
 - Both upload and download URLs are required to use HTTPS.
 
 The host and static contract verifier now cover these routes and UI entry points. This is not yet a full Telegram media experience: inline thumbnail rendering, playback, download manager integration, retries, upload progress, and media lifecycle cleanup remain. The full Telegram `ChatActivity` bubble rendering, native contextual menu/gesture parity, navigation and animations are also not migrated. A Telegram `ChatMessageCell` requires `MessageObject` and Telegram account/controller state, so it must not be instantiated with fabricated protocol objects before a presentation-only boundary is designed and verified.
