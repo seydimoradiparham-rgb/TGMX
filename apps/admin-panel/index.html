@@ -53,5 +53,5 @@ async function loadRequests(manual=false){
 $("loadBtn").onclick=()=>loadRequests(true);
 $("logoutBtn").onclick=()=>{token="";sessionStorage.removeItem("tgmx_admin_token");showDashboard()};
 showDashboard();
-if(token)setInterval(()=>loadRequests(false),8000);
+setInterval(()=>loadRequests(false),8000);
 </script></body></html>
