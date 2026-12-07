@@ -36,6 +36,7 @@ class ZxergramStickerGateway(
         .build()
     private val objects = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
         .callTimeout(90, TimeUnit.SECONDS)
         .followRedirects(false)
@@ -156,6 +157,27 @@ class ZxergramStickerGateway(
         val url = request("GET", "/v1/stickers/$stickerId/url", token).optString("downloadUrl")
         if (!url.startsWith("https://", true)) throw IOException("Sticker download URL is not HTTPS")
         return url
+    }
+
+    /** Fetch a signed sticker object without redirects and enforce the TGS size cap. */
+    fun downloadTgs(downloadUrl: String): ByteArray {
+        if (!downloadUrl.startsWith("https://", true)) {
+            throw IOException("Sticker download URL is not HTTPS")
+        }
+        val request = Request.Builder().url(downloadUrl).get().build()
+        objects.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("Sticker download failed (HTTP ${response.code})")
+            val body = response.body ?: throw IOException("Sticker download returned no body")
+            val declaredLength = body.contentLength()
+            if (declaredLength > maxStickerBytes) throw IOException("Sticker exceeds the 5 MB limit")
+            val bytes = body.bytes()
+            if (bytes.size !in 18..maxStickerBytes.toInt() ||
+                bytes[0] != 0x1f.toByte() || bytes[1] != 0x8b.toByte()
+            ) {
+                throw IOException("Downloaded sticker is not a valid bounded TGS gzip file")
+            }
+            return bytes
+        }
     }
 
     private fun metadata(resolver: ContentResolver, uri: Uri): UploadMetadata {
