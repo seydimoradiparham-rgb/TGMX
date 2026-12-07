@@ -4,11 +4,17 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 data class TgmUser(val id: String, val phone: String, val displayName: String, val role: String)
+data class TgmContact(val id: String, val displayName: String, val username: String?)
+data class TgmConversation(val id: String, val kind: String, val title: String?, val members: List<TgmContact>, val lastMessage: String?) {
+    val displayTitle: String get() = title?.takeIf { it.isNotBlank() } ?: members.joinToString(", ") { it.displayName.ifBlank { "کاربر TGMX" } }.ifBlank { "گفت‌وگو" }
+}
+data class TgmMessage(val id: String, val senderId: String, val body: String, val createdAt: String)
 
 class TgmApi(baseUrl: String) {
     private val base = baseUrl.trimEnd('/') + "/"
@@ -39,12 +45,63 @@ class TgmApi(baseUrl: String) {
         return token to user.toTgmUser()
     }
 
+    fun conversations(token: String): List<TgmConversation> {
+        val array = get("v1/conversations", token).optJSONArray("conversations") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val membersJson = item.optJSONArray("members")
+            val members = if (membersJson == null) emptyList() else (0 until membersJson.length()).mapNotNull { i ->
+                membersJson.optJSONObject(i)?.let {
+                    TgmContact(it.optString("id"), it.optString("displayName"), it.optString("username").takeIf(String::isNotBlank))
+                }
+            }
+            val last = item.optJSONObject("last_message")?.optString("body")
+            TgmConversation(item.optString("id"), item.optString("kind"), item.optString("title").takeIf(String::isNotBlank), members, last)
+        }
+    }
+
+    fun messages(token: String, conversationId: String): List<TgmMessage> {
+        val url = (base + "v1/conversations/" + conversationId + "/messages").toHttpUrl()
+            .newBuilder().addQueryParameter("limit", "50").build()
+        val request = Request.Builder().url(url).get()
+            .header("Accept", "application/json").header("Authorization", "Bearer $token").build()
+        val array = execute(request).optJSONArray("messages") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i ->
+            array.optJSONObject(i)?.let {
+                TgmMessage(it.optString("id"), it.optString("sender_id"), it.optString("body"), it.optString("created_at"))
+            }
+        }
+    }
+
+    fun sendMessage(token: String, conversationId: String, body: String) {
+        post("v1/conversations/" + conversationId + "/messages", JSONObject().put("body", body), token)
+    }
+
+    fun searchUsers(token: String, query: String): List<TgmContact> {
+        val url = (base + "v1/users/search").toHttpUrl().newBuilder()
+            .addQueryParameter("q", query).build()
+        val request = Request.Builder().url(url).get()
+            .header("Accept", "application/json").header("Authorization", "Bearer $token").build()
+        val array = execute(request).optJSONArray("users") ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i ->
+            array.optJSONObject(i)?.let {
+                TgmContact(it.optString("id"), it.optString("display_name"), it.optString("username").takeIf(String::isNotBlank))
+            }
+        }
+    }
+
+    fun createDirect(token: String, contactId: String): String {
+        val members = org.json.JSONArray().put(contactId)
+        val result = post("v1/conversations", JSONObject().put("kind", "direct").put("memberIds", members), token)
+        return result.optString("id").takeIf(String::isNotBlank) ?: throw IOException("گفت‌وگو ساخته نشد")
+    }
+
     fun me(token: String): TgmUser = get("v1/me", token).toTgmUser()
 
-    private fun post(path: String, body: JSONObject): JSONObject {
+    private fun post(path: String, body: JSONObject, token: String? = null): JSONObject {
         val request = Request.Builder().url(base + path)
             .post(body.toString().toRequestBody(jsonType))
-            .header("Accept", "application/json").build()
+            .header("Accept", "application/json").apply { if (token != null) header("Authorization", "Bearer $token") }.build()
         return execute(request)
     }
 
