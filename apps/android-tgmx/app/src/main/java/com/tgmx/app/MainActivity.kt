@@ -292,6 +292,7 @@ private fun AuthScreen(
 @Composable
 private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -> Unit) {
     var conversations by remember { mutableStateOf<List<TgmConversation>>(emptyList()) }
+    var progression by remember { mutableStateOf<TgmProgression?>(null) }
     var selected by remember { mutableStateOf<TgmConversation?>(null) }
     var messages by remember { mutableStateOf<List<TgmMessage>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
@@ -437,7 +438,11 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     }
 
 
-    LaunchedEffect(token) { refreshInbox() }
+    LaunchedEffect(token) {
+        refreshInbox()
+        runCatching { withContext(Dispatchers.IO) { api.progression(token) } }
+            .onSuccess { progression = it }
+    }
     LaunchedEffect(selected?.id) {
         val current = selected ?: return@LaunchedEffect
         loading = true
@@ -699,6 +704,10 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                         } + if (me.premiumUnlimited) " · Premium نامحدود" else "",
                         color = Color(0xFF67D5C2), fontSize = 11.sp
                     )
+                    progression?.let { progress ->
+                        Text("XP ${progress.totalXp} · " + if (progress.levelLocked) "سطح دستی" else "تا سطح بعدی ${progress.xpRemaining} XP",
+                            color = Color(0xFF9BA9BA), fontSize = 11.sp)
+                    }
                 }
                 TextButton(onClick = onSignOut) { Text("خروج") }
             }
