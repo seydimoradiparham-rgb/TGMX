@@ -1,0 +1,29 @@
+name: Android upstream source
+
+on:
+  push:
+    paths:
+      - ".gitmodules"
+      - "vendor/**"
+      - "scripts/verify-android-upstream.sh"
+      - ".github/workflows/android-upstream-ci.yml"
+  pull_request:
+    paths:
+      - ".gitmodules"
+      - "vendor/**"
+      - "scripts/verify-android-upstream.sh"
+      - ".github/workflows/android-upstream-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 1
+      - name: Verify pinned upstream source and GPL notice
+        run: bash scripts/verify-android-upstream.sh
