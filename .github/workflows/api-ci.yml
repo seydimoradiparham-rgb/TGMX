@@ -12,6 +12,10 @@ on:
       - ".github/workflows/api-ci.yml"
       - ".env.example"
 
+concurrency:
+  group: zxergram-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
