@@ -41,7 +41,17 @@ async function call(path,options={}){const response=await fetch(base.replace(/\/
 function showDashboard(){ $("login").classList.toggle("hidden",!!token);$("dashboard").classList.toggle("hidden",!token)}
 $("loginBtn").onclick=async()=>{base=$("api").value.trim().replace(/\/$/,"");$("loginStatus").textContent="در حال ورود...";try{const d=await call("/v1/auth/login",{method:"POST",body:JSON.stringify({phone:$("adminPhone").value.trim(),password:$("adminPassword").value})});if(d.user?.role!=="admin")throw new Error("این حساب دسترسی مدیر ندارد.");token=d.accessToken;sessionStorage.setItem("tgmx_admin_token",token);sessionStorage.setItem("tgmx_admin_api",base);showDashboard();$("loginStatus").textContent=""}catch(e){$("loginStatus").textContent=e.message}};
 $("createBtn").onclick=async()=>{ $("createStatus").textContent="در حال ایجاد حساب...";try{const d=await call("/v1/admin/users",{method:"POST",body:JSON.stringify({phone:$("newPhone").value.trim(),displayName:$("newName").value.trim()})});$("createStatus").textContent="حساب ساخته شد: "+d.user.phone+" · اکنون کاربر می‌تواند درخواست کد بدهد.";$("newPhone").value="";$("newName").value=""}catch(e){$("createStatus").textContent=e.message}};
-$("loadBtn").onclick=async()=>{if(!confirm("کدهای جدید فقط همین یک‌بار نمایش داده می‌شوند. ادامه می‌دهی؟"))return;$("queueStatus").textContent="در حال دریافت...";$("requests").replaceChildren();try{const d=await call("/v1/admin/activation-requests");if(!d.requests?.length){$("requests").textContent="درخواست جدیدی وجود ندارد.";}$("queueStatus").textContent=d.requests.length+" درخواست دریافت شد.";for(const item of d.requests){const box=document.createElement("div");box.className="request";const details=document.createElement("div");const phone=document.createElement("div");phone.className="phone";phone.textContent=item.phone;const meta=document.createElement("div");meta.className="tag";meta.textContent=(item.displayName||"بدون نام")+" · اعتبار تا "+new Date(item.expiresAt).toLocaleTimeString("fa-IR");details.append(phone,meta);const code=document.createElement("div");code.className="code";code.textContent=item.code;box.append(details,code);$("requests").append(box)}}catch(e){$("queueStatus").textContent=e.message}};
+let queueBusy=false;
+async function loadRequests(manual=false){
+ if(!token||queueBusy)return;
+ if(manual&&!confirm("کدهای جدید فقط همین یک‌بار نمایش داده می‌شوند. ادامه می‌دهی؟"))return;
+ queueBusy=true;$("queueStatus").textContent="در حال بررسی درخواست‌ها...";
+ try{const d=await call("/v1/admin/activation-requests");if(d.requests?.length){for(const item of d.requests){const box=document.createElement("div");box.className="request";const details=document.createElement("div");const phone=document.createElement("div");phone.className="phone";phone.textContent=item.phone;const meta=document.createElement("div");meta.className="tag";meta.textContent=(item.displayName||"بدون نام")+" · اعتبار تا "+new Date(item.expiresAt).toLocaleTimeString("fa-IR");details.append(phone,meta);const code=document.createElement("div");code.className="code";code.textContent=item.code;box.append(details,code);$("requests").prepend(box)}}$("queueStatus").textContent=d.requests.length?d.requests.length+" درخواست جدید دریافت شد.":"درخواست جدیدی وجود ندارد."}
+ catch(e){$("queueStatus").textContent=e.message}
+ finally{queueBusy=false}
+}
+$("loadBtn").onclick=()=>loadRequests(true);
 $("logoutBtn").onclick=()=>{token="";sessionStorage.removeItem("tgmx_admin_token");showDashboard()};
 showDashboard();
+if(token)setInterval(()=>loadRequests(false),8000);
 </script></body></html>
