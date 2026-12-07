@@ -83,7 +83,7 @@ TGMX Stars are an internal, non-cash platform credit and are not connected to Te
 
 ## Native TGMX gifts and collectible upgrades
 
-Apply migrations `005_tgmx_stars.sql` and `006_gift_economy.sql` with `npm run db:migrate`. The migration runner applies them in order and records each applied migration.
+Apply migrations `005_tgmx_stars.sql`, `006_gift_economy.sql`, and `007_gift_upgrade_state.sql` with `npm run db:migrate`. The upgrade-state migration records the selected collectible option and prevents charging for repeat upgrades. The migration runner applies them in order and records each applied migration.
 
 User endpoints (Bearer token required):
 - `GET /v1/gifts/catalog` — active native TGMX gift catalog and acquisition prices in internal TGMX Stars.
