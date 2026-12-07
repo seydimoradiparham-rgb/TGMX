@@ -276,13 +276,26 @@ private fun NewChatScreen(token: String, onBack: () -> Unit, onCreated: (ChatIte
     var results by remember { mutableStateOf<org.json.JSONArray?>(null) }
     var busyId by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var groupMode by remember { mutableStateOf(false) }
+    var groupTitle by remember { mutableStateOf("") }
+    val selectedUsers = remember { mutableStateListOf<Pair<String, String>>() }
     val scope = rememberCoroutineScope()
+
     Column(Modifier.fillMaxSize().background(Night).padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowForward, "بازگشت", tint = MainText) }
             Text("گفتگوی جدید", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         }
         Text("با نام نمایشی یا یوزرنیم جستجو کن؛ شماره تلفن کاربران نمایش داده نمی‌شود.", color = MutedText, fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !groupMode, onClick = { groupMode = false; selectedUsers.clear() }, label = { Text("گفتگوی خصوصی") })
+            FilterChip(selected = groupMode, onClick = { groupMode = true; selectedUsers.clear() }, label = { Text("ساخت گروه") })
+        }
+        if (groupMode) {
+            OutlinedTextField(value = groupTitle, onValueChange = { groupTitle = it.take(80) }, modifier = Modifier.fillMaxWidth(),
+                label = { Text("نام گروه") }, singleLine = true)
+            Text("اعضا: ${selectedUsers.size} نفر انتخاب‌شده + خودت", color = MutedText, fontSize = 11.sp)
+        }
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(value = query, onValueChange = { query = it.take(40) }, modifier = Modifier.fillMaxWidth(),
             label = { Text("نام یا یوزرنیم") }, singleLine = true)
@@ -292,6 +305,25 @@ private fun NewChatScreen(token: String, onBack: () -> Unit, onCreated: (ChatIte
                 catch (e: Exception) { error = e.message ?: "جستجو ناموفق بود" }
             }
         }, enabled = query.trim().length >= 2, modifier = Modifier.fillMaxWidth()) { Text("جستجو") }
+        if (groupMode) {
+            Button(
+                onClick = {
+                    busyId = "group"
+                    scope.launch {
+                        try {
+                            val created = TGMXApi.createGroupConversation(token, selectedUsers.map { it.first }, groupTitle)
+                            onCreated(ChatItem(groupTitle.trim(), "گروه ایجاد شد", "", 0, groupTitle.trim().take(1), false, created.optString("id")))
+                        } catch (e: Exception) { error = e.message ?: "ساخت گروه ناموفق بود" }
+                        finally { busyId = null }
+                    }
+                },
+                enabled = groupTitle.trim().isNotEmpty() && selectedUsers.isNotEmpty() && busyId == null,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (busyId == "group") CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Text("ساخت گروه")
+            }
+        }
         error?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 12.sp) }
         results?.let { list ->
             if (list.length() == 0) Text("کاربری پیدا نشد.", color = MutedText, modifier = Modifier.padding(16.dp))
@@ -299,16 +331,22 @@ private fun NewChatScreen(token: String, onBack: () -> Unit, onCreated: (ChatIte
                 items(list.length()) { index ->
                     val user = list.optJSONObject(index) ?: return@items
                     val id = user.optString("id")
-                    val name = user.optString("display_name").ifBlank { "کاربر TGMX" }
+                    val name = user.optString("display_name").ifBlank { "کاربر ZXERGRAM" }
                     val username = user.optString("username")
+                    val isSelected = selectedUsers.any { it.first == id }
                     Row(Modifier.fillMaxWidth().clickable(enabled = busyId == null) {
-                        busyId = id
-                        scope.launch {
-                            try {
-                                val conversation = TGMXApi.createConversation(token, id)
-                                onCreated(ChatItem(name, "گفتگوی جدید", "", 0, name.take(1), false, conversation.optString("id")))
-                            } catch (e: Exception) { error = e.message ?: "ساخت گفتگو ناموفق بود" }
-                            finally { busyId = null }
+                        if (groupMode) {
+                            if (isSelected) selectedUsers.removeAll { it.first == id }
+                            else selectedUsers.add(id to name)
+                        } else {
+                            busyId = id
+                            scope.launch {
+                                try {
+                                    val conversation = TGMXApi.createConversation(token, id)
+                                    onCreated(ChatItem(name, "گفتگوی جدید", "", 0, name.take(1), false, conversation.optString("id")))
+                                } catch (e: Exception) { error = e.message ?: "ساخت گفتگو ناموفق بود" }
+                                finally { busyId = null }
+                            }
                         }
                     }.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(44.dp).clip(CircleShape).background(SurfaceTwo), contentAlignment = Alignment.Center) {
@@ -319,7 +357,11 @@ private fun NewChatScreen(token: String, onBack: () -> Unit, onCreated: (ChatIte
                             Text(name, color = MainText, fontWeight = FontWeight.SemiBold)
                             if (username.isNotBlank()) Text("@$username", color = Cyan, fontSize = 11.sp)
                         }
-                        if (busyId == id) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        if (groupMode) Checkbox(checked = isSelected, onCheckedChange = { checked ->
+                            if (checked && !isSelected) selectedUsers.add(id to name)
+                            if (!checked && isSelected) selectedUsers.removeAll { it.first == id }
+                        })
+                        else if (busyId == id) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         else Icon(Icons.Filled.ChatBubbleOutline, null, tint = MutedText)
                     }
                     HorizontalDivider(color = SurfaceOne)
