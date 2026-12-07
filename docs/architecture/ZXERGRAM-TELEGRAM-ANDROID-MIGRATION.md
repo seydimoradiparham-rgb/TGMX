@@ -189,3 +189,17 @@ This is only the first visual integration slice. The list rows, message timeline
 The native host now renders conversation entries with `ZxergramDialogRow`. This row is owned by ZXERGRAM and consumes only the ZXERGRAM conversation title, preview and stable identifier. Its avatar is rendered by the pinned upstream `AvatarDrawable`, and its pressed state uses Telegram's `Theme.createSelectorDrawable`. The row does not construct or depend on `TLRPC`, `MessageObject`, or Telegram's `DialogCell`.
 
 This preserves the visual language and actual upstream avatar/selection primitives without inventing Telegram account models. It is an incremental adapter, not yet a pixel-identical replacement for `DialogCell`: unread counters, message status, timestamps, swipe actions, context menus and the complete native dialog-list behavior still need to be migrated to ZXERGRAM-owned state.
+
+
+## Telegram-native list, composer, and private attachments
+
+The ZXERGRAM host now uses the pinned upstream `RecyclerListView` and `SelectionAdapter` for both inbox and chat history, while binding only ZXERGRAM DTOs. Chat pagination requests older pages with the backend's `created_at` cursor and restores the first visible item offset after prepending. Incoming realtime message events update the current adapter in place, preserving the composer and screen state. The composer uses Telegram's `EditTextBoldCursor` widget; it does not instantiate `ChatActivityEnterView`, which is tightly coupled to a real Telegram `ChatActivity` fragment and account lifecycle.
+
+Private attachment support is now wired end-to-end at the API boundary:
+- Android's document picker accepts the backend's supported image, video and audio types up to 25 MB.
+- The API issues a short-lived signed object-storage upload URL. The bearer token is sent only to the ZXERGRAM API, never to object storage.
+- The app uploads the bytes with the required content type, completes the media intent, sends a message and attaches the uploaded media ID.
+- Attachment taps request a fresh short-lived, authenticated download URL and open it through Android.
+- Both upload and download URLs are required to use HTTPS.
+
+The host and static contract verifier now cover these routes and UI entry points. This is not yet a full Telegram media experience: inline thumbnail rendering, playback, download manager integration, retries, upload progress, and media lifecycle cleanup remain. The full Telegram `ChatActivity` bubble rendering, native contextual menu/gesture parity, navigation and animations are also not migrated. A Telegram `ChatMessageCell` requires `MessageObject` and Telegram account/controller state, so it must not be instantiated with fabricated protocol objects before a presentation-only boundary is designed and verified.
