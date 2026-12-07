@@ -170,3 +170,8 @@ This host is deliberately a separate integration harness, not a claim that the p
 ## Native host: group creation
 
 The standalone host now supports selecting multiple search results and creating a group conversation with an optional title, as well as creating a direct conversation when exactly one person is selected. This exercises the existing authenticated `POST /v1/conversations` API contract. It remains a temporary native integration harness and does not change the Telegram UI migration boundary described above.
+
+
+## Native host realtime wiring
+
+The independent host now authenticates a WSS connection to `GET /v1/realtime` after a ZXERGRAM session is available. Message-created, edited, deleted and conversation-read events refresh the active conversation or inbox. The host closes the socket on logout and Activity destruction and retries connection when the Activity resumes after a dropped socket. This currently relies on the API's in-process socket fan-out and is not durable or horizontally distributed.
