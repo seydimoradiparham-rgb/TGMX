@@ -136,6 +136,15 @@ object TGMXApi {
     suspend fun grantPremium(token: String, userId: String, planId: String): JSONObject = withContext(Dispatchers.IO) {
         request("POST", "/v1/admin/users/" + userId + "/premium", token = token, body = JSONObject().put("planId", planId))
     }
+    suspend fun setUserStatus(token: String, userId: String, status: String): JSONObject = withContext(Dispatchers.IO) {
+        request("PATCH", "/v1/admin/users/" + userId + "/status", token = token, body = JSONObject().put("status", status))
+    }
+    suspend fun adminAssets(token: String): org.json.JSONArray = withContext(Dispatchers.IO) {
+        request("GET", "/v1/admin/marketplace/assets", token = token).optJSONArray("assets") ?: org.json.JSONArray()
+    }
+    suspend fun setAssetStatus(token: String, assetId: String, status: String): JSONObject = withContext(Dispatchers.IO) {
+        request("PATCH", "/v1/admin/marketplace/assets/" + assetId, token = token, body = JSONObject().put("status", status))
+    }
     suspend fun adminOrders(token: String): org.json.JSONArray = withContext(Dispatchers.IO) {
         request("GET", "/v1/admin/marketplace/orders", token = token).optJSONArray("orders") ?: org.json.JSONArray()
     }

@@ -643,7 +643,25 @@ private fun AdminDashboard(token: String, onBack: () -> Unit) {
                         try { history = TGMXApi.getStarHistory(token, id).optJSONArray("transactions") }
                         catch (e: Exception) { actionMessage = e.message ?: "دریافت تاریخچه ناموفق بود" }
                     }
-                }) { Text(label, color = MainText, modifier = Modifier.padding(12.dp), fontSize = 12.sp) }
+                }) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(label, color = MainText, fontSize = 12.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(user.optString("status"), color = MutedText, fontSize = 10.sp, modifier = Modifier.weight(1f))
+                            if (user.optString("status") == "active" || user.optString("status") == "suspended") {
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        try {
+                                            TGMXApi.setUserStatus(token, id, if (user.optString("status") == "active") "suspended" else "active")
+                                            users = TGMXApi.searchUsers(token, query)
+                                            actionMessage = "وضعیت حساب به‌روزرسانی شد."
+                                        } catch (e: Exception) { actionMessage = e.message ?: "تغییر وضعیت حساب ناموفق بود" }
+                                    }
+                                }, enabled = !busy) { Text(if (user.optString("status") == "active") "تعلیق" else "فعال‌سازی") }
+                            }
+                        }
+                    }
+                }
             }
         }
         if (selectedUserId != null) {
