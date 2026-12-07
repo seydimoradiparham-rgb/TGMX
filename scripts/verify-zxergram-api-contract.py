@@ -13,6 +13,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "apps/api/src/server.ts"
 GATEWAY = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/messaging/ZxergramMessagingGateway.kt"
+STICKERS = ROOT / "apps/api/src/routes/stickers.ts"
 
 
 def fail(message: str) -> None:
@@ -22,6 +23,7 @@ def fail(message: str) -> None:
 
 server = SERVER.read_text(encoding="utf-8")
 gateway = GATEWAY.read_text(encoding="utf-8")
+stickers = STICKERS.read_text(encoding="utf-8")
 
 contracts = [
     ("GET", "/v1/users/search"),
@@ -95,5 +97,15 @@ sticker_route = sticker_route[:sticker_route.find("app.patch<")] if "app.patch<"
 for fragment in ["sticker_pack_installs", "p.is_published = true", "s.status = 'ready'", "ZXERGRAM_STICKER:"]:
     if fragment not in sticker_route:
         fail(f"Sticker send authorization/encoding missing: {fragment}")
+
+# A private-pack sticker shared in a chat is downloadable only by members
+# of a conversation containing its live sticker message.
+for fragment in [
+    "JOIN conversation_members cm",
+    "m.deleted_at IS NULL",
+    "m.body='[[ZXERGRAM_STICKER:' || s.id::text || ']]'",
+]:
+    if fragment not in stickers:
+        fail(f"Private sticker recipient authorization missing: {fragment}")
 
 print(f"PASS: {len(contracts)} Android messaging HTTP contracts and JSON field mappings")
