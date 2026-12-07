@@ -1,0 +1,155 @@
+package com.zxergram.adapter.auth
+
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.StandardCharsets
+
+/**
+ * ZXERGRAM-owned authentication transport for the Telegram-Android UI migration.
+ *
+ * This class deliberately does not know about Telegram LoginActivity, MTProto,
+ * Telegram phone-code delivery, or Telegram session files. UI integration must
+ * be performed by a separate adapter after the upstream account/session
+ * lifecycle has been mapped and tested.
+ *
+ * The caller must provide a SessionStore backed by Android Keystore encryption.
+ */
+class ZxergramAuthGateway(
+    private val baseUrl: String,
+    private val sessions: SessionStore,
+    private val connectionFactory: (URL) -> HttpURLConnection = {
+        it.openConnection() as HttpURLConnection
+    },
+    private val connectTimeoutMs: Int = 15_000,
+    private val readTimeoutMs: Int = 20_000
+) {
+    init {
+        require(baseUrl.startsWith("https://", ignoreCase = true)) {
+            "ZXERGRAM authentication requires HTTPS"
+        }
+        require(connectTimeoutMs > 0 && readTimeoutMs > 0)
+    }
+
+    @Throws(IOException::class, AuthApiException::class)
+    fun requestCode(phoneE164: String): CodeRequest {
+        require(phoneE164.matches(Regex("^\\+[1-9][0-9]{7,14}$"))) {
+            "Phone number must be in E.164 format"
+        }
+        val json = post("/v1/auth/request-code", JSONObject().put("phone", phoneE164))
+        return CodeRequest(
+            requestId = json.optString("requestId").takeIf(String::isNotBlank),
+            expiresInSeconds = json.optInt("expiresInSeconds", 0)
+        )
+    }
+
+    @Throws(IOException::class, AuthApiException::class)
+    fun verifyCode(phoneE164: String, code: String): AuthSession {
+        require(phoneE164.matches(Regex("^\\+[1-9][0-9]{7,14}$")))
+        require(code.matches(Regex("^[0-9]{8}$"))) {
+            "ZXERGRAM activation code must contain eight digits"
+        }
+        val json = post(
+            "/v1/auth/verify-code",
+            JSONObject().put("phone", phoneE164).put("code", code)
+        )
+        val access = json.optString("accessToken")
+        val refresh = json.optString("refreshToken")
+        val expires = json.optLong("accessTokenExpiresIn", 900L)
+        if (access.isBlank() || refresh.isBlank()) {
+            throw AuthApiException(200, "Malformed authentication response")
+        }
+        val session = AuthSession(access, refresh, expires)
+        sessions.save(session)
+        return session
+    }
+
+    @Throws(IOException::class, AuthApiException::class)
+    fun refresh(): AuthSession {
+        val current = sessions.load()
+            ?: throw AuthApiException(401, "No active ZXERGRAM session")
+        val json = post(
+            "/v1/auth/refresh",
+            JSONObject().put("refreshToken", current.refreshToken)
+        )
+        val access = json.optString("accessToken")
+        val refresh = json.optString("refreshToken")
+        val expires = json.optLong("accessTokenExpiresIn", 900L)
+        if (access.isBlank() || refresh.isBlank()) {
+            sessions.clear()
+            throw AuthApiException(200, "Malformed refresh response")
+        }
+        return AuthSession(access, refresh, expires).also(sessions::save)
+    }
+
+    @Throws(IOException::class, AuthApiException::class)
+    fun logout() {
+        val current = sessions.load() ?: return
+        try {
+            post(
+                "/v1/auth/logout",
+                JSONObject().put("refreshToken", current.refreshToken)
+            )
+        } finally {
+            sessions.clear()
+        }
+    }
+
+    private fun post(path: String, body: JSONObject): JSONObject {
+        val normalized = baseUrl.trimEnd('/')
+        val connection = connectionFactory(URL(normalized + path))
+        try {
+            connection.requestMethod = "POST"
+            connection.connectTimeout = connectTimeoutMs
+            connection.readTimeout = readTimeoutMs
+            connection.doOutput = true
+            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            connection.outputStream.use {
+                it.write(body.toString().toByteArray(StandardCharsets.UTF_8))
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream
+                         else connection.errorStream
+            val response = stream?.bufferedReader(StandardCharsets.UTF_8)?.use { it.readText() }
+                .orEmpty()
+            if (status !in 200..299) {
+                val message = runCatching { JSONObject(response).optString("message") }
+                    .getOrDefault("")
+                    .ifBlank { "ZXERGRAM authentication request failed" }
+                throw AuthApiException(status, message)
+            }
+            return try {
+                JSONObject(response)
+            } catch (_: Exception) {
+                throw AuthApiException(status, "Invalid JSON response from ZXERGRAM API")
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
+data class CodeRequest(
+    val requestId: String?,
+    val expiresInSeconds: Int
+)
+
+data class AuthSession(
+    val accessToken: String,
+    val refreshToken: String,
+    val accessTokenExpiresInSeconds: Long
+)
+
+interface SessionStore {
+    /** Persist tokens using Android Keystore-backed encryption; never plain preferences. */
+    fun save(session: AuthSession)
+    fun load(): AuthSession?
+    fun clear()
+}
+
+class AuthApiException(
+    val httpStatus: Int,
+    override val message: String
+) : IOException(message)
