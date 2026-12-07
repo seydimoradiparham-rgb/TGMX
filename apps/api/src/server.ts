@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { createHash, randomBytes } from "node:crypto";
-import { hashActivationCode, safeHashEqual, isAdminRole, PHONE_E164_PATTERN } from "./auth/activation-code.js";
+import { hashActivationCode, safeHashEqual, isAdminRole, canManageTargetRole, PHONE_E164_PATTERN } from "./auth/activation-code.js";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import jwt from "@fastify/jwt";
 import rateLimit from "@fastify/rate-limit";
@@ -86,9 +86,11 @@ async function requireAdmin(request: FastifyRequest, reply: FastifyReply): Promi
   const account = await pool.query<{ role: Role }>(
     "SELECT role FROM users WHERE id = $1 AND status = 'active'", [request.user.sub]
   );
-  if (!account.rowCount || !["admin", "owner"].includes(account.rows[0]!.role)) {
+  if (!account.rowCount || !isAdminRole(account.rows[0]!.role)) {
     await reply.code(403).send({ error: "forbidden" });
+    return;
   }
+  request.user.role = account.rows[0]!.role;
 }
 
 // Optional one-time bootstrap: set OWNER_PHONE_E164 to the already-provisioned owner account.
@@ -108,7 +110,9 @@ async function requireOwner(request: FastifyRequest, reply: FastifyReply): Promi
   );
   if (!account.rowCount || account.rows[0]!.role !== "owner") {
     await reply.code(403).send({ error: "owner_only" });
+    return;
   }
+  request.user.role = "owner";
 }
 
 await app.register(giftRoutes, { pool, authenticate, requireAdmin });
@@ -1054,24 +1058,56 @@ app.patch<{ Params: { id: string }; Body: { status: "active" | "suspended" } }>(
   "/v1/admin/users/:id/status",
   {
     preHandler: requireAdmin,
-    schema: { body: { type: "object", additionalProperties: false, required: ["status"], properties: {
-      status: { type: "string", enum: ["active", "suspended"] }
-    } } }
+    schema: {
+      params: { type: "object", additionalProperties: false, required: ["id"],
+        properties: { id: { type: "string", format: "uuid" } } },
+      body: { type: "object", additionalProperties: false, required: ["status"], properties: {
+        status: { type: "string", enum: ["active", "suspended"] }
+      } } }
   },
   async (request, reply) => {
     if (request.params.id === request.user.sub && request.body.status === "suspended") {
       return reply.code(409).send({ error: "cannot_suspend_current_admin" });
     }
-    const result = await pool.query<{ id: string; status: string }>(
-      "UPDATE users SET status = $2, updated_at = now() WHERE id = $1 AND status <> 'pending_activation' RETURNING id, status",
-      [request.params.id, request.body.status]
-    );
-    if (!result.rowCount) return reply.code(404).send({ error: "user_not_found_or_not_activated" });
-    await pool.query(
-      "INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details) VALUES ($1, $2, 'user', $3, jsonb_build_object('status', $4))",
-      [request.user.sub, request.body.status === "suspended" ? "account.suspended" : "account.reactivated", request.params.id, request.body.status]
-    );
-    return { user: result.rows[0] };
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const target = await client.query<{ role: Role; status: string }>(
+        "SELECT role, status FROM users WHERE id = $1 FOR UPDATE", [request.params.id]
+      );
+      if (!target.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({ error: "user_not_found" });
+      }
+      if (!canManageTargetRole(request.user.role, target.rows[0]!.role)) {
+        await client.query("ROLLBACK");
+        return reply.code(403).send({ error: "owner_required_for_privileged_account" });
+      }
+      if (target.rows[0]!.status === "pending_activation") {
+        await client.query("ROLLBACK");
+        return reply.code(409).send({ error: "account_not_activated" });
+      }
+      const updated = await client.query<{ id: string; status: string }>(
+        "UPDATE users SET status = $2, updated_at = now() WHERE id = $1 RETURNING id, status",
+        [request.params.id, request.body.status]
+      );
+      if (request.body.status === "suspended") {
+        await client.query(
+          "UPDATE refresh_sessions SET revoked_at = COALESCE(revoked_at, now()) WHERE user_id = $1",
+          [request.params.id]
+        );
+      }
+      await client.query(
+        "INSERT INTO audit_events (actor_id, action, subject_type, subject_id, details) VALUES ($1, $2, 'user', $3, jsonb_build_object('status', $4))",
+        [request.user.sub, request.body.status === "suspended" ? "account.suspended" : "account.reactivated", request.params.id, request.body.status]
+      );
+      await client.query("COMMIT");
+      return { user: updated.rows[0] };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "Admin account status update failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally { client.release(); }
   }
 );
 
@@ -1095,12 +1131,16 @@ app.post<{ Params: { id: string }; Body: { activationCode: string; expiresInHour
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      const account = await client.query<{ status: string }>(
-        "SELECT status FROM users WHERE id = $1 FOR UPDATE", [request.params.id]
+      const account = await client.query<{ status: string; role: Role }>(
+        "SELECT status, role FROM users WHERE id = $1 FOR UPDATE", [request.params.id]
       );
       if (!account.rowCount) {
         await client.query("ROLLBACK");
         return reply.code(404).send({ error: "user_not_found" });
+      }
+      if (!canManageTargetRole(request.user.role, account.rows[0]!.role)) {
+        await client.query("ROLLBACK");
+        return reply.code(403).send({ error: "owner_required_for_privileged_account" });
       }
       if (account.rows[0]!.status === "suspended") {
         await client.query("ROLLBACK");
