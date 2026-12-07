@@ -17,7 +17,8 @@ const migrations = [
   { id: "007_gift_upgrade_state", file: new URL("../../db/migrations/007_gift_upgrade_state.sql", import.meta.url) },
   { id: "008_message_edit_state", file: new URL("../../db/migrations/008_message_edit_state.sql", import.meta.url) },
   { id: "009_admin_relayed_otp", file: new URL("../../db/migrations/009_admin_relayed_otp.sql", import.meta.url) },
-  { id: "010_community_channels_reactions", file: new URL("../../db/migrations/010_community_channels_reactions.sql", import.meta.url) }
+  { id: "010_community_channels_reactions", file: new URL("../../db/migrations/010_community_channels_reactions.sql", import.meta.url) },
+  { id: "011_platform_roles_events_gift_transfer", file: new URL("../../db/migrations/011_platform_roles_events_gift_transfer.sql", import.meta.url) }
 ];
 
 try {
