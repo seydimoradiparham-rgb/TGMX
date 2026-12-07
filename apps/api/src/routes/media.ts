@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { FastifyPluginAsync, preHandlerHookHandler } from "fastify";
 import type { Pool } from "pg";
-import { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 type MediaOptions = { pool: Pool; authenticate: preHandlerHookHandler };
@@ -42,12 +42,25 @@ export const mediaRoutes: FastifyPluginAsync<MediaOptions> = async (app, { pool,
         [request.body.conversationId, request.user.sub]
       );
       if (!membership.rowCount) return reply.code(404).send({ error: "conversation_not_found" });
+      const usage = await pool.query<{ used_bytes: string; uploads_today: string }>(
+        `SELECT
+           COALESCE(sum(size_bytes) FILTER (WHERE status = 'ready' OR (status = 'pending' AND expires_at > now())), 0)::text AS used_bytes,
+           count(*) FILTER (WHERE created_at >= now() - interval '24 hours' AND status <> 'expired')::text AS uploads_today
+         FROM media_assets WHERE uploader_id = $1`,
+        [request.user.sub]
+      );
+      if (Number(usage.rows[0]?.used_bytes ?? 0) + request.body.sizeBytes > 1024 * 1024 * 1024) {
+        return reply.code(413).send({ error: "user_storage_quota_exceeded", quotaBytes: 1024 * 1024 * 1024 });
+      }
+      if (Number(usage.rows[0]?.uploads_today ?? 0) >= 50) {
+        return reply.code(429).send({ error: "daily_upload_limit_reached" });
+      }
       const id = randomUUID();
       const safeName = request.body.filename.replace(/[\\/]/g, "_").replace(/[\u0000-\u001f]/g, "_").slice(0, 180);
       const objectKey = `private/${request.body.conversationId}/${id}`;
       await pool.query(
-        `INSERT INTO media_assets(id, conversation_id, uploader_id, object_key, original_name, content_type, size_bytes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        `INSERT INTO media_assets(id, conversation_id, uploader_id, object_key, original_name, content_type, size_bytes, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, now() + interval '15 minutes')`,
         [id, request.body.conversationId, request.user.sub, objectKey, safeName, request.body.contentType, request.body.sizeBytes]
       );
       const command = new PutObjectCommand({
@@ -68,18 +81,22 @@ export const mediaRoutes: FastifyPluginAsync<MediaOptions> = async (app, { pool,
   }, async (request, reply) => {
     if (!bucket) return reply.code(503).send({ error: "media_storage_not_configured" });
     const asset = await pool.query<{ object_key: string; size_bytes: string; content_type: string; status: string }>(
-      "SELECT object_key, size_bytes, content_type, status FROM media_assets WHERE id = $1 AND uploader_id = $2",
+      "SELECT object_key, size_bytes, content_type, status, expires_at FROM media_assets WHERE id = $1 AND uploader_id = $2",
       [request.params.id, request.user.sub]
     );
     if (!asset.rowCount) return reply.code(404).send({ error: "media_not_found" });
     if (asset.rows[0]!.status === "ready") return { mediaId: request.params.id, ready: true };
+    if (asset.rows[0]!.status !== "pending" || !asset.rows[0]!.expires_at || new Date(asset.rows[0]!.expires_at).getTime() <= Date.now()) {
+      await pool.query("UPDATE media_assets SET status = 'expired' WHERE id = $1 AND status = 'pending'", [request.params.id]);
+      return reply.code(410).send({ error: "media_upload_intent_expired" });
+    }
     try {
       const head = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: asset.rows[0]!.object_key }));
       if (Number(head.ContentLength) !== Number(asset.rows[0]!.size_bytes) ||
           head.ContentType !== asset.rows[0]!.content_type) {
         return reply.code(400).send({ error: "uploaded_media_metadata_mismatch" });
       }
-      await pool.query("UPDATE media_assets SET status = 'ready', ready_at = now() WHERE id = $1", [request.params.id]);
+      await pool.query("UPDATE media_assets SET status = 'ready', ready_at = now(), expires_at = NULL WHERE id = $1", [request.params.id]);
       return { mediaId: request.params.id, ready: true };
     } catch (error) {
       request.log.warn({ err: error }, "Media object not present at completion");
@@ -116,6 +133,17 @@ export const mediaRoutes: FastifyPluginAsync<MediaOptions> = async (app, { pool,
       return reply.code(201).send({ attached: true, mediaId: request.body.mediaId });
     }
   );
+
+  app.get("/v1/me/storage", { preHandler: authenticate }, async (request) => {
+    const result = await pool.query<{ used_bytes: string; files_count: string }>(
+      `SELECT COALESCE(sum(size_bytes) FILTER (WHERE status = 'ready'), 0)::text AS used_bytes,
+              count(*) FILTER (WHERE status = 'ready')::text AS files_count
+       FROM media_assets WHERE uploader_id = $1`,
+      [request.user.sub]
+    );
+    return { usedBytes: Number(result.rows[0]?.used_bytes ?? 0),
+      filesCount: Number(result.rows[0]?.files_count ?? 0), quotaBytes: 1024 * 1024 * 1024 };
+  });
 
   app.get<{ Params: { conversationId: string; mediaId: string } }>(
     "/v1/conversations/:conversationId/media/:mediaId/url",
