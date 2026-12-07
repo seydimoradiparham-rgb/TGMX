@@ -24,7 +24,7 @@ object TGMXApi {
         return realtimeClient.newWebSocket(request, object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 val event = runCatching { JSONObject(text) }.getOrNull()
-                if (event?.optString("type") == "message.new") onNewMessage()
+                if (event?.optString("type") in setOf("message.new", "message.updated", "message.deleted", "message.reactions", "conversation.read")) onNewMessage()
             }
         })
     }
@@ -123,6 +123,24 @@ object TGMXApi {
     }
     suspend fun sendMessage(token: String, conversationId: String, body: String): JSONObject = withContext(Dispatchers.IO) {
         request("POST", "/v1/conversations/" + conversationId + "/messages", token = token, body = JSONObject().put("body", body))
+    }
+
+    suspend fun editMessage(token: String, messageId: String, body: String): JSONObject = withContext(Dispatchers.IO) {
+        request("PATCH", "/v1/messages/" + messageId, token = token, body = JSONObject().put("body", body))
+    }
+    suspend fun deleteMessage(token: String, messageId: String): JSONObject = withContext(Dispatchers.IO) {
+        request("DELETE", "/v1/messages/" + messageId, token = token)
+    }
+    suspend fun addReaction(token: String, messageId: String, emoji: String): JSONObject = withContext(Dispatchers.IO) {
+        request("PUT", "/v1/messages/" + messageId + "/reaction", token = token, body = JSONObject().put("emoji", emoji))
+    }
+    suspend fun removeReaction(token: String, messageId: String, emoji: String): JSONObject = withContext(Dispatchers.IO) {
+        val encoded = java.net.URLEncoder.encode(emoji, "UTF-8")
+        request("DELETE", "/v1/messages/" + messageId + "/reaction?emoji=" + encoded, token = token)
+    }
+    suspend fun markConversationRead(token: String, conversationId: String, lastMessageId: String): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/v1/conversations/" + conversationId + "/read", token = token,
+            body = JSONObject().put("lastReadMessageId", lastMessageId))
     }
     suspend fun adminGifts(token: String): org.json.JSONArray = withContext(Dispatchers.IO) {
         request("GET", "/v1/admin/gifts", token = token).optJSONArray("gifts") ?: org.json.JSONArray()
