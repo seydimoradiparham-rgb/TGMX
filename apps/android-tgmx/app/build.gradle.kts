@@ -9,12 +9,16 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.tgmx.app"
+        applicationId = "com.zxergram.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
-        buildConfigField("String", "ZXERGRAM_API_BASE_URL", "\"https://api.example.invalid/\"")
+        versionCode = 2
+        versionName = "0.2.0"
+        buildConfigField("String", "ZXERGRAM_API_BASE_URL", "\"" + (System.getenv("ZXERGRAM_API_BASE_URL") ?: "https://api.example.invalid/") + "\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"" + (System.getenv("FIREBASE_API_KEY") ?: "") + "\"")
+        buildConfigField("String", "FIREBASE_APP_ID", "\"" + (System.getenv("FIREBASE_APP_ID") ?: "") + "\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"" + (System.getenv("FIREBASE_PROJECT_ID") ?: "") + "\"")
+        buildConfigField("String", "FIREBASE_SENDER_ID", "\"" + (System.getenv("FIREBASE_SENDER_ID") ?: "") + "\"")
     }
 
     buildFeatures {
@@ -38,5 +42,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.firebase:firebase-messaging:24.1.1")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
