@@ -505,98 +505,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
         onDispose { realtimeSocket = null; socket.close(1000, "screen closed") }
     }
 
-    if (showStickerPicker) {
-        val stickerPacks = linkedMapOf(
-            "پیشنهادی" to listOf("😀","😂","🥹","😍","😎","🤔","😭","😴","🤯","🥳","❤️","🔥","👏","🎉","👍","👀","✨","💯"),
-            "حیوانات" to listOf("🐱","🐶","🦊","🐼","🐸","🐵","🦁","🐻","🐰","🐧","🦄","🐢"),
-            "واکنش‌ها" to listOf("🙄","🤨","😏","🥱","🤯","🥺","😤","🤝","🙏","💀","🤡","🫡"),
-            "حال‌خوب" to listOf("🌈","🌸","🌻","🍀","🦋","⭐","🌙","☀️","💖","💫","🪄","🎀"),
-            "خوراکی" to listOf("🍕","🍔","🍟","🍩","🍓","🍉","🍪","🍫","🍿","🧋","🍦","☕")
-        )
-        val visibleStickers = (stickerPacks[selectedStickerPack] ?: emptyList())
-            .filter { stickerSearch.isBlank() || it.contains(stickerSearch.trim()) }
-        AlertDialog(
-            onDismissRequest = { showStickerPicker = false },
-            title = {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Zesticker", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp)
-                        Spacer(Modifier.width(8.dp))
-                        Surface(color = Color(0xFF168FCA), shape = RoundedCornerShape(50)) {
-                            Text("✓", color = Color.White, fontWeight = FontWeight.Black,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), fontSize = 12.sp)
-                        }
-                    }
-                    Text("ربات رسمی استیکر ZXERGRAM", color = Color(0xFF91A4B9), fontSize = 11.sp)
-                }
-            },
-            text = {
-                Column(Modifier.fillMaxWidth().heightIn(max = 430.dp)) {
-                    Text("سلام! از پک‌ها استیکر انتخاب کن و مستقیم بفرست ✨",
-                        color = Color(0xFFB9C8D8), fontSize = 12.sp)
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = stickerSearch,
-                        onValueChange = { stickerSearch = it.take(24) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        placeholder = { Text("جست‌وجوی استیکر…") },
-                        leadingIcon = { Text("⌕", color = Color(0xFF67D5C2), fontSize = 20.sp) }
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        stickerPacks.keys.forEach { pack ->
-                            TextButton(
-                                onClick = { selectedStickerPack = pack; stickerSearch = "" },
-                                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp)
-                            ) {
-                                Text(pack, color = if (selectedStickerPack == pack) Color(0xFF67D5C2) else Color(0xFF9BA9BA),
-                                    fontSize = 10.sp, fontWeight = if (selectedStickerPack == pack) FontWeight.Bold else FontWeight.Normal)
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(5.dp))
-                    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-                        columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 250.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        items(visibleStickers) { sticker ->
-                            Surface(
-                                color = Color(0xFF202C3B),
-                                shape = RoundedCornerShape(13.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                TextButton(
-                                    onClick = {
-                                        val conversationId = selected?.id ?: return@TextButton
-                                        showStickerPicker = false
-                                        scope.launch {
-                                            try {
-                                                withContext(Dispatchers.IO) { api.sendMessage(token, conversationId, "sticker:" + sticker) }
-                                                messages = withContext(Dispatchers.IO) { api.messages(token, conversationId) }
-                                                refreshInbox()
-                                            } catch (e: Exception) { error = e.message ?: "ارسال استیکر ناموفق بود." }
-                                        }
-                                    },
-                                    contentPadding = PaddingValues(4.dp)
-                                ) { Text(sticker, fontSize = 31.sp) }
-                            }
-                        }
-                    }
-                    if (visibleStickers.isEmpty()) {
-                        Text("چیزی پیدا نشد؛ عبارت دیگری را جست‌وجو کن.", color = Color(0xFF91A4B9), fontSize = 12.sp)
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text("Zesticker ✓  ·  پک‌های داخلی نسخهٔ اول", color = Color(0xFF718096), fontSize = 10.sp)
-                }
-            },
-            confirmButton = { TextButton(onClick = { showStickerPicker = false }) { Text("بستن") } }
-        )
-    }
-
-    if (forwardingMessage != null) {
+    if (showStickerPicker) {\n        ZestickerManagerDialog(api, token, onDismiss = { showStickerPicker = false })\n    }\n\n    if (forwardingMessage != null) {
         AlertDialog(
             onDismissRequest = { forwardingMessage = null },
             title = { Text("فوروارد به گفت‌وگو") },
@@ -761,7 +670,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                         if (isRecordingVoice) stopVoiceRecording()
                         else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }) { Text(if (isRecordingVoice) "پایان ضبط" else "ضبط صدا") }
-                    TextButton(onClick = { showStickerPicker = true }) { Text("استیکر") }
+                    TextButton(onClick = { showStickerPicker = true }) { Text("Zesticker") }
                     TextButton(onClick = { attachmentPicker.launch("*/*") }) { Text("پیوست") }
                     OutlinedTextField(draft, { value ->
                         draft = value
@@ -1268,5 +1177,134 @@ private fun GiftCollectionDialog(api: TgmApi, token: String, onDismiss: () -> Un
                 }
             }
         }, confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } })
+}
+
+
+@Composable
+private fun ZestickerManagerDialog(api: TgmApi, token: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var packs by remember { mutableStateOf<List<TgmStickerPack>>(emptyList()) }
+    var title by remember { mutableStateOf("") }
+    var shortName by remember { mutableStateOf("") }
+    var selectedPackId by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun reload() {
+        scope.launch {
+            try { packs = withContext(Dispatchers.IO) { api.myStickerPacks(token) } }
+            catch (e: Exception) { error = e.message ?: "دریافت پک‌ها ناموفق بود." }
+        }
+    }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && selectedPackId != null) {
+            scope.launch {
+                busy = true
+                error = null
+                try {
+                    val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null } ?: "sticker"
+                    val ext = name.substringAfterLast('.', "").lowercase()
+                    val type = when (ext) {
+                        "png" -> "image/png"
+                        "jpg", "jpeg" -> "image/jpeg"
+                        "webp" -> "image/webp"
+                        "tgs" -> "application/x-tgsticker"
+                        else -> throw IllegalArgumentException("فقط PNG، JPG، WebP و TGS پشتیبانی می‌شوند.")
+                    }
+                    val bytes = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                            ?: throw IllegalStateException("خواندن فایل ممکن نشد.")
+                    }
+                    if (bytes.isEmpty() || bytes.size > 5 * 1024 * 1024) throw IllegalArgumentException("حجم فایل باید حداکثر ۵ مگابایت باشد.")
+                    val (id, url) = withContext(Dispatchers.IO) {
+                        api.createStickerUploadIntent(token, selectedPackId!!, name, type, bytes.size.toLong())
+                    }
+                    withContext(Dispatchers.IO) { api.uploadPresigned(url, bytes, type); api.completeStickerUpload(token, id) }
+                    reload()
+                } catch (e: Exception) { error = e.message ?: "افزودن استیکر ناموفق بود." }
+                finally { busy = false }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { reload() }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Zesticker", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Surface(color = Color(0xFF168FCA), shape = RoundedCornerShape(50)) {
+                        Text("✓", color = Color.White, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), fontSize = 12.sp)
+                    }
+                }
+                Text("ساخت و مدیریت پک استیکر", color = Color(0xFF91A4B9), fontSize = 11.sp)
+            }
+        },
+        text = {
+            Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                Text("پک جدید", color = Color(0xFF67D5C2), fontWeight = FontWeight.Bold)
+                OutlinedTextField(title, { title = it.take(64) }, Modifier.fillMaxWidth(), label = { Text("نام پک") }, singleLine = true)
+                OutlinedTextField(shortName, { shortName = it.lowercase().filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(40) },
+                    Modifier.fillMaxWidth(), label = { Text("شناسه انگلیسی (۴ تا ۴۰ حرف)") }, singleLine = true)
+                Button(
+                    enabled = !busy && title.isNotBlank() && shortName.length in 4..40,
+                    onClick = {
+                        scope.launch {
+                            busy = true; error = null
+                            try {
+                                val pack = withContext(Dispatchers.IO) { api.createStickerPack(token, title, shortName) }
+                                title = ""; shortName = ""; selectedPackId = pack.id; reload()
+                            } catch (e: Exception) { error = e.message ?: "ساخت پک ناموفق بود." }
+                            finally { busy = false }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("ساخت پک") }
+                Spacer(Modifier.height(12.dp))
+                Text("پک‌های من", color = Color(0xFF67D5C2), fontWeight = FontWeight.Bold)
+                if (packs.isEmpty()) Text("هنوز پک استیکری نساخته‌ای.", color = Color(0xFF91A4B9), fontSize = 12.sp)
+                packs.forEach { pack ->
+                    Surface(
+                        color = if (selectedPackId == pack.id) Color(0xFF203B45) else Color(0xFF202C3B),
+                        shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    ) {
+                        Column(Modifier.padding(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(pack.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                    Text("@${pack.shortName} · ${pack.stickerCount} استیکر · ${if (pack.published) "منتشرشده" else "پیش‌نویس"}",
+                                        color = Color(0xFF91A4B9), fontSize = 10.sp)
+                                }
+                                TextButton(onClick = { selectedPackId = pack.id }) { Text(if (selectedPackId == pack.id) "انتخاب شد" else "انتخاب") }
+                            }
+                            if (selectedPackId == pack.id && !pack.published) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(enabled = !busy, onClick = { filePicker.launch(arrayOf("image/png", "image/jpeg", "image/webp", "application/x-tgsticker", "application/octet-stream")) },
+                                        modifier = Modifier.weight(1f)) { Text("افزودن فایل") }
+                                    Button(enabled = !busy && pack.stickerCount > 0, onClick = {
+                                        scope.launch {
+                                            busy = true
+                                            try { withContext(Dispatchers.IO) { api.publishStickerPack(token, pack.id) }; reload() }
+                                            catch (e: Exception) { error = e.message ?: "انتشار پک ناموفق بود." }
+                                            finally { busy = false }
+                                        }
+                                    }, modifier = Modifier.weight(1f)) { Text("انتشار پک") }
+                                }
+                            }
+                        }
+                    }
+                }
+                Text("فرمت‌های استیکر: PNG، JPG، WebP و TGS. GIF قابلیت جداگانه‌ای است.",
+                    color = Color(0xFF718096), fontSize = 10.sp, lineHeight = 15.sp)
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (error != null) Text(error!!, color = Color(0xFFFF8D8D), fontSize = 12.sp)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("بستن") } }
+    )
 }
 
