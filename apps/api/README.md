@@ -54,6 +54,7 @@ npm run dev
 - `POST /v1/auth/logout`: revoke a refresh session.
 - `GET /v1/me`, `GET /v1/me/access`, `GET /v1/me/progression`: account, role, and progression data.
 - `POST /v1/admin/users`: admin account provisioning with an administrator-assigned 8-digit activation code and configurable expiry (1–168 hours).
+- `POST /v1/admin/users/:id/activation-code`: reset an account code, consume older codes, and revoke existing refresh sessions.
 
 Phone codes are not SMS OTPs and are not Telegram login codes. The administrator enters the user's phone number and chooses the 8-digit activation code in the management panel; the user receives those credentials directly and enters them in the app. Only a keyed hash is stored for verification. The Android app stores session tokens using Android Keystore encryption.
 
