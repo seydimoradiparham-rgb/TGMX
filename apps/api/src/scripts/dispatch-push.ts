@@ -13,7 +13,11 @@ const serviceAccount = JSON.parse(rawCredentials) as {
 if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) {
   throw new Error("FCM_SERVICE_ACCOUNT_JSON is missing required service-account fields");
 }
-const app = getApps()[0] ?? initializeApp({ credential: cert(serviceAccount) });
+const app = getApps()[0] ?? initializeApp({ credential: cert({
+  projectId: serviceAccount.project_id,
+  clientEmail: serviceAccount.client_email,
+  privateKey: serviceAccount.private_key.replace(/\\n/g, "\n")
+}) });
 const messaging = getMessaging(app);
 const pool = new Pool({ connectionString: databaseUrl });
 
