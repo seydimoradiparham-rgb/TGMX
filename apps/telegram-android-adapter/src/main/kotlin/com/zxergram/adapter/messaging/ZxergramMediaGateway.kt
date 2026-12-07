@@ -7,7 +7,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
-import okhttp3.Response
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType
 import okio.BufferedSink
 import okio.source
@@ -48,7 +48,6 @@ class ZxergramMediaGateway(
     fun uploadAndAttach(
         accessToken: String,
         conversationId: String,
-        messageId: String,
         resolver: ContentResolver,
         uri: Uri
     ): ZxergramAttachment {
@@ -94,18 +93,26 @@ class ZxergramMediaGateway(
             }
         }
 
-        apiRequest("POST", "/v1/media/$mediaId/complete", accessToken)
-        apiRequest(
-            "POST",
-            "/v1/conversations/$conversationId/messages/$messageId/attachments",
-            accessToken,
-            JSONObject().put("mediaId", mediaId)
-        )
+        apiRequest("POST", "/v1/media/$mediaId/complete", accessToken, JSONObject())
         return ZxergramAttachment(
             id = mediaId,
             filename = metadata.filename,
             contentType = metadata.contentType,
             sizeBytes = metadata.sizeBytes
+        )
+    }
+
+    fun attachToMessage(
+        accessToken: String,
+        conversationId: String,
+        messageId: String,
+        mediaId: String
+    ) {
+        apiRequest(
+            "POST",
+            "/v1/conversations/$conversationId/messages/$messageId/attachments",
+            accessToken,
+            JSONObject().put("mediaId", mediaId)
         )
     }
 
