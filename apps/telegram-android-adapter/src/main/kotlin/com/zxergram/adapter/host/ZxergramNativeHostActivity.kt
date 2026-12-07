@@ -868,7 +868,12 @@ class ZxergramNativeHostActivity : Activity() {
                         throw IOException("Could not cache the sticker animation")
                     }
                 }
-                RLottieDrawable(jsonFile, null, dp(160), dp(160), null, false, null, 0, false)
+                runCatching {
+                    RLottieDrawable(jsonFile, null, dp(160), dp(160), null, false, null, 0, false)
+                }.getOrElse { error ->
+                    jsonFile.delete()
+                    throw error
+                }
             }.onSuccess { drawable ->
                 main.post {
                     if (image.tag == stickerId && !isFinishing && !isDestroyed) {
