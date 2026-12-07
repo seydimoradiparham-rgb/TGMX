@@ -21,6 +21,7 @@ export const platformRoutes: FastifyPluginAsync<PlatformOptions> = async (app, o
     return { access: result.rows[0] ?? null };
   });
 
+  // ZXERGRAM-native trust badges; never represent these as Telegram-issued verification.
   app.patch<{ Params: { id: string }; Body: { verified?: boolean; major?: boolean; official?: boolean; creator?: boolean } }>(
     "/v1/admin/users/:id/badges",
     {
