@@ -34,7 +34,7 @@ The host must declare Internet permission. On first launch, the native host asks
 - Replies to an existing message from the composer and lets the user clear the selected reply before sending.
 - Logs out through the ZXERGRAM auth gateway.
 
-This host deliberately does not launch Telegram's `LoginActivity` or `LaunchActivity`. The CI branding overlay redirects the upstream enabled launcher alias to this ZXERGRAM host rather than opening Telegram's `LaunchActivity`. The host is exported only to support that same-app launcher alias; the login Activity remains non-exported. This launcher routing has not yet been verified in a built APK or on a device. It uses Telegram Android's real `ActionBar` widget for native screen headers. The inbox rows now use a ZXERGRAM-owned row view built with Telegram's `AvatarDrawable` and pressed-state selector, while consuming only ZXERGRAM conversation data. Both the inbox and message history are now backed by Telegram's native `RecyclerListView` and `SelectionAdapter` scrolling/selection infrastructure, with adapters binding ZXERGRAM DTOs directly (not fabricated TL objects). It does not claim to reproduce the full Telegram UI. The preserved Telegram screens still need a proper account/data-source bridge, and the host has not yet been device-tested or build-verified.
+This host deliberately does not launch Telegram's `LoginActivity` or `LaunchActivity`. The CI branding overlay redirects the upstream enabled launcher alias to this ZXERGRAM host rather than opening Telegram's `LaunchActivity`. The host is exported only to support that same-app launcher alias; the login Activity remains non-exported. This launcher routing has not yet been verified in a built APK or on a device. It uses Telegram Android's real `ActionBar` widget for native screen headers. The inbox rows now use a ZXERGRAM-owned row view built with Telegram's `AvatarDrawable` and pressed-state selector, while consuming only ZXERGRAM conversation data. Both the inbox and message history are now backed by Telegram's native `RecyclerListView` and `SelectionAdapter` scrolling/selection infrastructure, with adapters binding ZXERGRAM DTOs directly (not fabricated TL objects). The message composer also uses Telegram's `EditTextBoldCursor` widget. It does not claim to reproduce the full Telegram UI. The preserved Telegram screens still need a proper account/data-source bridge, and the host has not yet been device-tested or build-verified.
 
 ## Authentication gateway
 
@@ -73,7 +73,7 @@ It maps JSON into ZXERGRAM-owned models and never converts them into Telegram TL
 ## What remains incomplete
 
 - The new login Activity is not yet the launcher and has not been runtime-tested on a device.
-- The host reuses the pinned Telegram `ActionBar`, and the inbox row now uses Telegram's actual `AvatarDrawable`/selector primitives; the chat timeline, composer, menus, gestures and navigation still need migration to the corresponding UI components.
+- The host reuses Telegram's `ActionBar`, `RecyclerListView`, `SelectionAdapter`, `EditTextBoldCursor`, `AvatarDrawable`, and selector primitives. The bubble rendering, native chat menus, gesture details, and full navigation still need migration; this host is not yet a pixel-faithful replacement for Telegram's `ChatActivity`.
 - Telegram-bound traffic elsewhere in upstream must be replaced and runtime network-isolation tested.
 - Android compilation is not yet verified because hosted CI runners have not been assigned.
 - This module is not a production-ready standalone messenger or release APK.
