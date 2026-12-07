@@ -164,8 +164,16 @@ def main() -> int:
         "/v1/conversations/$conversationId/messages/$messageId/attachments",
         "/v1/conversations/$conversationId/media/$mediaId/url",
     ]
+    api_media_routes = [
+        "/v1/media/upload-intents",
+        "/v1/media/:id/complete",
+        "/v1/conversations/:conversationId/messages/:messageId/attachments",
+        "/v1/conversations/:conversationId/media/:mediaId/url",
+    ]
     for route in media_routes:
         require(route in media, f"Private media gateway route missing: {route}")
+    for route in api_media_routes:
+        require(route in api, f"Private media API route missing: {route}")
     require("ZxergramMediaGateway" in host and "Intent.ACTION_OPEN_DOCUMENT" in host and
             "uploadSelectedAttachment(" in host,
             "Native chat must expose a document picker for private attachments")
