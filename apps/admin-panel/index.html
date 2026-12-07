@@ -54,11 +54,30 @@ button{border:0;border-radius:11px;background:var(--teal);color:#06201d;font-wei
 </div></section>
 </main>
 <script>
-const $=id=>document.getElementById(id);let token=sessionStorage.getItem("tgmx_admin_token")||"";let base=sessionStorage.getItem("tgmx_admin_api")||location.origin;
+const $=id=>document.getElementById(id);let token=sessionStorage.getItem("tgmx_admin_token")||"";let refreshToken=sessionStorage.getItem("tgmx_admin_refresh")||"";let base=sessionStorage.getItem("tgmx_admin_api")||location.origin;
 $("api").value=base;
-async function call(path,options={}){const response=await fetch(base.replace(/\/$/,"")+path,{...options,headers:{"Content-Type":"application/json",...(token?{Authorization:"Bearer "+token}:{}),...(options.headers||{})}});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"خطای ارتباط با سرور ("+response.status+")");return data}
+async function call(path,options={}){
+ const url=base.replace(/\/$/,"")+path;
+ const send=auth=>fetch(url,{...options,headers:{"Content-Type":"application/json",...(auth?{Authorization:"Bearer "+auth}:{}),...(options.headers||{})}});
+ let response=await send(token);
+ if(response.status===401&&refreshToken&&!path.includes("/v1/auth/refresh")){
+  const renewed=await fetch(base.replace(/\/$/,"")+"/v1/auth/refresh",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refreshToken})});
+  const session=await renewed.json().catch(()=>({}));
+  if(renewed.ok&&session.accessToken&&session.refreshToken){
+   token=session.accessToken;refreshToken=session.refreshToken;
+   sessionStorage.setItem("tgmx_admin_token",token);sessionStorage.setItem("tgmx_admin_refresh",refreshToken);
+   response=await send(token);
+  }else{
+   token="";refreshToken="";sessionStorage.removeItem("tgmx_admin_token");sessionStorage.removeItem("tgmx_admin_refresh");
+  }
+ }
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error||"خطای ارتباط با سرور ("+response.status+")");
+ return data;
+}
+
 function showDashboard(){ $("login").classList.toggle("hidden",!!token);$("dashboard").classList.toggle("hidden",!token)}
-$("loginBtn").onclick=async()=>{base=$("api").value.trim().replace(/\/$/,"");$("loginStatus").textContent="در حال ورود...";try{const d=await call("/v1/auth/login",{method:"POST",body:JSON.stringify({phone:$("adminPhone").value.trim(),password:$("adminPassword").value})});if(!["admin","owner"].includes(d.user?.role))throw new Error("این حساب دسترسی مدیر ندارد.");currentRole=d.user.role;token=d.accessToken;sessionStorage.setItem("tgmx_admin_token",token);sessionStorage.setItem("tgmx_admin_api",base);showDashboard();$("loginStatus").textContent=""}catch(e){$("loginStatus").textContent=e.message}};
+$("loginBtn").onclick=async()=>{base=$("api").value.trim().replace(/\/$/,"");$("loginStatus").textContent="در حال ورود...";try{const d=await call("/v1/auth/login",{method:"POST",body:JSON.stringify({phone:$("adminPhone").value.trim(),password:$("adminPassword").value})});if(!["admin","owner"].includes(d.user?.role))throw new Error("این حساب دسترسی مدیر ندارد.");currentRole=d.user.role;token=d.accessToken;refreshToken=d.refreshToken||"";sessionStorage.setItem("tgmx_admin_token",token);sessionStorage.setItem("tgmx_admin_refresh",refreshToken);sessionStorage.setItem("tgmx_admin_api",base);showDashboard();$("loginStatus").textContent=""}catch(e){$("loginStatus").textContent=e.message}};
 $("createBtn").onclick=async()=>{ $("createStatus").textContent="در حال ایجاد حساب...";try{const d=await call("/v1/admin/users",{method:"POST",body:JSON.stringify({phone:$("newPhone").value.trim(),displayName:$("newName").value.trim()})});$("createStatus").textContent="حساب ساخته شد: "+d.user.phone+" · اکنون کاربر می‌تواند درخواست کد بدهد.";$("newPhone").value="";$("newName").value=""}catch(e){$("createStatus").textContent=e.message}};
 let queueBusy=false;
 async function loadRequests(manual=false){
@@ -132,7 +151,7 @@ $("createEventBtn").onclick=async()=>{try{await call("/v1/admin/events",{method:
 $("officialBtn").onclick=async()=>{if(!ownerOnly()){ $("officialStatus").textContent="فقط مالک مجاز است.";return}try{await call("/v1/owner/channels/"+$("officialChannelId").value.trim()+"/official",{method:"POST",body:"{}"});$("officialStatus").textContent="کانال رسمی تنظیم شد."}catch(e){$("officialStatus").textContent=e.message}};
 $("assignUsernameBtn").onclick=async()=>{if(!ownerOnly()){ $("usernameStatus").textContent="فقط مالک مجاز است.";return}try{await call("/v1/owner/usernames/assign",{method:"POST",body:JSON.stringify({username:$("reservedUsername").value.trim(),userId:$("reservedUserId").value.trim()})});$("usernameStatus").textContent="شناسه اختصاص داده شد."}catch(e){$("usernameStatus").textContent=e.message}};
 $("loadBtn").onclick=()=>loadRequests(true);
-$("logoutBtn").onclick=()=>{token="";sessionStorage.removeItem("tgmx_admin_token");showDashboard()};
+$("logoutBtn").onclick=async()=>{if(refreshToken){try{await fetch(base.replace(/\/$/,"")+"/v1/auth/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refreshToken})})}catch{}}token="";refreshToken="";sessionStorage.removeItem("tgmx_admin_token");sessionStorage.removeItem("tgmx_admin_refresh");showDashboard()};
 showDashboard();
 if(token){call("/v1/me").then(u=>{currentRole=u.role||"user"}).catch(()=>{});}
 setInterval(()=>loadRequests(false),8000);
