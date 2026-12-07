@@ -222,7 +222,7 @@ export const platformRoutes: FastifyPluginAsync<PlatformOptions> = async (app, o
       await client.query("BEGIN");
       const target = await client.query("SELECT id FROM users WHERE id = $1 AND status = 'active' FOR UPDATE", [request.body.userId]);
       if (!target.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "user_not_found" }); }
-      await client.query("INSERT INTO reserved_usernames(username, created_by) VALUES ($1, $2) ON CONFLICT (username) DO NOTHING", [request.body.username, request.user.sub]);
+      await client.query("INSERT INTO reserved_usernames(username, created_by) VALUES ($1, $2) ON CONFLICT DO NOTHING", [request.body.username, request.user.sub]);
       const reservation = await client.query("SELECT assigned_user_id FROM reserved_usernames WHERE lower(username) = lower($1) FOR UPDATE", [request.body.username]);
       if (reservation.rows[0]?.assigned_user_id && reservation.rows[0].assigned_user_id !== request.body.userId) {
         await client.query("ROLLBACK");
