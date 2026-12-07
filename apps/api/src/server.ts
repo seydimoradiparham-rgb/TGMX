@@ -1373,6 +1373,18 @@ app.post<{ Params: { id: string }; Body: { delta: number; reason: string } }>(
   }
 );
 
+app.get("/healthz", async () => ({ status: "ok", service: "zxergram-api" }));
+app.get("/readyz", async (request, reply) => {
+  try {
+    await pool.query("SELECT 1");
+    const schema = await pool.query<{ count: string }>("SELECT count(*)::text AS count FROM schema_migrations");
+    return { status: "ready", database: "connected", migrationsApplied: Number(schema.rows[0]?.count ?? 0) };
+  } catch (error) {
+    request.log.warn({ err: error }, "Readiness check failed");
+    return reply.code(503).send({ status: "not_ready", database: "unavailable" });
+  }
+});
+
 app.setErrorHandler((error, request, reply) => {
   if (typeof error === "object" && error !== null && "validation" in error) return reply.code(400).send({ error: "invalid_request" });
   request.log.error({ err: error }, "Unhandled request error");
@@ -1384,3 +1396,12 @@ const port = Number(process.env.PORT ?? 3000);
 const host = process.env.HOST ?? "127.0.0.1";
 try { await app.listen({ port, host }); }
 catch (error) { app.log.error(error); process.exitCode = 1; }
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    void app.close().catch(error => {
+      app.log.error({ err: error }, "Graceful shutdown failed");
+      process.exitCode = 1;
+    });
+  });
+}
