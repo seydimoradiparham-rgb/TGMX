@@ -359,7 +359,7 @@ app.get("/v1/me", { preHandler: authenticate }, async (request, reply) => {
   return { id: user.id, phone: user.phone_e164, displayName: user.display_name, role: user.role };
 });
 
-app.post<{ Body: { phone: string; displayName?: string; activationTtlHours?: number } }>(
+app.post<{ Body: { phone: string; displayName?: string } }>(
   "/v1/admin/users",
   {
     preHandler: requireAdmin,
@@ -370,13 +370,12 @@ app.post<{ Body: { phone: string; displayName?: string; activationTtlHours?: num
         properties: {
           phone: { type: "string", pattern: phonePattern, maxLength: 16 },
           displayName: { type: "string", maxLength: 60 },
-          activationTtlHours: { type: "integer", minimum: 1, maximum: 72 }
         }
       }
     }
   },
   async (request, reply) => {
-    const { phone, displayName = "", activationTtlHours = 24 } = request.body;
+    const { phone, displayName = "" } = request.body;
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
