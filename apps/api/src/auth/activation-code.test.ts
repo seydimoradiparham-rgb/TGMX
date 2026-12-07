@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hashActivationCode, isActivationCode, isPhoneE164, safeHashEqual } from "./activation-code.js";
+import { hashActivationCode, isActivationCode, isPhoneE164, safeHashEqual, isAdminRole } from "./activation-code.js";
 const secret = "ci-only-test-secret-with-at-least-32-bytes";
 
 test("validates E.164 phone numbers", () => {
@@ -34,4 +34,11 @@ test("compares only valid fixed-length hashes in constant time", () => {
 test("rejects malformed codes and weak secrets", () => {
   assert.throws(() => hashActivationCode("1234567", secret));
   assert.throws(() => hashActivationCode("12345678", "short"));
+});
+
+test("only administrator and owner roles can use management-panel password login", () => {
+  assert.equal(isAdminRole("admin"), true);
+  assert.equal(isAdminRole("owner"), true);
+  assert.equal(isAdminRole("user"), false);
+  assert.equal(isAdminRole("pending_activation"), false);
 });
