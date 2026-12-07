@@ -20,6 +20,13 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.GZIPInputStream
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.zxergram.adapter.auth.AndroidKeystoreSessionStore
@@ -37,6 +44,8 @@ import okhttp3.WebSocket
 import org.json.JSONObject
 import org.telegram.ui.Components.RecyclerListView
 import org.telegram.ui.Components.EditTextBoldCursor
+import org.telegram.ui.Components.RLottieDrawable
+import org.telegram.ui.Components.RLottieImageView
 import java.util.concurrent.Executors
 
 /**
@@ -55,6 +64,7 @@ class ZxergramNativeHostActivity : Activity() {
     private lateinit var realtimeGateway: ZxergramRealtimeGateway
     private lateinit var stickerGateway: com.zxergram.adapter.messaging.ZxergramStickerGateway
     private var stickerUploadPackId: String? = null
+    private val stickerLoadsInFlight = ConcurrentHashMap.newKeySet<String>()
     private var realtimeSocket: WebSocket? = null
     private var realtimeConnecting = false
     private lateinit var root: LinearLayout
@@ -444,38 +454,61 @@ class ZxergramNativeHostActivity : Activity() {
                 gravity = if (mine) Gravity.END else Gravity.START
                 setPadding(dp(8), dp(4), dp(8), dp(4))
             }
-            val bubble = TextView(this@ZxergramNativeHostActivity).apply {
-                val stickerMatch = STICKER_MESSAGE.matchEntire(message.body)
-                text = if (stickerMatch != null) "🎟 استیکر" else buildString {
-                    append(message.body)
-                    message.attachments.forEach { append("\\n📎 ").append(it.filename) }
-                }
-                textSize = 15f
-                setTextColor(Color.WHITE)
-                setPadding(dp(14), dp(10), dp(14), dp(10))
-                maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
-                background = GradientDrawable().apply {
-                    setColor(if (mine) BLUE_DARK else CARD)
-                    cornerRadius = dp(16).toFloat()
-                }
-                foreground = Theme.createSelectorDrawable(0x20FFFFFF)
-                if (message.attachments.isNotEmpty()) {
-                    isClickable = true
-                    setOnClickListener {
-                        openAttachment(message.conversationId, message.attachments.first())
+            val stickerMatch = STICKER_MESSAGE.matchEntire(message.body)
+            if (stickerMatch != null) {
+                val stickerId = stickerMatch.groupValues[1]
+                val stickerFrame = FrameLayout(this@ZxergramNativeHostActivity).apply {
+                    background = GradientDrawable().apply {
+                        setColor(if (mine) BLUE_DARK else CARD)
+                        cornerRadius = dp(16).toFloat()
                     }
-                } else if (stickerMatch != null) {
-                    isClickable = true
-                    setOnClickListener { openSticker(stickerMatch.groupValues[1]) }
+                    foreground = Theme.createSelectorDrawable(0x20FFFFFF)
+                    contentDescription = "استیکر متحرک ZXERGRAM"
                 }
-            }
-            line.addView(
-                bubble,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
+                val animation = RLottieImageView(this@ZxergramNativeHostActivity).apply {
+                    setAutoRepeat(true)
+                    tag = stickerId
+                    contentDescription = "استیکر متحرک"
+                }
+                stickerFrame.addView(
+                    animation,
+                    FrameLayout.LayoutParams(dp(160), dp(160), Gravity.CENTER)
                 )
-            )
+                line.addView(
+                    stickerFrame,
+                    LinearLayout.LayoutParams(dp(176), dp(176))
+                )
+                loadStickerAnimation(stickerId, animation)
+            } else {
+                val bubble = TextView(this@ZxergramNativeHostActivity).apply {
+                    text = buildString {
+                        append(message.body)
+                        message.attachments.forEach { append("\\n📎 ").append(it.filename) }
+                    }
+                    textSize = 15f
+                    setTextColor(Color.WHITE)
+                    setPadding(dp(14), dp(10), dp(14), dp(10))
+                    maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
+                    background = GradientDrawable().apply {
+                        setColor(if (mine) BLUE_DARK else CARD)
+                        cornerRadius = dp(16).toFloat()
+                    }
+                    foreground = Theme.createSelectorDrawable(0x20FFFFFF)
+                    if (message.attachments.isNotEmpty()) {
+                        isClickable = true
+                        setOnClickListener {
+                            openAttachment(message.conversationId, message.attachments.first())
+                        }
+                    }
+                }
+                line.addView(
+                    bubble,
+                    LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                )
+            }
             frame.addView(
                 line,
                 FrameLayout.LayoutParams(
@@ -781,6 +814,84 @@ class ZxergramNativeHostActivity : Activity() {
                         }.setNegativeButton("بستن", null).show()
                 }
             }.onFailure { error -> main.post { showMessage("دریافت استیکرها ناموفق", error.message ?: "خطا") } }
+        }
+    }
+
+    /**
+     * Renders TGS stickers with Telegram Android's native RLottie engine.
+     * The API validates the uploaded document; the client still bounds gzip
+     * expansion and keeps the decoded JSON in the app-private cache.
+     */
+    private fun loadStickerAnimation(stickerId: String, image: RLottieImageView) {
+        if (!stickerLoadsInFlight.add(stickerId)) return
+        worker.execute {
+            runCatching {
+                val cacheDir = File(cacheDir, "zxergram-stickers").apply { mkdirs() }
+                val digest = MessageDigest.getInstance("SHA-256")
+                    .digest(stickerId.toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it) }
+                val jsonFile = File(cacheDir, "$digest.json")
+                if (!jsonFile.isFile || jsonFile.length() == 0L) {
+                    val token = sessions.validAccessToken() ?: throw IOException("نشست معتبر نیست")
+                    val url = stickerGateway.stickerDownloadUrl(token, stickerId)
+                    val compressed = stickerGateway.downloadTgs(url)
+                    val jsonBytes = GZIPInputStream(ByteArrayInputStream(compressed)).use { input ->
+                        val output = ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        var total = 0
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            if (total > MAX_TGS_JSON_BYTES) throw IOException("TGS document expands beyond the 2 MB limit")
+                            output.write(buffer, 0, count)
+                        }
+                        output.toByteArray()
+                    }
+                    val json = String(jsonBytes, Charsets.UTF_8)
+                    val document = JSONObject(json)
+                    val width = document.optInt("w")
+                    val height = document.optInt("h")
+                    val frameRate = document.optDouble("fr")
+                    val firstFrame = document.optDouble("ip")
+                    val lastFrame = document.optDouble("op")
+                    if (width != 512 || height != 512 || frameRate <= 0.0 ||
+                        lastFrame <= firstFrame || lastFrame - firstFrame > 1800.0 ||
+                        !document.optJSONArray("layers").let { it != null && it.length() <= 100 }
+                    ) {
+                        throw IOException("TGS animation metadata is invalid")
+                    }
+                    val temporary = File(cacheDir, "$digest.tmp")
+                    temporary.writeText(json, Charsets.UTF_8)
+                    if (!temporary.renameTo(jsonFile)) {
+                        temporary.delete()
+                        throw IOException("Could not cache the sticker animation")
+                    }
+                }
+                RLottieDrawable(jsonFile, null, dp(160), dp(160), null, false, null, 0, false)
+            }.onSuccess { drawable ->
+                main.post {
+                    if (image.tag == stickerId && !isFinishing && !isDestroyed) {
+                        image.setAnimation(drawable)
+                        image.playAnimation()
+                    } else {
+                        drawable.recycle(false)
+                    }
+                    stickerLoadsInFlight.remove(stickerId)
+                }
+            }.onFailure { error ->
+                stickerLoadsInFlight.remove(stickerId)
+                main.post {
+                    if (image.tag == stickerId && !isFinishing && !isDestroyed) {
+                        image.contentDescription = "استیکر بارگذاری نشد"
+                        android.widget.Toast.makeText(
+                            this@ZxergramNativeHostActivity,
+                            error.message ?: "بارگذاری استیکر ناموفق بود",
+                            android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
         }
     }
 
@@ -1168,6 +1279,7 @@ worker.execute {
         private const val LOGIN_REQUEST = 701
         private const val MEDIA_REQUEST = 702
         private const val STICKER_REQUEST = 703
+        private const val MAX_TGS_JSON_BYTES = 2 * 1024 * 1024
         private const val CONFIG_PREFS = "zxergram_connection"
         private const val CONFIG_API_URL = "api_base_url"
         private const val CHAT_LIST_ID = 0x5A455801
