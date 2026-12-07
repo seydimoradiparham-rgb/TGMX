@@ -206,6 +206,13 @@ def main() -> int:
             "stickerGateway.install(token, pack.id)" in host and
             "stickerGateway.uninstall(token, pack.id)" in host,
             "Native sticker manager must support public-pack discovery and install/uninstall")
+    require("RLottieImageView" in host and "RLottieDrawable(" in host and
+            "image.playAnimation()" in host and "GZIPInputStream" in host and
+            "MAX_TGS_JSON_BYTES = 2 * 1024 * 1024" in host,
+            "Native chat must render bounded TGS animations inline using Telegram RLottie")
+    require("fun downloadTgs(downloadUrl: String): ByteArray" in stickers and
+            "response.code" in stickers and "maxStickerBytes" in stickers,
+            "Sticker gateway must download signed TGS files over HTTPS with a strict size cap")
     require("application/x-tgsticker" in stickers and
             "stickerGateway.publish(" in host and "stickerGateway.myPacks(" in host,
             "TGS sticker upload, listing and publishing must be wired")
