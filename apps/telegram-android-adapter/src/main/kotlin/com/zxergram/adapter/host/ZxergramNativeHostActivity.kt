@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.zxergram.adapter.auth.AndroidKeystoreSessionStore
+import org.telegram.ui.ActionBar.ActionBar
 import com.zxergram.adapter.auth.ZxergramAuthGateway
 import com.zxergram.adapter.auth.ZxergramLoginActivity
 import com.zxergram.adapter.auth.ZxergramSessionCoordinator
@@ -104,8 +105,7 @@ class ZxergramNativeHostActivity : Activity() {
 
     private fun showInbox() {
         root = baseRoot()
-        root.addView(label("ZXERGRAM", 23f, true), matchWrap())
-        root.addView(label("پیام‌ها", 14f, false, MUTED), matchWrap(bottom = 12))
+        root.addView(telegramActionBar("پیام‌ها"), matchWrap(height = dp(56), bottom = 8))
         val scroll = ScrollView(this)
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(list)
@@ -141,7 +141,8 @@ class ZxergramNativeHostActivity : Activity() {
         activeConversationId = conversationId
         activeConversationTitle = title
         root = baseRoot()
-        root.addView(action("‹  $title") { showInbox() }, matchWrap(bottom = 8, height = 48))
+        root.addView(telegramActionBar(title), matchWrap(height = dp(56), bottom = 8))
+        root.addView(action("‹  بازگشت به گفتگوها") { showInbox() }, matchWrap(bottom = 8, height = 44))
         val scroll = ScrollView(this)
         val messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(messages)
@@ -200,8 +201,8 @@ class ZxergramNativeHostActivity : Activity() {
 
     private fun showNewConversation() {
         root = baseRoot()
-        root.addView(action("‹  بازگشت") { showInbox() }, matchWrap(bottom = 12, height = 48))
-        root.addView(label("گفتگوی جدید", 20f, true), matchWrap(bottom = 10))
+        root.addView(telegramActionBar("گفتگوی جدید"), matchWrap(height = dp(56), bottom = 8))
+        root.addView(action("‹  بازگشت") { showInbox() }, matchWrap(bottom = 8, height = 44))
         val query = EditText(this).apply { hint = "نام کاربری یا نام شخص"; setTextColor(Color.WHITE); setHintTextColor(MUTED); background = rounded(CARD, 14); setPadding(dp(12), 0, dp(12), 0) }
         root.addView(query, matchWrap(height = 50, bottom = 8))
         val groupTitle = EditText(this).apply {
@@ -357,9 +358,23 @@ worker.execute {
 
     private fun showMessage(title: String, message: String) {
         root = baseRoot()
-        root.addView(label(title, 22f, true), matchWrap(bottom = 12))
+        root.addView(telegramActionBar(title), matchWrap(height = dp(56), bottom = 8))
         root.addView(label(message, 14f, false, MUTED), matchWrap())
         setContentView(root)
+    }
+
+
+    /**
+     * Uses Telegram Android's own ActionBar widget and theme-compatible sizing.
+     * This is the first shared native UI component in the ZXERGRAM screen host;
+     * data and navigation remain owned by ZXERGRAM rather than Telegram.
+     */
+    private fun telegramActionBar(title: String): ActionBar = ActionBar(this, null).apply {
+        setTitle(title)
+        setTitleColor(Color.WHITE)
+        setBackgroundColor(0xFF17202B.toInt())
+        setItemsColor(Color.WHITE, false)
+        setBackButtonImage(0)
     }
 
     private fun label(text: String, size: Float, bold: Boolean, color: Int = Color.WHITE) = TextView(this).apply {
