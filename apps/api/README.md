@@ -38,7 +38,9 @@ Default address: `http://127.0.0.1:3000`.
 
 ## Administrator endpoints\n- `GET /v1/admin/overview` — operational counts for users, pending orders, Premium, and outstanding Stars.\n- `GET /v1/admin/users` — searchable and filterable account list.\n- `PATCH /v1/admin/users/:id/status` — suspend/reactivate an activated account.\n- `GET /v1/admin/gifts`, `POST /v1/admin/gifts`, `PATCH /v1/admin/gifts/:id` — manage gift catalog entries.\n- `GET /v1/admin/marketplace/assets`, `PATCH /v1/admin/marketplace/assets/:id` — review inventory and enable/disable available assets.\n\n## Authentication endpoints
 - `POST /v1/auth/activate` — consume a one-time activation code and set a password.
-- `POST /v1/auth/login` — verify phone and password; returns a 15-minute bearer access token.
+- `POST /v1/auth/login` — verify phone and password; returns a 15-minute bearer access token and a 30-day refresh token.
+- `POST /v1/auth/refresh` — rotate a refresh token and issue a new access/refresh pair. Reuse of a revoked token revokes all active sessions for that account.
+- `POST /v1/auth/logout` — revoke the supplied refresh token.
 - `GET /v1/me` — return the authenticated account and public username.
 - `PATCH /v1/me/profile` — update display name and/or claim an available username. Phone number is not editable through this endpoint.
 - `POST /v1/admin/users` — administrator-only account provisioning; returns the activation code once.
@@ -56,7 +58,7 @@ Phone numbers use E.164 format (for example `+491234567890`). Passwords must be 
 - `POST /v1/conversations/:id/read` — advance the authenticated member's read cursor.
 - `GET /v1/realtime` — authenticated WebSocket notifications for new/updated/deleted messages, reactions, and read cursors.
 
-Run migrations with `npm run db:migrate`; the runner tracks applied migrations in `schema_migrations` and applies migrations 001 through 006, including the TGMX Stars ledger and message lifecycle tables.
+Run migrations with `npm run db:migrate`; the runner tracks applied migrations in `schema_migrations` and applies migrations 001 through 007, including the TGMX Stars ledger and message lifecycle tables.
 
 ## Marketplace and Premium endpoints
 - `GET /v1/marketplace/assets` — list available assets.
@@ -72,7 +74,7 @@ Orders are pending review; this API does not collect money or integrate a paymen
 ## Security
 Passwords use Argon2id. Activation codes are cryptographically random, stored only as SHA-256 hashes, expire (24 hours by default), and can be consumed once. Sensitive routes are rate-limited; admin authorization is checked server-side; sensitive request fields are redacted from logs.
 
-This is an early authentication milestone, not a production-ready public service. Before public deployment, add refresh-token rotation and revocation, account recovery, distributed rate limiting, TLS/reverse-proxy configuration, security tests, and an audited migration process. Do not expose this service publicly yet.
+This is an early authentication milestone, not a production-ready public service. Refresh tokens are stored as SHA-256 hashes, rotated on use, and revoked on logout; reuse detection revokes active sessions. Before public deployment, add account recovery, distributed rate limiting, TLS/reverse-proxy configuration, security tests, and an audited migration process. Do not expose this service publicly yet.
 
 
 ## TGMX Stars wallet
