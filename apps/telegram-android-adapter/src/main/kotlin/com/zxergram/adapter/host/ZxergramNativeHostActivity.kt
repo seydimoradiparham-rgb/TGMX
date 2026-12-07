@@ -28,6 +28,8 @@ import com.zxergram.adapter.auth.ZxergramAuthGateway
 import com.zxergram.adapter.auth.ZxergramLoginActivity
 import com.zxergram.adapter.auth.ZxergramSessionCoordinator
 import com.zxergram.adapter.messaging.ZxergramMessagingGateway
+import com.zxergram.adapter.messaging.ZxergramMediaGateway
+import com.zxergram.adapter.messaging.ZxergramAttachment
 import com.zxergram.adapter.messaging.ZxergramRealtimeGateway
 import okhttp3.WebSocket
 import org.json.JSONObject
@@ -46,6 +48,7 @@ class ZxergramNativeHostActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private lateinit var sessions: ZxergramSessionCoordinator
     private lateinit var gateway: ZxergramMessagingGateway
+    private lateinit var mediaGateway: ZxergramMediaGateway
     private lateinit var realtimeGateway: ZxergramRealtimeGateway
     private var realtimeSocket: WebSocket? = null
     private var realtimeConnecting = false
@@ -84,6 +87,7 @@ class ZxergramNativeHostActivity : Activity() {
         val store = AndroidKeystoreSessionStore(applicationContext)
         sessions = ZxergramSessionCoordinator(ZxergramAuthGateway(baseUrl, store), store)
         gateway = ZxergramMessagingGateway(baseUrl)
+        mediaGateway = ZxergramMediaGateway(baseUrl)
         realtimeGateway = ZxergramRealtimeGateway(baseUrl)
         val account = sessions.currentAccount()
         if (account == null) openLogin() else {
@@ -142,6 +146,10 @@ class ZxergramNativeHostActivity : Activity() {
                 accountId = data?.getStringExtra(ZxergramLoginActivity.RESULT_ACCOUNT_ID).orEmpty()
                 showInbox()
             } else finish()
+        } else if (requestCode == MEDIA_REQUEST && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val conversationId = activeConversationId ?: return
+            uploadSelectedAttachment(conversationId, uri)
         }
     }
 
@@ -317,6 +325,13 @@ class ZxergramNativeHostActivity : Activity() {
             background = rounded(CARD, 18)
         }
         composer.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
+        composer.addView(action("پیوست") {
+            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            startActivityForResult(picker, MEDIA_REQUEST)
+        }, LinearLayout.LayoutParams(dp(64), dp(48)))
         composer.addView(action("ارسال") {
             val body = input.text.toString().trim()
             if (body.isNotEmpty()) {
@@ -414,7 +429,10 @@ class ZxergramNativeHostActivity : Activity() {
                 setPadding(dp(8), dp(4), dp(8), dp(4))
             }
             val bubble = TextView(this@ZxergramNativeHostActivity).apply {
-                text = message.body
+                text = buildString {
+                    append(message.body)
+                    message.attachments.forEach { append("\\n📎 ").append(it.filename) }
+                }
                 textSize = 15f
                 setTextColor(Color.WHITE)
                 setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -424,6 +442,12 @@ class ZxergramNativeHostActivity : Activity() {
                     cornerRadius = dp(16).toFloat()
                 }
                 foreground = Theme.createSelectorDrawable(0x20FFFFFF)
+                if (message.attachments.isNotEmpty()) {
+                    isClickable = true
+                    setOnClickListener {
+                        openAttachment(message.conversationId, message.attachments.first())
+                    }
+                }
             }
             line.addView(
                 bubble,
@@ -439,6 +463,83 @@ class ZxergramNativeHostActivity : Activity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
             )
+        }
+    }
+
+    private fun uploadSelectedAttachment(conversationId: String, uri: android.net.Uri) {
+        worker.execute {
+            runCatching {
+                val token = sessions.validAccessToken() ?: error("نشست معتبر نیست")
+                val uploaded = mediaGateway.upload(
+                    token,
+                    conversationId,
+                    contentResolver,
+                    uri
+                )
+                val message = gateway.sendMessage(
+                    token,
+                    conversationId,
+                    "📎 ${uploaded.filename}"
+                )
+                mediaGateway.attachToMessage(token, conversationId, message.id, uploaded.id)
+                uploaded
+            }.onSuccess {
+                main.post {
+                    val adapter = activeMessageAdapter
+                    val list = activeMessageList
+                    if (activeConversationId == conversationId && adapter != null && list != null) {
+                        renderMessages(conversationId, adapter, list)
+                    }
+                    android.widget.Toast.makeText(
+                        this@ZxergramNativeHostActivity,
+                        "فایل ارسال شد",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }.onFailure { error ->
+                main.post {
+                    android.widget.Toast.makeText(
+                        this@ZxergramNativeHostActivity,
+                        error.message ?: "ارسال فایل ناموفق بود",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
+    private fun openAttachment(
+        conversationId: String,
+        attachment: ZxergramAttachment
+    ) {
+        worker.execute {
+            runCatching {
+                mediaGateway.downloadUrl(
+                    sessions.validAccessToken() ?: error("نشست معتبر نیست"),
+                    conversationId,
+                    attachment.id
+                )
+            }.onSuccess { download ->
+                main.post {
+                    runCatching {
+                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(download.url)))
+                    }.onFailure { error ->
+                        android.widget.Toast.makeText(
+                            this@ZxergramNativeHostActivity,
+                            error.message ?: "بازکردن فایل ناموفق بود",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }.onFailure { error ->
+                main.post {
+                    android.widget.Toast.makeText(
+                        this@ZxergramNativeHostActivity,
+                        error.message ?: "دریافت لینک فایل ناموفق بود",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
         }
     }
 
@@ -823,6 +924,7 @@ worker.execute {
 
     companion object {
         private const val LOGIN_REQUEST = 701
+        private const val MEDIA_REQUEST = 702
         private const val CONFIG_PREFS = "zxergram_connection"
         private const val CONFIG_API_URL = "api_base_url"
         private const val CHAT_LIST_ID = 0x5A455801
