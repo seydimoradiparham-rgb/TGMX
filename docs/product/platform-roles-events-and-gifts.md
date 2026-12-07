@@ -98,3 +98,8 @@ Migration `017_push_devices` and `PUT /v1/me/push-devices` / `DELETE /v1/me/push
 ## Remote push delivery worker
 
 Migration `018_push_outbox` creates a durable PostgreSQL outbox and enqueues every newly-created in-app notification. The `npm run push:dispatch` worker claims jobs with `FOR UPDATE SKIP LOCKED`, sends FCM messages to registered FCM devices in batches, removes invalid FCM registration tokens, and retries transient failures with bounded exponential backoff. Run it from a trusted scheduler (for example, once per minute). Configure `FCM_SERVICE_ACCOUNT_JSON` as a secret containing a Firebase service-account JSON object. Never commit this credential. This worker currently delivers FCM tokens; APNs token delivery requires a separate provider integration and is not claimed as implemented.
+
+
+## Activity XP and automatic levels
+
+Migration `019_xp_progression` adds an XP ledger and totals. A non-empty message can award one XP, subject to a per-account 30-second cooldown and a 20-message-XP daily cap. XP events are unique per message and serialized with a transaction-scoped advisory lock. The automatic level formula is `floor(sqrt(total_xp / 100)) + 1`, capped at level 1000. Administrators may lock a manual level with `PATCH /v1/admin/users/:id/level`, grant XP with `POST /v1/admin/users/:id/xp`, and enable or disable automatic progression with `PATCH /v1/admin/users/:id/progression`. The user can read their totals and next-level progress from `GET /v1/me/progression`.
