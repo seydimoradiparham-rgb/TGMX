@@ -13,7 +13,7 @@ The official Telegram Android source is a useful starting point for the mature A
 
 Use the official Telegram Android source as the Android codebase baseline, then progressively replace Telegram-specific service and domain dependencies with TGMX-owned modules. Do not treat a changed API host, API identifier, or branding-only fork as an independent messenger.
 
-The target app must have a distinct TGMX application ID, package namespace where practical, app name, icon, onboarding, and visual identity. It must clearly identify itself as TGMX and must not imply that it is an official Telegram product.
+The target app must have a distinct TGMX application ID and package namespace, plus ZXERGRAM app name and icon. **The in-app user interface must retain Telegram Android's familiar layout, navigation, screens, interaction patterns, and visual behavior; do not redesign the UI or introduce a different navigation model.** Branding changes are limited to product identity elements (app name, launcher icon, and clearly required legal/product attribution), without changing the Telegram-like interface. The app must clearly identify itself as ZXERGRAM and must not imply that it is an official Telegram product.
 
 ## Target architecture
 
@@ -91,7 +91,7 @@ The Telegram Android project is identified by Telegram as GPL-2.0-or-later. Any 
 ## Migration plan
 
 1. **Inventory:** map Telegram-bound packages, network clients, data models, background jobs, notifications, and third-party endpoints.
-2. **Build shell:** establish TGMX package/application identity, branding, build variants, and reproducible CI.
+2. **Build shell:** use the pinned Telegram Android application as the actual Android build target; establish ZXERGRAM package/application identity and launcher branding while preserving the existing Telegram UI unchanged.
 3. **Contracts:** freeze API schemas and error/event semantics for auth, users, conversations, messages, and media.
 4. **Transport:** implement TGMX HTTPS/realtime clients, secure session storage, retry/backoff, and observability.
 5. **Identity:** replace Telegram login/session state with TGMX admin-provisioned activation and password setup.
@@ -104,7 +104,7 @@ The Telegram Android project is identified by Telegram as GPL-2.0-or-later. Any 
 
 ## Consequences
 
-- Reusing the UI foundation can reduce presentation-layer work, but the backend integration is a substantial engineering project.
+- The Telegram UI is a product requirement to preserve, not merely a reference. The substantial work is replacing its Telegram-bound data and service layers while keeping screens and interactions intact.
 - Some screens and flows may need significant refactoring where UI and Telegram-specific state are tightly coupled.
 - The existing Compose prototype remains useful as a reference/prototype and for validating TGMX APIs; it is not the final client foundation.
 - The current backend is a foundation, not a production-ready service.
