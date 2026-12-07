@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hashActivationCode, isActivationCode, isPhoneE164, safeHashEqual, isAdminRole } from "./activation-code.js";
+import { hashActivationCode, isActivationCode, isPhoneE164, safeHashEqual, isAdminRole, canManageTargetRole } from "./activation-code.js";
 const secret = "ci-only-test-secret-with-at-least-32-bytes";
 
 test("validates E.164 phone numbers", () => {
@@ -41,4 +41,13 @@ test("only administrator and owner roles can use management-panel password login
   assert.equal(isAdminRole("owner"), true);
   assert.equal(isAdminRole("user"), false);
   assert.equal(isAdminRole("pending_activation"), false);
+});
+
+test("ordinary admins can manage users but only owners can manage privileged accounts", () => {
+  assert.equal(canManageTargetRole("admin", "user"), true);
+  assert.equal(canManageTargetRole("admin", "admin"), false);
+  assert.equal(canManageTargetRole("admin", "owner"), false);
+  assert.equal(canManageTargetRole("owner", "user"), true);
+  assert.equal(canManageTargetRole("owner", "admin"), true);
+  assert.equal(canManageTargetRole("owner", "owner"), true);
 });
