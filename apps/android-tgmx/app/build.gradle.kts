@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
-        buildConfigField("String", "TGMX_API_BASE_URL", "\"https://api.example.invalid/\"")
+        buildConfigField("String", "ZXERGRAM_API_BASE_URL", "\"https://api.example.invalid/\"")
     }
 
     buildFeatures {
