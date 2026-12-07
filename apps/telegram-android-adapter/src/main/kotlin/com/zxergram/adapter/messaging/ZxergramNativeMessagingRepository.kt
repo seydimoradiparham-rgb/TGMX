@@ -98,27 +98,26 @@ class ZxergramNativeMessagingRepository(
 
     fun connectRealtime(listener: ZxergramRealtimeGateway.Listener, callback: Callback<okhttp3.WebSocket>) {
         submit(callback) { token ->
-            realtime.connect(token, object : ZxergramRealtimeGateway.Listener {
+            val socketRef = java.util.concurrent.atomic.AtomicReference<okhttp3.WebSocket?>()
+            val socket = realtime.connect(token, object : ZxergramRealtimeGateway.Listener {
                 override fun onConnected() = listener.onConnected()
                 override fun onEvent(event: org.json.JSONObject) = listener.onEvent(event)
                 override fun onClosing(code: Int, reason: String) = listener.onClosing(code, reason)
                 override fun onClosed(code: Int, reason: String) {
-                    sockets.removeIf { it == currentSocket.get() }
+                    socketRef.get()?.let { sockets.remove(it) }
                     listener.onClosed(code, reason)
                 }
                 override fun onFailure(error: Throwable, httpStatus: Int?) {
-                    sockets.removeIf { it == currentSocket.get() }
+                    socketRef.get()?.let { sockets.remove(it) }
                     listener.onFailure(error, httpStatus)
                 }
                 override fun onProtocolError(message: String) = listener.onProtocolError(message)
-            }).also { socket ->
-                currentSocket.set(socket)
-                if (closed.get()) socket.close(1000, "repository_closed") else sockets.add(socket)
-            }
+            })
+            socketRef.set(socket)
+            if (closed.get()) socket.close(1000, "repository_closed") else sockets.add(socket)
+            socket
         }
     }
-
-    private val currentSocket = ThreadLocal<okhttp3.WebSocket>()
 
     private fun <T> submit(callback: Callback<T>, operation: (String) -> T) {
         if (closed.get()) {
