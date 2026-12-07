@@ -386,7 +386,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     LaunchedEffect(selected?.id) {
         val current = selected ?: return@LaunchedEffect
         loading = true
-        try { messages = withContext(Dispatchers.IO) { api.messages(token, current.id) }; withContext(Dispatchers.IO) { api.markConversationRead(token, current.id) }; error = null }
+        try { messages = withContext(Dispatchers.IO) { api.messages(token, current.id) }; withContext(Dispatchers.IO) { api.markConversationRead(token, current.id) }; messages = withContext(Dispatchers.IO) { api.messages(token, current.id) }; error = null }
         catch (e: Exception) { error = e.message ?: "دریافت پیام‌ها ناموفق بود." }
         finally { loading = false }
     }
@@ -547,6 +547,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                                         Text("📎 ${attachment.filename}", color = Color(0xFF8C9EFF), fontSize = 12.sp)
                                     }
                                 }
+                                if (message.forwardedFromMessageId != null) Text("فوروارد شده", color = Color(0xFF9BA9BA), fontSize = 10.sp)
                                 if (message.editedAt != null) Text("ویرایش‌شده", color = Color(0xFF9BA9BA), fontSize = 10.sp)
                                 if (mine && message.readByCount > 0) Text("خوانده‌شده توسط ${message.readByCount}", color = Color(0xFF67D5C2), fontSize = 10.sp)
                             }
@@ -614,10 +615,12 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                     Button(enabled = draft.isNotBlank() && !loading, onClick = {
                         val body = draft.trim()
                         draft = ""
+                        val replyId = replyingToMessage?.id
+                        replyingToMessage = null
                         scope.launch {
                             try {
                                 realtimeSocket?.let { api.sendTyping(it, selected!!.id, false) }
-                                withContext(Dispatchers.IO) { api.sendMessage(token, selected!!.id, body, replyingToMessage?.id) }
+                                withContext(Dispatchers.IO) { api.sendMessage(token, selected!!.id, body, replyId) }
                                 messages = withContext(Dispatchers.IO) { api.messages(token, selected!!.id) }
                                 refreshInbox()
                             } catch (e: Exception) { error = e.message ?: "ارسال پیام ناموفق بود." }
