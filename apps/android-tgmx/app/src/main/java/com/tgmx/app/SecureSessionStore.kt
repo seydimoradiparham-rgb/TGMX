@@ -15,13 +15,14 @@ class SecureSessionStore(context: Context) {
     private val prefs = context.getSharedPreferences("tgmx_secure_session", Context.MODE_PRIVATE)
     private val alias = "tgmx_session_aes_v1"
 
-    fun save(token: String) {
+    fun save(token: String, refreshToken: String) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
         val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
         prefs.edit()
             .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            .putString("token", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+             .putString("token", Base64.encodeToString(encrypted, Base64.NO_WRAP))
+            .putString("refresh", refreshToken)
             .apply()
     }
 
@@ -35,6 +36,8 @@ class SecureSessionStore(context: Context) {
             String(cipher.doFinal(Base64.decode(tokenText, Base64.NO_WRAP)), Charsets.UTF_8)
         }.getOrElse { clear(); null }
     }
+
+    fun readRefreshToken(): String? = prefs.getString("refresh", null)
 
     fun clear() { prefs.edit().clear().apply() }
 
