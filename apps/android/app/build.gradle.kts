@@ -4,6 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val tgmxApiBaseUrl = providers.gradleProperty("TGMX_API_BASE_URL").orElse("https://api.example.invalid").get()
+
 android {
     namespace = "com.tgmx.app"
     compileSdk = 35
@@ -14,9 +16,10 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "TGMX_API_BASE_URL", "\"$tgmxApiBaseUrl\"")
     }
 
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,7 +81,44 @@ private val sampleChats = listOf(
 )
 
 @Composable
+private fun LoginScreen(onAuthenticated: (String) -> Unit) {
+    var phone by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Column(Modifier.fillMaxSize().background(Night).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
+            Text("TGMX", color = Cyan, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
+            Text("ورود به فضای مستقل گفتگوها", color = MainText, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text("با شماره و رمزی که برای حساب TGMX تعریف شده وارد شو.", color = MutedText, fontSize = 12.sp)
+            Spacer(Modifier.height(24.dp))
+            OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره با کد کشور") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("رمز عبور") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            error?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 12.sp) }
+            Button(onClick = {
+                busy = true
+                error = null
+                scope.launch {
+                    try { onAuthenticated(TGMXApi.login(phone.trim(), password).getString("accessToken")) }
+                    catch (e: Exception) { error = e.message ?: "ورود ناموفق بود" }
+                    finally { busy = false }
+                }
+            }, enabled = !busy && phone.startsWith("+") && password.length >= 10, modifier = Modifier.fillMaxWidth()) {
+                if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) else Text("ورود")
+            }
+            Text("نشانی سرور با پارامتر Build به نام TGMX_API_BASE_URL تنظیم می‌شود.", color = MutedText, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
 private fun TGMXRoot() {
+    var accessToken by remember { mutableStateOf<String?>(null) }
+    if (accessToken == null) {
+        LoginScreen(onAuthenticated = { accessToken = it })
+        return
+    }
     var tab by remember { mutableStateOf("chats") }
     var selectedChat by remember { mutableStateOf<ChatItem?>(null) }
     var showAdmin by remember { mutableStateOf(false) }
