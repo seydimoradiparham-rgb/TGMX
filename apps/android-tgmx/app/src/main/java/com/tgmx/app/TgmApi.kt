@@ -114,6 +114,16 @@ class TgmApi(baseUrl: String) {
         return result.optString("id").takeIf(String::isNotBlank) ?: throw IOException("گفت‌وگو ساخته نشد")
     }
 
+    fun createGroup(token: String, title: String, memberIds: Set<String>): String {
+        val members = org.json.JSONArray()
+        memberIds.forEach { members.put(it) }
+        val result = post("v1/conversations", JSONObject()
+            .put("kind", "group")
+            .put("title", title.trim())
+            .put("memberIds", members), token)
+        return result.optString("id").takeIf(String::isNotBlank) ?: throw IOException("گروه ساخته نشد")
+    }
+
     fun connectRealtime(token: String, onEvent: (JSONObject) -> Unit): WebSocket {
         val origin = base.toHttpUrl()
         val socketUrl = origin.newBuilder()
