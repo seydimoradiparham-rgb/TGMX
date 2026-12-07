@@ -21,6 +21,41 @@ export const platformRoutes: FastifyPluginAsync<PlatformOptions> = async (app, o
     return { access: result.rows[0] ?? null };
   });
 
+  app.patch<{ Params: { id: string }; Body: { verified?: boolean; major?: boolean; official?: boolean; creator?: boolean } }>(
+    "/v1/admin/users/:id/badges",
+    {
+      preHandler: requireAdmin,
+      schema: {
+        params: { type: "object", required: ["id"], properties: { id: { type: "string", format: "uuid" } } },
+        body: { type: "object", additionalProperties: false, minProperties: 1, properties: {
+          verified: { type: "boolean" }, major: { type: "boolean" },
+          official: { type: "boolean" }, creator: { type: "boolean" }
+        } }
+      }
+    },
+    async (request, reply) => {
+      const result = await pool.query(
+        `UPDATE users SET
+           badge_verified = COALESCE($2, badge_verified),
+           badge_major = COALESCE($3, badge_major),
+           badge_official = COALESCE($4, badge_official),
+           badge_creator = COALESCE($5, badge_creator),
+           updated_at = now()
+         WHERE id = $1 AND status = 'active'
+         RETURNING id, badge_verified AS "verified", badge_major AS "major",
+                   badge_official AS "official", badge_creator AS "creator"`,
+        [request.params.id, request.body.verified ?? null, request.body.major ?? null,
+         request.body.official ?? null, request.body.creator ?? null]
+      );
+      if (!result.rowCount) return reply.code(404).send({ error: "user_not_found_or_not_activated" });
+      await pool.query(
+        "INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'user.badges_changed', 'user', $2, $3::jsonb)",
+        [request.user.sub, request.params.id, JSON.stringify(request.body)]
+      );
+      return { user: result.rows[0] };
+    }
+  );
+
   app.get<{ Querystring: { limit?: string } }>("/v1/me/notifications", { preHandler: authenticate }, async (request) => {
     const limit = Math.min(Math.max(Number(request.query.limit ?? 50), 1), 100);
     const result = await pool.query(
