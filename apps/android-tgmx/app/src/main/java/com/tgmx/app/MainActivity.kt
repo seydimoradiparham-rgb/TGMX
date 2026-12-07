@@ -505,7 +505,11 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
         onDispose { realtimeSocket = null; socket.close(1000, "screen closed") }
     }
 
-    if (showStickerPicker) {\n        ZestickerManagerDialog(api, token, onDismiss = { showStickerPicker = false })\n    }\n\n    if (forwardingMessage != null) {
+    if (showStickerPicker) {
+        ZestickerManagerDialog(api, token, onDismiss = { showStickerPicker = false })
+    }
+
+    if (forwardingMessage != null) {
         AlertDialog(
             onDismissRequest = { forwardingMessage = null },
             title = { Text("فوروارد به گفت‌وگو") },
