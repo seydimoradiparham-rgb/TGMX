@@ -132,6 +132,26 @@ jobs:
           Path("TMessagesProj_App/google-services.json").write_text(
               json.dumps(firebase, indent=2), encoding="utf-8"
           )
+
+          # Minimal ZXERGRAM launcher mark: white Z on a black circular field.
+          drawable = Path("TMessagesProj/src/main/res/drawable")
+          drawable.mkdir(parents=True, exist_ok=True)
+          (drawable / "ic_zxergram_launcher.xml").write_text("""<?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#000000" android:pathData="M54,4 A50,50 0,1 0,54 104 A50,50 0,1 0,54 4 Z" />
+              <path android:fillColor="#FFFFFF" android:pathData="M27,27 H81 V39 L46,69 H81 V81 H27 V69 L62,39 H27 Z" />
+          </vector>
+          """, encoding="utf-8")
+          manifest = Path("TMessagesProj/src/main/AndroidManifest.xml")
+          data = manifest.read_text(encoding="utf-8")
+          data = data.replace(
+              '<application\\n        android:name="org.telegram.messenger.ApplicationLoader"',
+              '<application\\n        android:icon="@drawable/ic_zxergram_launcher"\\n        android:roundIcon="@drawable/ic_zxergram_launcher"\\n        android:name="org.telegram.messenger.ApplicationLoader"',
+              1
+          )
+          manifest.write_text(data, encoding="utf-8")
           PY
 
       - name: Build Telegram-derived APK
