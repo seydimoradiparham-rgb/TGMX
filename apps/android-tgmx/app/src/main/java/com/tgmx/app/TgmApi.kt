@@ -17,7 +17,8 @@ data class TgmContact(val id: String, val displayName: String, val username: Str
 data class TgmConversation(val id: String, val kind: String, val title: String?, val members: List<TgmContact>, val lastMessage: String?, val canPost: Boolean = true) {
     val displayTitle: String get() = title?.takeIf { it.isNotBlank() } ?: members.joinToString(", ") { it.displayName.ifBlank { "کاربر TGMX" } }.ifBlank { "گفت‌وگو" }
 }
-data class TgmMessage(val id: String, val senderId: String, val body: String, val createdAt: String)
+data class TgmMessage(val id: String, val senderId: String, val body: String, val createdAt: String, val editedAt: String? = null)
+data class TgmReaction(val emoji: String, val count: Int, val reactedByMe: Boolean)
 data class TgmChannel(val id: String, val title: String, val slug: String, val description: String, val memberCount: Int)
 data class TgmProfile(val id: String, val phone: String, val displayName: String, val username: String?, val bio: String)
 
@@ -88,13 +89,55 @@ class TgmApi(baseUrl: String) {
         val array = execute(request).optJSONArray("messages") ?: return emptyList()
         return (0 until array.length()).mapNotNull { i ->
             array.optJSONObject(i)?.let {
-                TgmMessage(it.optString("id"), it.optString("sender_id"), it.optString("body"), it.optString("created_at"))
+                TgmMessage(it.optString("id"), it.optString("sender_id"), it.optString("body"), it.optString("created_at"),
+                    it.optString("edited_at").takeIf(String::isNotBlank))
             }
         }
     }
 
     fun sendMessage(token: String, conversationId: String, body: String) {
         post("v1/conversations/" + conversationId + "/messages", JSONObject().put("body", body), token)
+    }
+
+    fun editMessage(token: String, conversationId: String, messageId: String, body: String) {
+        val request = Request.Builder().url(base + "v1/conversations/" + conversationId + "/messages/" + messageId)
+            .patch(JSONObject().put("body", body.trim()).toString().toRequestBody(jsonType))
+            .header("Accept", "application/json").header("Authorization", "Bearer $token").build()
+        execute(request)
+    }
+
+    fun deleteMessage(token: String, conversationId: String, messageId: String) {
+        val request = Request.Builder().url(base + "v1/conversations/" + conversationId + "/messages/" + messageId)
+            .delete().header("Accept", "application/json")
+            .header("Authorization", "Bearer $token").build()
+        execute(request)
+    }
+
+    fun addReaction(token: String, messageId: String, emoji: String) {
+        put("v1/messages/" + messageId + "/reactions", JSONObject().put("emoji", emoji), token)
+    }
+
+    fun removeReaction(token: String, messageId: String, emoji: String) {
+        val url = (base + "v1/messages/" + messageId + "/reactions").toHttpUrl()
+            .newBuilder().addQueryParameter("emoji", emoji).build()
+        val request = Request.Builder().url(url).delete()
+            .header("Accept", "application/json").header("Authorization", "Bearer $token").build()
+        execute(request)
+    }
+
+    fun reactions(token: String, messageId: String): List<TgmReaction> {
+        val array = get("v1/messages/" + messageId + "/reactions", token).optJSONArray("reactions")
+            ?: return emptyList()
+        return (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.let {
+            TgmReaction(it.optString("emoji"), it.optInt("count"), it.optBoolean("reactedByMe"))
+        } }
+    }
+
+    private fun put(path: String, body: JSONObject, token: String): JSONObject {
+        val request = Request.Builder().url(base + path)
+            .put(body.toString().toRequestBody(jsonType))
+            .header("Accept", "application/json").header("Authorization", "Bearer $token").build()
+        return execute(request)
     }
 
     fun searchUsers(token: String, query: String): List<TgmContact> {
