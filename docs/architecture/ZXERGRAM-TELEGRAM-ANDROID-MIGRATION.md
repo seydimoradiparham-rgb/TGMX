@@ -158,3 +158,10 @@ A source inspection of the pinned Telegram Android revision confirms that preser
 5. Add runtime network-isolation tests that fail if the ZXERGRAM build contacts Telegram API/DC endpoints.
 
 The repository bridge and upstream source analysis are groundwork, not a claim that steps 1–3 are complete. Until the screen data-source extraction is implemented and tested, the Telegram UI cannot safely be presented as a ZXERGRAM client.
+
+
+## Independent native host implementation
+
+A ZXERGRAM-owned `ZxergramNativeHostActivity` now exists in the adapter module and is registered as a non-exported Activity. It restores the encrypted session, routes unauthenticated users to the administrator-issued phone/code login, loads the inbox, searches users, creates direct conversations, opens message history, sends text messages, and marks conversations read. It uses only ZXERGRAM auth/messaging gateways and does not initialize Telegram account state.
+
+This host is deliberately a separate integration harness, not a claim that the preserved Telegram UI has been migrated. It is not yet the app launcher, is not device-tested, and has not passed Android compilation. Its simple native views do not satisfy the final Telegram-UI-preservation requirement. The next step is to extract the upstream inbox/chat presentation from Telegram-specific data types and bind those same screens to the ZXERGRAM repository, after a reliable Android build is available.
