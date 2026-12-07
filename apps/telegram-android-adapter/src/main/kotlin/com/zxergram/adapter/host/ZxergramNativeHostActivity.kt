@@ -25,7 +25,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
-import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.GZIPInputStream
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -64,7 +63,6 @@ class ZxergramNativeHostActivity : Activity() {
     private lateinit var realtimeGateway: ZxergramRealtimeGateway
     private lateinit var stickerGateway: com.zxergram.adapter.messaging.ZxergramStickerGateway
     private var stickerUploadPackId: String? = null
-    private val stickerLoadsInFlight = ConcurrentHashMap.newKeySet<String>()
     private var realtimeSocket: WebSocket? = null
     private var realtimeConnecting = false
     private lateinit var root: LinearLayout
@@ -841,7 +839,6 @@ class ZxergramNativeHostActivity : Activity() {
      * expansion and keeps the decoded JSON in the app-private cache.
      */
     private fun loadStickerAnimation(stickerId: String, image: RLottieImageView) {
-        if (!stickerLoadsInFlight.add(stickerId)) return
         worker.execute {
             runCatching {
                 val cacheDir = stickerCacheDirectory(accountId).apply { mkdirs() }
@@ -902,10 +899,8 @@ class ZxergramNativeHostActivity : Activity() {
                     } else {
                         drawable.recycle(false)
                     }
-                    stickerLoadsInFlight.remove(stickerId)
                 }
             }.onFailure { error ->
-                stickerLoadsInFlight.remove(stickerId)
                 main.post {
                     if (image.tag == stickerId && !isFinishing && !isDestroyed) {
                         image.contentDescription = "استیکر بارگذاری نشد"
