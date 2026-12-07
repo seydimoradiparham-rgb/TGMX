@@ -1,8 +1,12 @@
-# ZXERGRAM Android app
+# ZXERGRAM Android client
 
-Native Kotlin + Jetpack Compose Android client for the independent ZXERGRAM service. Application ID: `com.zxergram.app`. It uses ZXERGRAM-owned identity, APIs, PostgreSQL data, and private media storage; it does not sign in to Telegram or use MTProto.
+> **Migration status:** the current `apps/android-tgmx` application is a Jetpack Compose prototype. It is not the final Telegram-UI-preserving client. The official Telegram Android source is pinned separately under `vendor/telegram-android`; it has not yet been integrated as this app's build target.
 
-## Implemented client surface
+The final product requirement is to preserve Telegram Android's familiar in-app screens, navigation, menus, gestures, chat layout, and interaction behavior while replacing Telegram-bound identity, transport, storage, media, push, and backend services with ZXERGRAM-owned services. Do not treat this Compose prototype or a branding-only fork as the finished product.
+
+Native Kotlin + Jetpack Compose prototype for the independent ZXERGRAM service. Application ID: `com.zxergram.app`. It uses ZXERGRAM-owned identity, APIs, PostgreSQL data, and private media storage; it does not sign in to Telegram or use MTProto.
+
+## Implemented prototype surface
 
 - Persian RTL phone sign-in using an 8-digit, single-use ZXERGRAM activation code relayed by the platform administrator.
 - Android Keystore AES-GCM encryption for access and refresh tokens; 15-minute access token renewal with rotating 30-day refresh sessions and logout revocation.
@@ -31,7 +35,7 @@ Pass these environment variables to Gradle to enable FCM token registration in t
 
 The API delivery worker additionally needs `FCM_SERVICE_ACCOUNT_JSON` in its deployment secret store. Never commit service-account credentials. APNs delivery is not implemented by the current worker.
 
-## Build and validate
+## Build and validate the prototype
 
 - JDK 17
 - Gradle 8.11.1
@@ -41,11 +45,12 @@ Run `gradle --no-daemon :app:assembleDebug` from this directory. GitHub Actions 
 
 ## Remaining integration work
 
+- Integrate the pinned Telegram Android source as the actual application/build target while retaining its UI unchanged.
+- Replace Telegram's MTProto, account/session, synchronization, media, push, bot, payments, and other service dependencies with ZXERGRAM contracts; a changed API host is not sufficient.
 - WebRTC audio/video engine, call UI, TURN deployment, and device/network call tests.
 - Complete push delivery receipt handling and APNs provider integration.
 - Media malware scanning, transcoding, thumbnails, CDN, content moderation, and lifecycle policy.
 - Downloadable and animated sticker packs, GIF discovery, full contact synchronization, advanced group/channel moderation, and offline message queue.
-- Full migration of selected Telegram-derived UI components. The pinned upstream repository is only source provenance; it is not yet the TGMX app's UI or runtime.
 - Production deployment, domain/TLS, PostgreSQL backups, S3 lifecycle, Firebase secrets, monitoring, and release signing.
 
-This is an actively developed native client, not a production-ready public messenger. The independent app must never contact Telegram services.
+This is an actively developed prototype, not a production-ready public messenger. The future ZXERGRAM build must never contact Telegram services. See `docs/architecture/ZXERGRAM-TELEGRAM-ANDROID-MIGRATION.md` for the migration plan and verification gates.
