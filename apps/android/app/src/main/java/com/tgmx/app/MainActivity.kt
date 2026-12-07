@@ -84,6 +84,9 @@ private val sampleChats = listOf(
 private fun LoginScreen(onAuthenticated: (String, String) -> Unit) {
     var phone by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var activationCode by remember { mutableStateOf("") }
+    var displayName by remember { mutableStateOf("") }
+    var activationMode by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -91,21 +94,34 @@ private fun LoginScreen(onAuthenticated: (String, String) -> Unit) {
         Column(Modifier.fillMaxSize().background(Night).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
             Text("TGMX", color = Cyan, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
             Text("ورود به فضای مستقل گفتگوها", color = MainText, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Text("با شماره و رمزی که برای حساب TGMX تعریف شده وارد شو.", color = MutedText, fontSize = 12.sp)
-            Spacer(Modifier.height(24.dp))
+            Text(if (activationMode) "کد یک‌بارمصرفی را وارد کن که مدیر برای حسابت ساخته است." else "با شماره و رمز حساب TGMX وارد شو.", color = MutedText, fontSize = 12.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { activationMode = false; error = null }, modifier = Modifier.weight(1f)) { Text("ورود", color = if (!activationMode) Cyan else MutedText) }
+                TextButton(onClick = { activationMode = true; error = null }, modifier = Modifier.weight(1f)) { Text("فعال‌سازی حساب", color = if (activationMode) Cyan else MutedText) }
+            }
+            Spacer(Modifier.height(12.dp))
             OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره با کد کشور") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-            OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("رمز عبور") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            if (activationMode) {
+                OutlinedTextField(value = activationCode, onValueChange = { activationCode = it.take(128) }, label = { Text("کد فعال‌سازی") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(value = displayName, onValueChange = { displayName = it.take(60) }, label = { Text("نام نمایشی (اختیاری)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            }
+            OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("رمز عبور (حداقل ۱۰ کاراکتر)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             error?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 12.sp) }
             Button(onClick = {
                 busy = true
                 error = null
                 scope.launch {
-                    try { val response = TGMXApi.login(phone.trim(), password); onAuthenticated(response.getString("accessToken"), response.getJSONObject("user").optString("role", "user")) }
+                    try {
+                        val response = if (activationMode) TGMXApi.activate(phone.trim(), activationCode.trim(), password, displayName.trim())
+                            else TGMXApi.login(phone.trim(), password)
+                        onAuthenticated(response.getString("accessToken"), response.getJSONObject("user").optString("role", "user"))
+                    }
                     catch (e: Exception) { error = e.message ?: "ورود ناموفق بود" }
                     finally { busy = false }
                 }
-            }, enabled = !busy && phone.startsWith("+") && password.length >= 10, modifier = Modifier.fillMaxWidth()) {
-                if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) else Text("ورود")
+            }, enabled = !busy && phone.startsWith("+") && password.length >= 10 && (!activationMode || activationCode.length >= 20), modifier = Modifier.fillMaxWidth()) {
+                if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Text(if (activationMode) "فعال‌سازی و ورود" else "ورود")
             }
             Text("نشانی سرور با پارامتر Build به نام TGMX_API_BASE_URL تنظیم می‌شود.", color = MutedText, fontSize = 10.sp)
         }

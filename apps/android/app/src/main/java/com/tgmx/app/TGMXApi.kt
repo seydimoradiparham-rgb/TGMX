@@ -57,4 +57,9 @@ object TGMXApi {
         request("POST", "/v1/admin/users", token = token,
             body = JSONObject().put("phone", phone).put("displayName", displayName).put("activationTtlHours", 24))
     }
+    suspend fun activate(phone: String, activationCode: String, password: String, displayName: String): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/v1/auth/activate", body = JSONObject()
+            .put("phone", phone).put("activationCode", activationCode)
+            .put("password", password).put("displayName", displayName))
+    }
 }
