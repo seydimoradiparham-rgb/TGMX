@@ -835,12 +835,58 @@ app.post("/v1/presence/heartbeat", { preHandler: authenticate }, async (request)
   return { online: true };
 });
 
+app.get<{ Params: { userId: string } }>("/v1/users/:userId/presence", { preHandler: authenticate }, async (request, reply) => {
+  const shared = await pool.query(
+    `SELECT 1 FROM conversation_members mine
+     JOIN conversation_members theirs ON theirs.conversation_id = mine.conversation_id
+     WHERE mine.user_id = $1 AND theirs.user_id = $2 LIMIT 1`,
+    [request.user.sub, request.params.userId]
+  );
+  if (!shared.rowCount) return reply.code(404).send({ error: "user_not_found" });
+  const result = await pool.query(
+    "SELECT is_online AS online, last_seen_at AS \"lastSeenAt\" FROM user_presence WHERE user_id = $1",
+    [request.params.userId]
+  );
+  return { presence: result.rows[0] ?? { online: false, lastSeenAt: null } };
+});
+
 app.get("/v1/realtime", { preHandler: authenticate, websocket: true }, (socket, request) => {
   const userId = request.user.sub;
   const sockets = liveSockets.get(userId) ?? new Set();
   sockets.add(socket); liveSockets.set(userId, sockets);
   socket.send(JSON.stringify({ type: "connection.ready" }));
-  const cleanup = () => { sockets.delete(socket); if (sockets.size === 0) liveSockets.delete(userId); };
+  void pool.query(
+    `INSERT INTO user_presence(user_id, last_seen_at, is_online, updated_at)
+     VALUES ($1, now(), true, now())
+     ON CONFLICT(user_id) DO UPDATE SET is_online = true, last_seen_at = now(), updated_at = now()`,
+    [userId]
+  );
+  socket.on("message", (raw) => {
+    try {
+      const event = JSON.parse(raw.toString()) as { type?: string; conversationId?: string };
+      if (!["typing.start", "typing.stop"].includes(event.type ?? "") || !event.conversationId) return;
+      void (async () => {
+        if (!await assertConversationMember(event.conversationId!, userId)) return;
+        const recipients = await pool.query<{ user_id: string }>(
+          "SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2",
+          [event.conversationId, userId]
+        );
+        for (const recipient of recipients.rows) publishToUser(recipient.user_id, {
+          type: event.type, conversationId: event.conversationId, userId
+        });
+      })().catch(error => request.log.warn({ err: error }, "Typing event rejected"));
+    } catch { /* Ignore malformed realtime client events. */ }
+  });
+  const cleanup = () => {
+    sockets.delete(socket);
+    if (sockets.size === 0) {
+      liveSockets.delete(userId);
+      void pool.query(
+        "UPDATE user_presence SET is_online = false, last_seen_at = now(), updated_at = now() WHERE user_id = $1",
+        [userId]
+      );
+    }
+  };
   socket.on("close", cleanup); socket.on("error", cleanup);
 });
 
