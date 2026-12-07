@@ -61,7 +61,7 @@ def main() -> int:
             resource.write_text(updated, encoding="utf-8")
             changed += 1
     if changed == 0:
-        raise RuntimeError("Could not find AppName resource to brand")
+        raise RuntimeError("Could not find AppName or AppNameBeta resources to brand")
 
     print(f"Applied ZXERGRAM app ID and display name to upstream revision {revision}.")
     print("NOTICE: Telegram authentication/MTProto remains unchanged; this is not a usable ZXERGRAM client.")
