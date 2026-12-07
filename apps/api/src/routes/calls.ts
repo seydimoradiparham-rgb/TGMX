@@ -49,7 +49,7 @@ export const callRoutes: FastifyPluginAsync<CallOptions> = async (app, { pool, a
           "SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2",
           [request.params.conversationId, request.user.sub]
         );
-        if (recipients.rowCount < 1) {
+        if ((recipients.rowCount ?? 0) < 1) {
           await client.query("ROLLBACK");
           return reply.code(409).send({ error: "call_requires_other_participants" });
         }
