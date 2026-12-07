@@ -96,7 +96,7 @@ async function requireAdmin(request: FastifyRequest, reply: FastifyReply): Promi
 // Optional one-time bootstrap: set OWNER_PHONE_E164 to the already-provisioned owner account.
 if (process.env.OWNER_PHONE_E164) {
   const ownerPhone = process.env.OWNER_PHONE_E164;
-  if (!/^\\+[1-9][0-9]{7,14}$/.test(ownerPhone)) throw new Error("OWNER_PHONE_E164 must be a valid E.164 phone");
+  if (!isPhoneE164(ownerPhone)) throw new Error("OWNER_PHONE_E164 must be a valid E.164 phone");
   await pool.query(
     "UPDATE users SET role = 'owner', stars_unlimited = true, premium_unlimited = true, updated_at = now() WHERE phone_e164 = $1 AND status = 'active'",
     [ownerPhone]
