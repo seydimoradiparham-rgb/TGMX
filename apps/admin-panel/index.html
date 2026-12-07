@@ -9,7 +9,7 @@
 main{width:min(980px,calc(100% - 32px));margin:42px auto}.brand{display:flex;align-items:center;gap:14px;margin-bottom:26px}.mark{width:48px;height:48px;border-radius:16px;background:linear-gradient(145deg,#43d4bd,#168d91);display:grid;place-items:center;font-size:26px;font-weight:900;color:#06201d}.brand h1{font-size:22px;margin:0}.brand p{margin:5px 0 0;color:var(--muted);font-size:12px}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.card{background:linear-gradient(180deg,#172434,#111b28);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 18px 50px #0003}.wide{grid-column:1/-1}h2{font-size:17px;margin:0 0 16px}.hint{color:var(--muted);font-size:12px;line-height:1.9;margin:8px 0 16px}
 label{display:block;color:#b8c7d8;font-size:12px;margin:12px 0 7px}input{width:100%;background:#0b1420;border:1px solid #2a4056;border-radius:11px;color:white;padding:13px;font:inherit;outline:none}input:focus{border-color:var(--teal)}
-button{border:0;border-radius:11px;background:var(--teal);color:#06201d;font-weight:700;padding:12px 17px;font:inherit;cursor:pointer;margin-top:14px}button.secondary{background:#26384b;color:#e9f2fb}button:disabled{opacity:.5;cursor:wait}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row button{margin-top:0}.status{font-size:12px;color:var(--muted);min-height:22px;margin-top:12px}.hidden{display:none!important}.request{display:flex;align-items:center;justify-content:space-between;gap:16px;border:1px solid var(--line);background:#0e1926;border-radius:13px;padding:14px;margin-top:10px}.phone{font-weight:700;direction:ltr;text-align:right}.code{font:800 22px ui-monospace,monospace;letter-spacing:4px;color:#67e2cf;direction:ltr}.tag{font-size:11px;color:#b5c5d5}.danger{color:#ffb6b6}
+button{border:0;border-radius:11px;background:var(--teal);color:#06201d;font-weight:700;padding:12px 17px;font:inherit;cursor:pointer;margin-top:14px}button.secondary{background:#26384b;color:#e9f2fb}button:disabled{opacity:.5;cursor:wait}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.row button{margin-top:0}.status{font-size:12px;color:var(--muted);min-height:22px;margin-top:12px}.hidden{display:none!important}.badge-controls{display:flex;flex-direction:column;gap:6px;min-width:190px}.badge-option{display:flex;align-items:center;gap:7px;margin:2px 0;color:#cbd7e4;font-size:11px}.request{display:flex;align-items:center;justify-content:space-between;gap:16px;border:1px solid var(--line);background:#0e1926;border-radius:13px;padding:14px;margin-top:10px}.phone{font-weight:700;direction:ltr;text-align:right}.code{font:800 22px ui-monospace,monospace;letter-spacing:4px;color:#67e2cf;direction:ltr}.tag{font-size:11px;color:#b5c5d5}.danger{color:#ffb6b6}
 @media(max-width:700px){main{margin:22px auto}.grid{grid-template-columns:1fr}.wide{grid-column:auto}.card{padding:18px}}
 </style></head>
 <body><main>
@@ -86,6 +86,26 @@ async function findUsers(){
    const level=document.createElement("input");level.type="number";level.min="1";level.max="1000";level.value="1";level.style.width="82px";level.title="سطح کاربر";
    const save=document.createElement("button");save.textContent="ثبت سطح";save.onclick=async()=>{try{await call("/v1/admin/users/"+u.id+"/level",{method:"PATCH",body:JSON.stringify({level:Number(level.value)})});$("usersStatus").textContent="سطح کاربر ذخیره شد."}catch(e){$("usersStatus").textContent=e.message}};
    actions.append(level,save);
+   const badgeWrap=document.createElement("div");badgeWrap.className="badge-controls";
+   const badgeFields=[
+    ["verified","تأیید هویت ✓"],["major","میجر / چهره شناخته‌شده ★"],
+    ["official","رسمی ◆"],["creator","سازنده محتوا ✦"]
+   ];
+   const badgeState={};
+   for(const [key,labelText] of badgeFields){
+    const label=document.createElement("label");label.className="badge-option";
+    const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.checked=!!u[key];checkbox.style.width="auto";
+    badgeState[key]=checkbox;label.append(checkbox,document.createTextNode(labelText));badgeWrap.append(label);
+   }
+   const saveBadges=document.createElement("button");saveBadges.className="secondary";saveBadges.textContent="ذخیره نشان‌ها";
+   saveBadges.onclick=async()=>{
+    try{
+     const payload={};for(const [key,checkbox] of Object.entries(badgeState))payload[key]=checkbox.checked;
+     await call("/v1/admin/users/"+u.id+"/badges",{method:"PATCH",body:JSON.stringify(payload)});
+     $("usersStatus").textContent="نشان‌های حساب ذخیره شد.";
+    }catch(e){$("usersStatus").textContent=e.message}
+   };
+   badgeWrap.append(saveBadges);actions.append(badgeWrap);
    if(ownerOnly()&&u.role!=="owner"){
     const role=document.createElement("select");role.innerHTML="<option value='user'>کاربر</option><option value='admin'>ادمین با دسترسی ویژه</option>";role.value=u.role;
     const setRole=document.createElement("button");setRole.className="secondary";setRole.textContent="ثبت نقش";setRole.onclick=async()=>{try{await call("/v1/owner/users/"+u.id+"/role",{method:"PATCH",body:JSON.stringify({role:role.value})});$("usersStatus").textContent="نقش کاربر تغییر کرد؛ دسترسی‌ها به‌روز شدند.";findUsers()}catch(e){$("usersStatus").textContent=e.message}};
