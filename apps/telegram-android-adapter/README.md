@@ -35,3 +35,11 @@ Successful verify/refresh responses are expected to contain `accessToken`, `refr
 - It is not a standalone Android module yet; the repository's build must add and validate the module/dependency before production use.
 
 The native Telegram UI migration remains incomplete until the adapter is wired, backend contract tests pass, all Telegram-bound traffic is replaced, and runtime network-isolation tests pass.
+
+## Android module integration
+
+This directory is now an Android library module and is included by `apps/android-tgmx/settings.gradle.kts`; the Compose prototype depends on it so CI can compile-check the gateway and the Keystore implementation together. This dependency is build integration only: the Compose app still uses its existing `TgmApi` authentication path, and the native Telegram UI has not yet been wired to this module.
+
+`AndroidKeystoreSessionStore` implements `SessionStore` using AES/GCM/NoPadding and a non-exportable Android Keystore AES key. Ciphertext and IVs are stored in private SharedPreferences; logout/corruption clears encrypted values and deletes the key alias. A production integration must still review backup/restore behavior and verify on supported Android devices.
+
+The Android CI workflow now watches both the prototype and adapter paths and assembles the prototype with this library on the classpath. This is a compile gate, not a native Telegram UI integration or runtime network-isolation test.
