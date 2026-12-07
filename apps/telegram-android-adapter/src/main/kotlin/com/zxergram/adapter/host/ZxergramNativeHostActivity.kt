@@ -252,14 +252,34 @@ class ZxergramNativeHostActivity : Activity() {
         root = baseRoot()
         root.addView(telegramActionBar(title), matchWrap(height = dp(56), bottom = 8))
         root.addView(action("‹  بازگشت به گفتگوها") { showInbox() }, matchWrap(bottom = 8, height = 44))
-        val scroll = ScrollView(this)
-        val messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(messages)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val messages = RecyclerListView(this).apply {
+            id = CHAT_LIST_ID
+            layoutManager = LinearLayoutManager(this@ZxergramNativeHostActivity).apply {
+                stackFromEnd = true
+            }
+            isVerticalScrollBarEnabled = true
+            setPadding(0, dp(4), 0, dp(4))
+            clipToPadding = false
+        }
+        val adapter = MessageAdapter()
+        messages.adapter = adapter
+        messages.setOnItemLongClickListener(object : RecyclerListView.OnItemLongClickListener {
+            override fun onItemClick(view: View, position: Int): Boolean {
+                adapter.items.getOrNull(position)?.let { showMessageActions(conversationId, it, adapter) }
+                return true
+            }
+        })
+        root.addView(messages, LinearLayout.LayoutParams(-1, 0, 1f))
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val input = EditText(this).apply {
-            hint = "پیام…"; setTextColor(Color.WHITE); setHintTextColor(MUTED)
-            setPadding(dp(12), 0, dp(12), 0); background = rounded(CARD, 18)
+            hint = "پیام…"
+            setTextColor(Color.WHITE)
+            setHintTextColor(MUTED)
+            setPadding(dp(12), 0, dp(12), 0)
+            background = rounded(CARD, 18)
         }
         composer.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
         composer.addView(action("ارسال") {
@@ -267,119 +287,224 @@ class ZxergramNativeHostActivity : Activity() {
             if (body.isNotEmpty()) {
                 input.setText("")
                 worker.execute {
-                    runCatching { gateway.sendMessage(sessions.validAccessToken() ?: error("نشست معتبر نیست"), conversationId, body) }
-                        .onSuccess { main.post { renderMessages(conversationId, messages, scroll) } }
-                        .onFailure { e -> main.post { messages.addView(label(e.message ?: "ارسال ناموفق بود", 12f, false, ERROR), matchWrap()) } }
+                    runCatching {
+                        gateway.sendMessage(
+                            sessions.validAccessToken() ?: error("نشست معتبر نیست"),
+                            conversationId,
+                            body
+                        )
+                    }.onSuccess {
+                        main.post { renderMessages(conversationId, adapter, messages) }
+                    }.onFailure { error ->
+                        main.post {
+                            android.widget.Toast.makeText(
+                                this@ZxergramNativeHostActivity,
+                                error.message ?: "ارسال ناموفق بود",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
                 }
             }
         }, LinearLayout.LayoutParams(dp(76), dp(48)))
         root.addView(composer, matchWrap(top = 8))
         setContentView(root)
-        renderMessages(conversationId, messages, scroll)
+        renderMessages(conversationId, adapter, messages)
     }
 
-    private fun renderMessages(conversationId: String, container: LinearLayout, scroll: ScrollView) {
+    /**
+     * Telegram's RecyclerListView now backs both inbox and chat history.
+     * Rows bind ZXERGRAM DTOs directly; no Telegram TL messages are fabricated.
+     */
+    private inner class MessageAdapter : RecyclerListView.SelectionAdapter() {
+        var items: List<com.zxergram.adapter.messaging.ZxergramMessage> = emptyList()
+            private set
+
+        fun submit(next: List<com.zxergram.adapter.messaging.ZxergramMessage>) {
+            items = next.toList()
+            notifyDataSetChanged()
+        }
+
+        override fun getItemCount(): Int = if (items.isEmpty()) 1 else items.size
+
+        override fun isEnabled(holder: RecyclerView.ViewHolder): Boolean = items.isNotEmpty()
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            return object : RecyclerView.ViewHolder(FrameLayout(this@ZxergramNativeHostActivity)) {}
+        }
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            val frame = holder.itemView as FrameLayout
+            frame.removeAllViews()
+            if (items.isEmpty()) {
+                frame.addView(
+                    label("هنوز پیامی وجود ندارد.", 14f, false, MUTED).apply {
+                        gravity = Gravity.CENTER
+                    },
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        dp(68)
+                    )
+                )
+                return
+            }
+            val message = items[position]
+            val mine = message.senderId == accountId
+            val line = LinearLayout(this@ZxergramNativeHostActivity).apply {
+                gravity = if (mine) Gravity.END else Gravity.START
+                setPadding(dp(8), dp(4), dp(8), dp(4))
+            }
+            val bubble = TextView(this@ZxergramNativeHostActivity).apply {
+                text = message.body
+                textSize = 15f
+                setTextColor(Color.WHITE)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
+                background = GradientDrawable().apply {
+                    setColor(if (mine) BLUE_DARK else CARD)
+                    cornerRadius = dp(16).toFloat()
+                }
+                foreground = Theme.createSelectorDrawable(0x20FFFFFF)
+            }
+            line.addView(
+                bubble,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+            frame.addView(
+                line,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+    }
+
+    private fun renderMessages(
+        conversationId: String,
+        adapter: MessageAdapter,
+        list: RecyclerListView
+    ) {
         worker.execute {
-            runCatching { gateway.messages(sessions.validAccessToken() ?: error("نشست معتبر نیست"), conversationId, null, 50) }
-                .onSuccess { page -> main.post {
-                    container.removeAllViews()
-                    page.messages.forEach { message ->
-                        val mine = message.senderId == accountId
-                        val bubble = label(message.body, 15f, false, Color.WHITE).apply {
-                            setPadding(dp(14), dp(10), dp(14), dp(10))
-                            background = rounded(if (mine) BLUE_DARK else CARD, 16)
-                            setOnLongClickListener {
-                                val menu = android.widget.PopupMenu(this@ZxergramNativeHostActivity, this)
-                                menu.menu.add(0, 1, 0, "واکنش ❤️")
-                                if (mine) {
-                                    menu.menu.add(0, 2, 1, "ویرایش پیام")
-                                    menu.menu.add(0, 3, 2, "حذف پیام")
-                                }
-                                menu.setOnMenuItemClickListener { item ->
-                                    when (item.itemId) {
-                                        1 -> worker.execute {
-                                            runCatching {
-                                                gateway.addReaction(
-                                                    sessions.validAccessToken() ?: error("نشست معتبر نیست"),
-                                                    message.id,
-                                                    "❤️"
-                                                )
-                                            }.onSuccess { main.post { renderMessages(conversationId, container, scroll) } }
-                                                .onFailure { error -> main.post {
-                                                    container.addView(label(error.message ?: "ثبت واکنش ناموفق بود", 12f, false, ERROR), matchWrap())
-                                                } }
-                                        }
-                                        2 -> {
-                                            val editor = EditText(this@ZxergramNativeHostActivity).apply {
-                                                setText(message.body)
-                                                setTextColor(Color.WHITE)
-                                                setPadding(dp(12), dp(8), dp(12), dp(8))
-                                            }
-                                            android.app.AlertDialog.Builder(this@ZxergramNativeHostActivity)
-                                                .setTitle("ویرایش پیام")
-                                                .setView(editor)
-                                                .setNegativeButton("لغو", null)
-                                                .setPositiveButton("ذخیره") { _, _ ->
-                                                    val updated = editor.text.toString().trim()
-                                                    if (updated.isNotEmpty()) worker.execute {
-                                                        runCatching {
-                                                            gateway.editMessage(
-                                                                sessions.validAccessToken() ?: error("نشست معتبر نیست"),
-                                                                conversationId,
-                                                                message.id,
-                                                                updated
-                                                            )
-                                                        }.onSuccess { main.post { renderMessages(conversationId, container, scroll) } }
-                                                            .onFailure { error -> main.post {
-                                                                container.addView(label(error.message ?: "ویرایش پیام ناموفق بود", 12f, false, ERROR), matchWrap())
-                                                            } }
-                                                    }
-                                                }
-                                                .show()
-                                        }
-                                        3 -> android.app.AlertDialog.Builder(this@ZxergramNativeHostActivity)
-                                            .setTitle("حذف پیام")
-                                            .setMessage("این پیام حذف شود؟")
-                                            .setNegativeButton("لغو", null)
-                                            .setPositiveButton("حذف") { _, _ ->
-                                                worker.execute {
-                                                    runCatching {
-                                                        gateway.deleteMessage(
-                                                            sessions.validAccessToken() ?: error("نشست معتبر نیست"),
-                                                            conversationId,
-                                                            message.id
-                                                        )
-                                                    }.onSuccess { main.post { renderMessages(conversationId, container, scroll) } }
-                                                        .onFailure { error -> main.post {
-                                                            container.addView(label(error.message ?: "حذف پیام ناموفق بود", 12f, false, ERROR), matchWrap())
-                                                        } }
-                                                }
-                                            }
-                                            .show()
-                                    }
-                                    true
-                                }
-                                menu.show()
-                                true
-                            }
-                        }
-                        val line = LinearLayout(this).apply {
-                            gravity = if (mine) Gravity.END else Gravity.START
-                            setPadding(dp(4), dp(4), dp(4), dp(4))
-                            addView(bubble, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                        }
-                        container.addView(line, matchWrap())
-                    }
-                    scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            runCatching {
+                gateway.messages(
+                    sessions.validAccessToken() ?: error("نشست معتبر نیست"),
+                    conversationId,
+                    null,
+                    50
+                )
+            }.onSuccess { page ->
+                main.post {
+                    adapter.submit(page.messages)
+                    if (adapter.itemCount > 0) list.scrollToPosition(adapter.itemCount - 1)
                     worker.execute {
                         runCatching {
                             val token = sessions.validAccessToken()
                             if (token != null) gateway.markConversationRead(token, conversationId)
                         }
                     }
-                } }
-                .onFailure { e -> main.post { container.removeAllViews(); container.addView(label(e.message ?: "خطا در دریافت پیام‌ها", 13f, false, ERROR), matchWrap()) } }
+                }
+            }.onFailure { error ->
+                main.post {
+                    android.widget.Toast.makeText(
+                        this@ZxergramNativeHostActivity,
+                        error.message ?: "خطا در دریافت پیام‌ها",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
         }
+    }
+
+    private fun showMessageActions(
+        conversationId: String,
+        message: com.zxergram.adapter.messaging.ZxergramMessage,
+        adapter: MessageAdapter
+    ) {
+        val anchor = root.findFocus() ?: root
+        val menu = android.widget.PopupMenu(this, anchor)
+        menu.menu.add(0, 1, 0, "واکنش ❤️")
+        val mine = message.senderId == accountId
+        if (mine) {
+            menu.menu.add(0, 2, 1, "ویرایش پیام")
+            menu.menu.add(0, 3, 2, "حذف پیام")
+        }
+        menu.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> worker.execute {
+                    runCatching {
+                        gateway.addReaction(
+                            sessions.validAccessToken() ?: error("نشست معتبر نیست"),
+                            message.id,
+                            "❤️"
+                        )
+                    }.onSuccess {
+                        main.post {
+                            val list = root.findViewById<RecyclerListView>(CHAT_LIST_ID)
+                            if (list != null) renderMessages(conversationId, adapter, list)
+                        }
+                    }.onFailure { error -> main.post {
+                        android.widget.Toast.makeText(this, error.message ?: "ثبت واکنش ناموفق بود", android.widget.Toast.LENGTH_LONG).show()
+                    } }
+                }
+                2 -> {
+                    val editor = EditText(this).apply {
+                        setText(message.body)
+                        setTextColor(Color.WHITE)
+                        setPadding(dp(12), dp(8), dp(12), dp(8))
+                    }
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("ویرایش پیام")
+                        .setView(editor)
+                        .setNegativeButton("لغو", null)
+                        .setPositiveButton("ذخیره") { _, _ ->
+                            val updated = editor.text.toString().trim()
+                            if (updated.isNotEmpty()) worker.execute {
+                                runCatching {
+                                    gateway.editMessage(
+                                        sessions.validAccessToken() ?: error("نشست معتبر نیست"),
+                                        conversationId,
+                                        message.id,
+                                        updated
+                                    )
+                                }.onSuccess { main.post {
+                                    val list = root.findViewById<RecyclerListView>(CHAT_LIST_ID)
+                                    if (list != null) renderMessages(conversationId, adapter, list)
+                                } }.onFailure { error -> main.post {
+                                    android.widget.Toast.makeText(this, error.message ?: "ویرایش پیام ناموفق بود", android.widget.Toast.LENGTH_LONG).show()
+                                } }
+                            }
+                        }
+                        .show()
+                }
+                3 -> android.app.AlertDialog.Builder(this)
+                    .setTitle("حذف پیام")
+                    .setMessage("این پیام حذف شود؟")
+                    .setNegativeButton("لغو", null)
+                    .setPositiveButton("حذف") { _, _ ->
+                        worker.execute {
+                            runCatching {
+                                gateway.deleteMessage(
+                                    sessions.validAccessToken() ?: error("نشست معتبر نیست"),
+                                    conversationId,
+                                    message.id
+                                )
+                            }.onSuccess { main.post {
+                                val list = root.findViewById<RecyclerListView>(CHAT_LIST_ID)
+                                if (list != null) renderMessages(conversationId, adapter, list)
+                            } }.onFailure { error -> main.post {
+                                android.widget.Toast.makeText(this, error.message ?: "حذف پیام ناموفق بود", android.widget.Toast.LENGTH_LONG).show()
+                            } }
+                        }
+                    }
+                    .show()
+            }
+            true
+        }
+        menu.show()
     }
 
     private fun showNewConversation() {
@@ -589,6 +714,7 @@ worker.execute {
         private const val LOGIN_REQUEST = 701
         private const val CONFIG_PREFS = "zxergram_connection"
         private const val CONFIG_API_URL = "api_base_url"
+        private const val CHAT_LIST_ID = 0x5A455801
         private const val BG = 0xFF0A0C12.toInt()
         private const val CARD = 0xFF171B26.toInt()
         private const val BLUE_DARK = 0xFF244D88.toInt()
