@@ -40,6 +40,7 @@ class AndroidKeystoreSessionStore(
             .put("accessToken", session.accessToken)
             .put("refreshToken", session.refreshToken)
             .put("accessTokenExpiresInSeconds", session.accessTokenExpiresInSeconds)
+            .put("issuedAtEpochMs", session.issuedAtEpochMs)
             .put("account", account)
         val encrypted = encrypt(payload.toString())
         val committed = preferences.edit()
@@ -64,6 +65,7 @@ class AndroidKeystoreSessionStore(
                 accessToken = payload.getString("accessToken"),
                 refreshToken = payload.getString("refreshToken"),
                 accessTokenExpiresInSeconds = payload.getLong("accessTokenExpiresInSeconds"),
+                issuedAtEpochMs = payload.optLong("issuedAtEpochMs", System.currentTimeMillis()),
                 account = ZxergramAccount(
                     id = accountJson.getString("id"),
                     phoneE164 = accountJson.getString("phoneE164"),
