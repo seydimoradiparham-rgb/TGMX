@@ -49,3 +49,31 @@
 
 ## Not yet complete
 This plan does not claim the migration is implemented. The current submodule pin proves source provenance only. The existing Compose app is not yet replaced by the upstream app, and the current ZXERGRAM API does not yet provide full Telegram feature parity. A production APK must not be represented as ready until the migration and verification gates pass.
+
+## Concrete ZXERGRAM API mapping already present in the backend
+
+The current API README and Android `TgmApi` prototype establish these initial contracts. They are useful as adapter targets; they are not yet wired into Telegram's native UI controllers.
+
+| Existing Telegram UI area | ZXERGRAM contract | Migration notes |
+| --- | --- | --- |
+| Sign-in / account | `POST /v1/auth/request-code`, `POST /v1/auth/verify-code`, `POST /v1/auth/refresh`, `POST /v1/auth/logout` | ZXERGRAM admin-relayed one-time code; never Telegram SMS/app codes. |
+| Profile / contacts | `GET /v1/me`, `GET /v1/users/search`, `/v1/me/profile` | Preserve Telegram profile screens; replace their data source and privacy rules. |
+| Chat list | `GET /v1/conversations` | Map ZXERGRAM conversation summaries into UI-facing chat state. |
+| Chat history / composer | `GET/POST /v1/conversations/:id/messages` | Preserve message cells and composer; implement pagination and durable offline queue. |
+| Edit / delete / read / reactions | `PATCH/DELETE /v1/conversations/:id/messages/:messageId`, `POST /v1/conversations/:id/read`, `/v1/messages/:messageId/reactions` | Ensure server-side sender/member authorization for every operation. |
+| Attachments / voice notes | `/v1/media/upload-intents`, `/v1/media/:id/complete`, conversation attachment and download URL routes | Private object storage; signed URLs must be short-lived and membership-checked. |
+| Stickers / emoji packs | `/v1/sticker-packs`, `/v1/stickers`, `/v1/emoji-packs` | Existing API supports platform pack management; animated TGS rendering and Telegram UI integration remain open. |
+| Stars / gifts / Premium | `/v1/gifts`, `/v1/ledger`, platform routes | Internal ZXERGRAM entitlements/credits only; not Telegram Stars, Fragment, or cash-out. |
+| Push / devices | `/v1/devices` and FCM outbox | Push provider integration and runtime registration need validation on real devices. |
+| Realtime / typing | `GET /v1/realtime` | Current process-local fan-out is prototype-only; production requires durable replay cursors and distributed delivery. |
+
+## Build baseline added on the migration branch
+
+- `scripts/apply-zxergram-android-branding.py` applies `com.zxergram.app` and the ZXERGRAM / ZXERGRAM Dev app labels to the pinned source checkout.
+- `.github/workflows/zxergram-upstream-audit.yml` initializes the submodule, verifies its exact commit and GPL notice, inventories Telegram coupling, applies the branding overlay in the CI workspace, and attempts a compile-only upstream Android build.
+- The CI workflow intentionally does not publish an APK. The source still contains Telegram authentication and MTProto; a branded build would otherwise be misleading and could send users to Telegram infrastructure.
+- The audit is a static inventory, not proof of network isolation. Runtime traffic capture and endpoint replacement remain mandatory.
+
+## Current implementation boundary
+
+The migration branch now contains reproducible groundwork and an explicit ZXERGRAM endpoint map. It still does **not** make the official Telegram app use the ZXERGRAM API. The Compose client already calls several of these ZXERGRAM endpoints, but its screens are not the requested preserved Telegram UI. The next engineering task is the service/domain adapter layer inside the upstream application, starting with authentication and account/session state, then conversations/messages, then media and realtime. Each adapter must be tested against the existing API before the corresponding Telegram-bound path is removed.
