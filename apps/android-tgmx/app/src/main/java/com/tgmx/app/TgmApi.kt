@@ -59,10 +59,6 @@ class TgmApi(baseUrl: String) {
         base = normalized
     }
 
-    fun requestCode(phone: String) {
-        post("v1/auth/request-code", JSONObject().put("phone", normalizePhone(phone)))
-    }
-
     fun verifyCode(phone: String, code: String, displayName: String): TgmSession {
         val result = post("v1/auth/verify-code", JSONObject()
             .put("phone", normalizePhone(phone))
@@ -86,28 +82,6 @@ class TgmApi(baseUrl: String) {
 
     fun logout(refreshToken: String) {
         post("v1/auth/logout", JSONObject().put("refreshToken", refreshToken))
-    }
-
-    fun login(phone: String, password: String): Pair<String, TgmUser> {
-        val payload = JSONObject().put("phone", phone.trim()).put("password", password)
-        val result = post("v1/auth/login", payload)
-        val token = result.optString("accessToken")
-        if (token.isBlank()) throw IOException("پاسخ ورود معتبر نیست")
-        val user = result.optJSONObject("user") ?: throw IOException("اطلاعات حساب دریافت نشد")
-        return token to user.toTgmUser()
-    }
-
-    fun activate(phone: String, activationCode: String, password: String, displayName: String): Pair<String, TgmUser> {
-        val payload = JSONObject()
-            .put("phone", phone.trim())
-            .put("activationCode", activationCode.trim())
-            .put("password", password)
-            .put("displayName", displayName.trim())
-        val result = post("v1/auth/activate", payload)
-        val token = result.optString("accessToken")
-        if (token.isBlank()) throw IOException("پاسخ فعال‌سازی معتبر نیست")
-        val user = result.optJSONObject("user") ?: throw IOException("اطلاعات حساب دریافت نشد")
-        return token to user.toTgmUser()
     }
 
     fun conversations(token: String): List<TgmConversation> {
