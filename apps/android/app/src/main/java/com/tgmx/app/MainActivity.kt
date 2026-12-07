@@ -456,6 +456,16 @@ private fun AdminDashboard(token: String, onBack: () -> Unit) {
     var newPhone by remember { mutableStateOf("+") }
     var newDisplayName by remember { mutableStateOf("") }
     var newActivationCode by remember { mutableStateOf<String?>(null) }
+    var giftCode by remember { mutableStateOf("") }
+    var giftTitle by remember { mutableStateOf("") }
+    var giftPrice by remember { mutableStateOf("0") }
+    var gifts by remember { mutableStateOf<org.json.JSONArray?>(null) }
+    var planCode by remember { mutableStateOf("") }
+    var planTitle by remember { mutableStateOf("") }
+    var planPrice by remember { mutableStateOf("0") }
+    var planDays by remember { mutableStateOf("30") }
+    var premiumPlans by remember { mutableStateOf<org.json.JSONArray?>(null) }
+    var selectedPlanId by remember { mutableStateOf<String?>(null) }
     var users by remember { mutableStateOf<org.json.JSONArray?>(null) }
     var selectedUserId by remember { mutableStateOf<String?>(null) }
     var selectedUserLabel by remember { mutableStateOf("") }
@@ -465,7 +475,7 @@ private fun AdminDashboard(token: String, onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf<org.json.JSONArray?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(token) { try { overview = TGMXApi.adminOverview(token) } catch (e: Exception) { actionMessage = e.message ?: "دریافت داشبورد ناموفق بود" } }
+    LaunchedEffect(token) { try { overview = TGMXApi.adminOverview(token); gifts = TGMXApi.adminGifts(token); premiumPlans = TGMXApi.premiumPlans(token) } catch (e: Exception) { actionMessage = e.message ?: "دریافت داشبورد ناموفق بود" } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowForward, "بازگشت", tint = MainText) }
@@ -580,6 +590,56 @@ private fun AdminDashboard(token: String, onBack: () -> Unit) {
                 Text(if (busy) "در حال ثبت…" else "ثبت تغییر موجودی")
             }
         }
+        Spacer(Modifier.height(22.dp))
+        Text("مدیریت گیفت‌ها", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        OutlinedTextField(value = giftCode, onValueChange = { giftCode = it.take(40) }, label = { Text("کد یکتای گیفت") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = giftTitle, onValueChange = { giftTitle = it.take(80) }, label = { Text("عنوان گیفت") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = giftPrice, onValueChange = { giftPrice = it.filter { c -> c.isDigit() }.take(9) }, label = { Text("قیمت (واحد کوچک ارز)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Button(onClick = {
+            busy = true
+            scope.launch {
+                try { TGMXApi.createGift(token, giftCode.trim(), giftTitle.trim(), giftPrice.toInt(), null); gifts = TGMXApi.adminGifts(token); giftCode = ""; giftTitle = ""; actionMessage = "گیفت ساخته شد." }
+                catch (e: Exception) { actionMessage = e.message ?: "ساخت گیفت ناموفق بود" }
+                finally { busy = false }
+            }
+        }, enabled = !busy && giftCode.length >= 2 && giftTitle.isNotBlank() && giftPrice.toIntOrNull() != null, modifier = Modifier.fillMaxWidth()) { Text("افزودن گیفت") }
+        gifts?.let { list ->
+            for (i in 0 until list.length()) {
+                val gift = list.optJSONObject(i) ?: continue
+                Text(gift.optString("title") + " • " + if (gift.optBoolean("is_active")) "فعال" else "غیرفعال", color = MutedText, fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Text("مدیریت پلن‌های پریمیوم", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        OutlinedTextField(value = planCode, onValueChange = { planCode = it.lowercase().filter { c -> c.isLetterOrDigit() || c == '-' || c == '_' }.take(32) }, label = { Text("کد پلن") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = planTitle, onValueChange = { planTitle = it.take(80) }, label = { Text("عنوان پلن") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = planPrice, onValueChange = { planPrice = it.filter { c -> c.isDigit() }.take(9) }, label = { Text("قیمت (واحد کوچک ارز)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        OutlinedTextField(value = planDays, onValueChange = { planDays = it.filter { c -> c.isDigit() }.take(4) }, label = { Text("مدت به روز") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Button(onClick = {
+            busy = true
+            scope.launch {
+                try { TGMXApi.createPremiumPlan(token, planCode, planTitle.trim(), planPrice.toInt(), planDays.toInt()); premiumPlans = TGMXApi.premiumPlans(token); planCode = ""; planTitle = ""; actionMessage = "پلن پریمیوم ساخته شد." }
+                catch (e: Exception) { actionMessage = e.message ?: "ساخت پلن ناموفق بود" }
+                finally { busy = false }
+            }
+        }, enabled = !busy && planCode.length >= 2 && planTitle.isNotBlank() && planPrice.toIntOrNull() != null && (planDays.toIntOrNull() ?: 0) > 0, modifier = Modifier.fillMaxWidth()) { Text("ساخت پلن پریمیوم") }
+        premiumPlans?.let { list ->
+            for (i in 0 until list.length()) {
+                val plan = list.optJSONObject(i) ?: continue
+                val id = plan.optString("id")
+                TextButton(onClick = { selectedPlanId = id }) { Text((if (selectedPlanId == id) "✓ " else "") + plan.optString("title") + " • " + plan.optString("duration_days") + " روز", color = if (selectedPlanId == id) Mint else Cyan) }
+            }
+        }
+        Button(onClick = {
+            val target = selectedUserId ?: return@Button
+            val plan = selectedPlanId ?: return@Button
+            busy = true
+            scope.launch {
+                try { TGMXApi.grantPremium(token, target, plan); actionMessage = "پریمیوم برای کاربر انتخاب‌شده فعال شد." }
+                catch (e: Exception) { actionMessage = e.message ?: "اعطای پریمیوم ناموفق بود" }
+                finally { busy = false }
+            }
+        }, enabled = !busy && selectedUserId != null && selectedPlanId != null, modifier = Modifier.fillMaxWidth()) { Text("اعطای پلن به کاربر انتخاب‌شده") }
         actionMessage?.let { Text(it, color = Mint, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
         Spacer(Modifier.height(14.dp))
         Text("تغییرات موجودی با تراکنش و گزارش مدیریتی در سرور ثبت می‌شوند. خرید Stars هنوز فعال نیست.", color = MutedText, fontSize = 11.sp)

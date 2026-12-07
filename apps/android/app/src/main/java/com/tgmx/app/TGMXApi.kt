@@ -83,4 +83,22 @@ object TGMXApi {
     suspend fun sendMessage(token: String, conversationId: String, body: String): JSONObject = withContext(Dispatchers.IO) {
         request("POST", "/v1/conversations/" + conversationId + "/messages", token = token, body = JSONObject().put("body", body))
     }
+    suspend fun adminGifts(token: String): org.json.JSONArray = withContext(Dispatchers.IO) {
+        request("GET", "/v1/admin/gifts", token = token).optJSONArray("gifts") ?: org.json.JSONArray()
+    }
+    suspend fun createGift(token: String, code: String, title: String, priceMinor: Int, durationDays: Int?): JSONObject = withContext(Dispatchers.IO) {
+        val body = JSONObject().put("code", code).put("title", title).put("priceMinor", priceMinor).put("currency", "EUR")
+        if (durationDays != null) body.put("durationDays", durationDays)
+        request("POST", "/v1/admin/gifts", token = token, body = body)
+    }
+    suspend fun setGiftActive(token: String, giftId: String, active: Boolean): JSONObject = withContext(Dispatchers.IO) {
+        request("PATCH", "/v1/admin/gifts/" + giftId, token = token, body = JSONObject().put("isActive", active))
+    }
+    suspend fun createPremiumPlan(token: String, code: String, title: String, priceMinor: Int, durationDays: Int): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/v1/admin/premium/plans", token = token,
+            body = JSONObject().put("code", code).put("title", title).put("priceMinor", priceMinor).put("currency", "EUR").put("durationDays", durationDays))
+    }
+    suspend fun grantPremium(token: String, userId: String, planId: String): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/v1/admin/users/" + userId + "/premium", token = token, body = JSONObject().put("planId", planId))
+    }
 }
