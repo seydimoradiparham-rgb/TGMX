@@ -618,9 +618,17 @@ private fun ProfilePage(onAdmin: () -> Unit, onLogout: () -> Unit, isAdmin: Bool
     var account by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var premium by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var ownedGifts by remember { mutableStateOf<org.json.JSONArray?>(null) }
+    var showEditProfile by remember { mutableStateOf(false) }
+    var editName by remember { mutableStateOf("") }
+    var editUsername by remember { mutableStateOf("") }
+    var profileError by remember { mutableStateOf<String?>(null) }
+    var profileBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(token) {
         try {
             account = TGMXApi.me(token)
+            editName = account?.optString("displayName").orEmpty()
+            editUsername = account?.optString("username").orEmpty()
             premium = TGMXApi.myPremium(token)
             ownedGifts = TGMXApi.myGifts(token)
         } catch (_: Exception) { }
@@ -638,7 +646,15 @@ private fun ProfilePage(onAdmin: () -> Unit, onLogout: () -> Unit, isAdmin: Bool
                 Text(if (account?.optString("role") == "admin") "مدیر ZXERGRAM" else "حساب مستقل ZXERGRAM", color = MutedText, fontSize = 11.sp)
             }
         }
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(18.dp))
+        OutlinedButton(onClick = { showEditProfile = true; profileError = null }, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Edit, null)
+            Spacer(Modifier.width(8.dp))
+            Text("ویرایش پروفایل")
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(account?.optString("username")?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "برای حسابت یوزرنیم انتخاب کن", color = Cyan, fontSize = 12.sp)
+        Spacer(Modifier.height(12.dp))
         var starsBalance by remember { mutableStateOf("…") }
         var starsError by remember { mutableStateOf<String?>(null) }
         var starsRefresh by remember { mutableIntStateOf(0) }
@@ -690,6 +706,37 @@ private fun ProfilePage(onAdmin: () -> Unit, onLogout: () -> Unit, isAdmin: Bool
             Spacer(Modifier.width(8.dp))
             Text("خروج از حساب")
         }
+    }
+    if (showEditProfile) {
+        AlertDialog(
+            onDismissRequest = { if (!profileBusy) showEditProfile = false },
+            title = { Text("ویرایش پروفایل") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = editName, onValueChange = { editName = it.take(60) }, label = { Text("نام نمایشی") }, singleLine = true)
+                    OutlinedTextField(value = editUsername, onValueChange = { editUsername = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(32) }, label = { Text("یوزرنیم (بدون @)") }, supportingText = { Text("۴ تا ۳۲ حرف انگلیسی، عدد یا _") }, singleLine = true)
+                    profileError?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 12.sp) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !profileBusy && editName.isNotBlank() && (editUsername.isBlank() || editUsername.length in 4..32),
+                    onClick = {
+                        profileBusy = true
+                        scope.launch {
+                            try {
+                                TGMXApi.updateProfile(token, editName, editUsername)
+                                account = TGMXApi.me(token)
+                                showEditProfile = false
+                                profileError = null
+                            } catch (e: Exception) { profileError = e.message ?: "ذخیره پروفایل ناموفق بود" }
+                            finally { profileBusy = false }
+                        }
+                    }
+                ) { Text("ذخیره") }
+            },
+            dismissButton = { TextButton(enabled = !profileBusy, onClick = { showEditProfile = false }) { Text("انصراف") } }
+        )
     }
 }
 
