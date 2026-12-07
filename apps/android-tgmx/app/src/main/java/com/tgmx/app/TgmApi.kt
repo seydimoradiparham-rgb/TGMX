@@ -153,10 +153,15 @@ class TgmApi(baseUrl: String) {
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 val code = runCatching { JSONObject(raw).optString("error") }.getOrNull()
-                throw IOException(when (response.code) {
-                    401 -> "اطلاعات ورود نادرست است یا نشست منقضی شده."
-                    429 -> "تعداد تلاش‌ها زیاد است. کمی بعد دوباره امتحان کن."
-                    else -> code?.takeIf { it.isNotBlank() } ?: "خطای ارتباط با سرور (${response.code})"
+                throw IOException(when (code) {
+                    "invalid_or_expired_code" -> "کد اشتباه است یا اعتبار آن تمام شده است."
+                    "invalid_or_expired_activation" -> "کد فعال‌سازی معتبر نیست."
+                    "phone_already_exists" -> "این شماره قبلاً در TGMX ثبت شده است."
+                    else -> when (response.code) {
+                        401 -> "نشست معتبر نیست؛ دوباره وارد شو."
+                        429 -> "درخواست‌های زیادی فرستادی. کمی بعد دوباره امتحان کن."
+                        else -> code?.takeIf { it.isNotBlank() } ?: "خطای ارتباط با سرور (${response.code})"
+                    }
                 })
             }
             return runCatching { JSONObject(raw) }
