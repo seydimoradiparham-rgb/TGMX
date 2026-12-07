@@ -5,7 +5,6 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS stars_unlimited BOOLEAN NOT NULL DEFA
 ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT;
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
 ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('user', 'admin', 'owner'));
-CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users (lower(username)) WHERE username IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS platform_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -59,3 +58,4 @@ CREATE TABLE IF NOT EXISTS reserved_usernames (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   assigned_at TIMESTAMPTZ
 );
+CREATE UNIQUE INDEX IF NOT EXISTS reserved_usernames_lower_unique ON reserved_usernames (lower(username));
