@@ -797,6 +797,7 @@ class ZxergramNativeHostActivity : Activity() {
         root = baseRoot()
         root.addView(telegramActionBar("مدیریت استیکرها"), matchWrap(height = dp(56), bottom = 8))
         root.addView(action("‹  بازگشت") { showInbox() }, matchWrap(height = 44, bottom = 8))
+        root.addView(action("پک‌های عمومی و نصب استیکر") { showPublicStickerPacks() }, matchWrap(height = 48, bottom = 8))
         root.addView(action("ساخت پک جدید") { promptCreateStickerPack() }, matchWrap(height = 48, bottom = 8))
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = ScrollView(this).apply { addView(list) }
@@ -837,6 +838,71 @@ class ZxergramNativeHostActivity : Activity() {
                     }
                 } }
                 .onFailure { error -> main.post { list.removeAllViews(); list.addView(label(error.message ?: "خطا در دریافت پک‌ها", 14f, false, ERROR), matchWrap(top = 16)) } }
+        }
+    }
+
+    private fun showPublicStickerPacks() {
+        root = baseRoot()
+        root.addView(telegramActionBar("پک‌های عمومی استیکر"), matchWrap(height = dp(56), bottom = 8))
+        root.addView(action("‹  بازگشت به مدیریت استیکرها") { showStickerPacks() }, matchWrap(height = 44, bottom = 8))
+        val query = EditText(this).apply {
+            hint = "جست‌وجوی نام پک یا شناسه"
+            setTextColor(Color.WHITE)
+            setHintTextColor(MUTED)
+            setPadding(dp(12), 0, dp(12), 0)
+            background = rounded(CARD, 12)
+        }
+        root.addView(query, matchWrap(height = 48, bottom = 8))
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { addView(list) }
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(action("جست‌وجو") { loadPublicStickerPacks(query.text.toString(), list) }, matchWrap(height = 46, top = 8))
+        setContentView(root)
+        loadPublicStickerPacks("", list)
+    }
+
+    private fun loadPublicStickerPacks(query: String, list: LinearLayout) {
+        list.removeAllViews()
+        list.addView(label("در حال دریافت پک‌های عمومی…", 13f, false, MUTED), matchWrap(top = 12))
+        worker.execute {
+            runCatching {
+                val token = sessions.validAccessToken() ?: error("نشست معتبر نیست")
+                val packs = stickerGateway.search(token, query)
+                val installed = stickerGateway.installedPacks(token).map { it.id }.toSet()
+                packs to installed
+            }.onSuccess { (packs, installed) ->
+                main.post {
+                    list.removeAllViews()
+                    if (packs.isEmpty()) {
+                        list.addView(label("پک عمومی‌ای پیدا نشد.", 13f, false, MUTED), matchWrap(top = 12))
+                    }
+                    packs.forEach { pack ->
+                        val card = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(12), dp(10), dp(12), dp(10))
+                            background = rounded(CARD, 14)
+                        }
+                        card.addView(label(pack.title, 15f, true, Color.WHITE), matchWrap(bottom = 4))
+                        card.addView(label("@${pack.shortName} · ${pack.stickerCount} استیکر", 12f, false, MUTED), matchWrap(bottom = 8))
+                        card.addView(action(if (pack.id in installed) "حذف از استیکرهای من" else "نصب پک") {
+                            worker.execute {
+                                runCatching {
+                                    val token = sessions.validAccessToken() ?: error("نشست معتبر نیست")
+                                    if (pack.id in installed) stickerGateway.uninstall(token, pack.id)
+                                    else stickerGateway.install(token, pack.id)
+                                }.onSuccess { main.post { loadPublicStickerPacks(query, list) } }
+                                    .onFailure { error -> main.post { showMessage("تغییر پک ناموفق", error.message ?: "خطا") } }
+                            }
+                        }, matchWrap(height = 42))
+                        list.addView(card, matchWrap(bottom = 8))
+                    }
+                }
+            }.onFailure { error ->
+                main.post {
+                    list.removeAllViews()
+                    list.addView(label(error.message ?: "دریافت پک‌ها ناموفق بود", 13f, false, ERROR), matchWrap(top = 12))
+                }
+            }
         }
     }
 
