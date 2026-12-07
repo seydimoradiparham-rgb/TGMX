@@ -86,6 +86,7 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [x] Gift acquisition and upgrade idempotency; preview returns exact model/backdrop/symbol before confirmation.
 - [x] Message editing and sender-only soft deletion with realtime update events.
 - [x] Standalone Android app foundation with Persian RTL login/account activation and Android Keystore-protected access-token storage.
+- [x] Member-scoped conversation inbox endpoint and initial Android direct-chat UI (conversation list, contact search, message history, send).
 - [x] Android debug-build workflow added; build result pending CI.
 - [ ] Replace Telegram-specific authentication, MTProto/API networking, synchronization, media, and push with TGMX-owned modules.
 - [ ] Integrate TGMX gift collection and reveal animation into the migrated Android UI.
