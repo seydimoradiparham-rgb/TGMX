@@ -56,6 +56,8 @@ class ZxergramNativeHostActivity : Activity() {
     private var serverBaseUrl: String = ""
     private var activeMessageAdapter: MessageAdapter? = null
     private var activeMessageList: RecyclerListView? = null
+    private var activeReplyTarget: com.zxergram.adapter.messaging.ZxergramMessage? = null
+    private var activeReplyPreview: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -153,6 +155,8 @@ class ZxergramNativeHostActivity : Activity() {
     private fun showInbox() {
         activeMessageAdapter = null
         activeMessageList = null
+        activeReplyTarget = null
+        activeReplyPreview = null
         root = baseRoot()
         root.addView(telegramActionBar("پیام‌ها"), matchWrap(height = dp(56), bottom = 8))
         val list = RecyclerListView(this).apply {
@@ -286,6 +290,16 @@ class ZxergramNativeHostActivity : Activity() {
             }
         })
         root.addView(messages, LinearLayout.LayoutParams(-1, 0, 1f))
+        activeReplyTarget = null
+        val replyPreview = TextView(this).apply {
+            visibility = View.GONE
+            setTextColor(MUTED)
+            textSize = 13f
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = rounded(CARD, 10)
+        }
+        activeReplyPreview = replyPreview
+        root.addView(replyPreview, matchWrap(top = 6, bottom = 4))
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -307,10 +321,15 @@ class ZxergramNativeHostActivity : Activity() {
                         gateway.sendMessage(
                             sessions.validAccessToken() ?: error("نشست معتبر نیست"),
                             conversationId,
-                            body
+                            body,
+                            activeReplyTarget?.id
                         )
                     }.onSuccess {
-                        main.post { renderMessages(conversationId, adapter, messages) }
+                        main.post {
+                            activeReplyTarget = null
+                            activeReplyPreview?.visibility = View.GONE
+                            renderMessages(conversationId, adapter, messages)
+                        }
                     }.onFailure { error ->
                         main.post {
                             android.widget.Toast.makeText(
@@ -499,6 +518,7 @@ class ZxergramNativeHostActivity : Activity() {
     ) {
         val menu = android.widget.PopupMenu(this, anchor)
         menu.menu.add(0, 1, 0, "واکنش ❤️")
+        menu.menu.add(0, 4, 1, "پاسخ")
         val mine = message.senderId == accountId
         if (mine) {
             menu.menu.add(0, 2, 1, "ویرایش پیام")
@@ -506,6 +526,13 @@ class ZxergramNativeHostActivity : Activity() {
         }
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
+                4 -> {
+                    activeReplyTarget = message
+                    activeReplyPreview?.apply {
+                        text = "پاسخ به: ${message.body.take(90)}"
+                        visibility = View.VISIBLE
+                    }
+                }
                 1 -> worker.execute {
                     runCatching {
                         gateway.addReaction(
