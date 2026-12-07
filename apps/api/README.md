@@ -49,9 +49,11 @@ Phone numbers use E.164 format (for example `+491234567890`). Passwords must be 
 - `GET /v1/conversations` — list the authenticated user's conversations.
 - `GET /v1/conversations/:id/messages` — retrieve member-only message history.
 - `POST /v1/conversations/:id/messages` — send a text message.
+- `PATCH /v1/conversations/:id/messages/:messageId` — edit a message authored by the authenticated user; emits `message.updated`.
+- `DELETE /v1/conversations/:id/messages/:messageId` — soft-delete a message authored by the authenticated user; emits `message.deleted`.
 - `GET /v1/realtime` — authenticated WebSocket notifications (`message.new`).
 
-Run migrations with `npm run db:migrate`; the runner tracks applied migrations in `schema_migrations`.
+Run migrations with `npm run db:migrate`; the runner tracks applied migrations in `schema_migrations`. Migration `008_message_edit_state.sql` adds the edit timestamp used by message edit responses.
 
 ## Marketplace and Premium endpoints
 - `GET /v1/marketplace/assets` — list available assets.
