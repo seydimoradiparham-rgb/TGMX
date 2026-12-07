@@ -203,7 +203,10 @@ class TgmApi(baseUrl: String) {
         val payload = JSONObject().put("displayName", displayName.trim())
             .put("username", username.trim().ifBlank { JSONObject.NULL })
             .put("bio", bio.trim())
-        post("v1/me/profile", payload, token)
+        val request = Request.Builder().url(base + "v1/me/profile")
+            .patch(payload.toString().toRequestBody(jsonType))
+            .header("Accept", "application/json").header("Authorization", "Bearer $token").build()
+        execute(request)
         return profile(token)
     }
 
