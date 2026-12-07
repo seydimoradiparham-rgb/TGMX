@@ -78,6 +78,10 @@ export const giftRoutes: FastifyPluginAsync<GiftRoutesOptions> = async (app, opt
           "INSERT INTO stars_ledger(user_id, actor_id, delta, balance_after, reason) VALUES ($1, $1, $2, $3, $4)",
           [request.user.sub, (-price).toString(), wallet.rows[0]!.balance, "TGMX gift acquisition"]
         );
+        await client.query(
+          "INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'gift.acquired', 'user_gift', $2, jsonb_build_object('giftTypeId', $3, 'amountStars', $4))",
+          [request.user.sub, owned.rows[0]!.id, type.id, price.toString()]
+        );
         await client.query("COMMIT");
         return reply.code(201).send({ transactionId: tx.rows[0]!.id, giftId: owned.rows[0]!.id, balance: wallet.rows[0]!.balance });
       } catch (error) {
@@ -92,11 +96,12 @@ export const giftRoutes: FastifyPluginAsync<GiftRoutesOptions> = async (app, opt
     "/v1/me/gifts/:giftId/upgrades",
     { preHandler: authenticate, schema: { params: { type: "object", required: ["giftId"], properties: { giftId: { type: "string", format: "uuid" } } } } },
     async (request, reply) => {
-      const owned = await pool.query(
-        "SELECT id, gift_type_id FROM user_gifts WHERE id = $1 AND owner_id = $2 AND status = 'active'",
+      const owned = await pool.query<{ id: string; gift_type_id: string; upgraded_at: string | null }>(
+        "SELECT id, gift_type_id, upgraded_at FROM user_gifts WHERE id = $1 AND owner_id = $2 AND status = 'active'",
         [request.params.giftId, request.user.sub]
       );
       if (!owned.rowCount) return reply.code(404).send({ error: "gift_not_found" });
+      if (owned.rows[0]!.upgraded_at) return { giftId: request.params.giftId, canUpgrade: false, upgrades: [] };
       const result = await pool.query(
         `SELECT id, code, title, description, model_key AS model,
                 backdrop_key AS backdrop, symbol_key AS symbol,
@@ -107,7 +112,7 @@ export const giftRoutes: FastifyPluginAsync<GiftRoutesOptions> = async (app, opt
          ORDER BY sort_order, upgrade_price_stars, title`,
         [owned.rows[0]!.gift_type_id]
       );
-      return { giftId: request.params.giftId, upgrades: result.rows, outcomePolicy: "explicit_selection_no_random_roll" };
+      return { giftId: request.params.giftId, canUpgrade: true, upgrades: result.rows, outcomePolicy: "explicit_selection_no_random_roll" };
     }
   );
 
@@ -135,11 +140,12 @@ export const giftRoutes: FastifyPluginAsync<GiftRoutesOptions> = async (app, opt
           await client.query("COMMIT");
           return { transactionId: prior.rows[0]!.id, giftId: prior.rows[0]!.user_gift_id, replayed: true };
         }
-        const owned = await client.query<{ id: string; gift_type_id: string }>(
-          "SELECT id, gift_type_id FROM user_gifts WHERE id = $1 AND owner_id = $2 AND status = 'active' FOR UPDATE",
+        const owned = await client.query<{ id: string; gift_type_id: string; current_option_id: string | null; upgraded_at: string | null }>(
+          "SELECT id, gift_type_id, current_option_id, upgraded_at FROM user_gifts WHERE id = $1 AND owner_id = $2 AND status = 'active' FOR UPDATE",
           [request.params.giftId, request.user.sub]
         );
         if (!owned.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "gift_not_found" }); }
+        if (owned.rows[0]!.upgraded_at) { await client.query("ROLLBACK"); return reply.code(409).send({ error: "gift_already_upgraded" }); }
         const option = await client.query<{ id: string; gift_type_id: string; model_key: string; backdrop_key: string; symbol_key: string; upgrade_price_stars: string }>(
           "SELECT id, gift_type_id, model_key, backdrop_key, symbol_key, upgrade_price_stars FROM gift_upgrade_options WHERE id = $1 AND gift_type_id = $2 AND is_active = true FOR SHARE",
           [request.body.optionId, owned.rows[0]!.gift_type_id]
@@ -154,16 +160,20 @@ export const giftRoutes: FastifyPluginAsync<GiftRoutesOptions> = async (app, opt
         );
         if (!wallet.rowCount) { await client.query("ROLLBACK"); return reply.code(409).send({ error: "insufficient_stars_balance" }); }
         await client.query(
-          "UPDATE user_gifts SET model_key = $2, backdrop_key = $3, symbol_key = $4, updated_at = now() WHERE id = $1",
-          [request.params.giftId, selected.model_key, selected.backdrop_key, selected.symbol_key]
+          "UPDATE user_gifts SET model_key = $2, backdrop_key = $3, symbol_key = $4, current_option_id = $5, upgraded_at = now(), updated_at = now() WHERE id = $1",
+          [request.params.giftId, selected.model_key, selected.backdrop_key, selected.symbol_key, selected.id]
         );
         const tx = await client.query<{ id: string }>(
-          "INSERT INTO gift_transactions(user_gift_id, gift_type_id, user_id, actor_id, action, amount_stars, idempotency_key, to_option_id, details) VALUES ($1, $2, $3, $3, 'upgrade', $4, $5, $6, jsonb_build_object('model', $7, 'backdrop', $8, 'symbol', $9)) RETURNING id",
-          [request.params.giftId, selected.gift_type_id, request.user.sub, price.toString(), request.body.idempotencyKey, selected.id, selected.model_key, selected.backdrop_key, selected.symbol_key]
+          "INSERT INTO gift_transactions(user_gift_id, gift_type_id, user_id, actor_id, action, amount_stars, idempotency_key, from_option_id, to_option_id, details) VALUES ($1, $2, $3, $3, 'upgrade', $4, $5, $6, $7, jsonb_build_object('model', $8, 'backdrop', $9, 'symbol', $10)) RETURNING id",
+          [request.params.giftId, selected.gift_type_id, request.user.sub, price.toString(), request.body.idempotencyKey, owned.rows[0]!.current_option_id, selected.id, selected.model_key, selected.backdrop_key, selected.symbol_key]
         );
         if (price > 0n) await client.query(
           "INSERT INTO stars_ledger(user_id, actor_id, delta, balance_after, reason) VALUES ($1, $1, $2, $3, $4)",
           [request.user.sub, (-price).toString(), wallet.rows[0]!.balance, "TGMX gift upgrade"]
+        );
+        await client.query(
+          "INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'gift.upgraded', 'user_gift', $2, jsonb_build_object('optionId', $3, 'amountStars', $4))",
+          [request.user.sub, request.params.giftId, selected.id, price.toString()]
         );
         await client.query("COMMIT");
         return reply.code(201).send({
