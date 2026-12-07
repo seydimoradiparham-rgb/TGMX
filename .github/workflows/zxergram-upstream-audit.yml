@@ -5,12 +5,14 @@ on:
     paths:
       - ".gitmodules"
       - "vendor/telegram-android"
+      - "apps/telegram-android-adapter/**"
       - "scripts/**"
       - ".github/workflows/zxergram-upstream-audit.yml"
   pull_request:
     paths:
       - ".gitmodules"
       - "vendor/telegram-android"
+      - "apps/telegram-android-adapter/**"
       - "scripts/**"
       - ".github/workflows/zxergram-upstream-audit.yml"
 
