@@ -3,6 +3,8 @@
     <application
         android:allowBackup="false"
         android:label="ZXERGRAM"
+        android:icon="@drawable/ic_zxergram_launcher"
+        android:roundIcon="@drawable/ic_zxergram_launcher"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:supportsRtl="true">
         <activity
