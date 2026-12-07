@@ -96,6 +96,15 @@ def main() -> int:
     require('"/v1/realtime"' in realtime, "Realtime gateway endpoint is missing")
     require("ZxergramLoginActivity" in manifest and "ZxergramNativeHostActivity" in manifest,
             "Login and native host Activities must be registered")
+    require('android:exported="true"' in manifest and
+            "com.zxergram.adapter.host.ZxergramNativeHostActivity" in manifest,
+            "Native host must be available to the app launcher alias")
+    require("Redirected {alias_count} Telegram icon aliases" in
+            (ROOT / "scripts/apply-zxergram-android-branding.py").read_text(encoding="utf-8"),
+            "Build overlay must redirect Telegram launcher aliases to ZXERGRAM host")
+    require("initializeGateways(serverBaseUrl)" in host and
+            host.count("initializeGateways(serverBaseUrl)") == 1,
+            "Native host must initialize its ZXERGRAM session exactly once on startup")
     require("showServerSetup()" in host and "isValidApiBaseUrl(" in host,
             "Native host must provide first-run HTTPS API configuration")
     require("CONFIG_API_URL" in host and "putString(CONFIG_API_URL" in host,
