@@ -156,3 +156,8 @@ Do not call the project complete or distribute an APK as a working independent m
 - Do not merge to main without explicit user permission.
 - The APK analysis report for the user-supplied Kuark APK is a static archive analysis only; it is not a modified or rebuilt ZXERGRAM app.
 - Current adapter and admin-auth changes are groundwork. They do not prove that the native Telegram UI has been switched to ZXERGRAM services or that a production APK exists.
+
+- The native host now uses Telegram's upstream `RecyclerListView` for inbox and chat, `EditTextBoldCursor` for the composer, and a ZXERGRAM-owned adapter for message data.
+- The host supports cursor pagination with scroll restoration, in-place realtime refresh, reply, reactions, editing, deletion, and private image/video/audio attachment upload/download through short-lived HTTPS object-storage URLs.
+- Attachment inline previews/playback, retry/progress, Telegram `ChatMessageCell`-level visual parity, full `ChatActivity` navigation/gestures/animations, and actual Telegram controller replacement remain incomplete.
+- Static contract checks are source-level checks only. Android compilation and device/runtime behavior remain unverified while the current GitHub Actions runs terminate without a runner or step logs.
