@@ -244,6 +244,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     var editDraft by remember { mutableStateOf("") }
     var deletingMessage by remember { mutableStateOf<TgmMessage?>(null) }
     var forwardingMessage by remember { mutableStateOf<TgmMessage?>(null) }
+    var replyingToMessage by remember { mutableStateOf<TgmMessage?>(null) }
     var isRecordingVoice by remember { mutableStateOf(false) }
     var voiceRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var voiceFile by remember { mutableStateOf<File?>(null) }
@@ -534,6 +535,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                                     Text(if (count > 0) "$emoji $count" else emoji, fontSize = 12.sp)
                                 }
                             }
+                            TextButton(onClick = { replyingToMessage = message }) { Text("پاسخ", fontSize = 11.sp) }
                             TextButton(onClick = { forwardingMessage = message }) { Text("فوروارد", fontSize = 11.sp) }
                             TextButton(onClick = {
                                 scope.launch {
@@ -558,7 +560,14 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                     color = Color(0xFF9BA9BA), modifier = Modifier.fillMaxWidth().padding(12.dp),
                     fontSize = 13.sp)
             } else {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column {
+                    if (replyingToMessage != null) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("پاسخ به: " + replyingToMessage!!.body.take(70), color = Color(0xFF67D5C2), modifier = Modifier.weight(1f), fontSize = 12.sp)
+                            TextButton(onClick = { replyingToMessage = null }) { Text("لغو") }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = {
                         if (isRecordingVoice) stopVoiceRecording()
                         else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -576,12 +585,13 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                         scope.launch {
                             try {
                                 realtimeSocket?.let { api.sendTyping(it, selected!!.id, false) }
-                                withContext(Dispatchers.IO) { api.sendMessage(token, selected!!.id, body) }
+                                withContext(Dispatchers.IO) { api.sendMessage(token, selected!!.id, body, replyingToMessage?.id) }
                                 messages = withContext(Dispatchers.IO) { api.messages(token, selected!!.id) }
                                 refreshInbox()
                             } catch (e: Exception) { error = e.message ?: "ارسال پیام ناموفق بود." }
                         }
                     }) { Text(if (selected!!.kind == "channel") "انتشار" else "ارسال") }
+                    }
                 }
             }
         }
