@@ -293,7 +293,7 @@ app.get("/v1/admin/activation-requests", { preHandler: requireAdmin }, async (_r
        FROM activation_codes ac JOIN users u ON u.id = ac.user_id
        WHERE ac.consumed_at IS NULL AND ac.revealed_at IS NULL
          AND ac.expires_at > now() AND ac.attempts < 5
-       ORDER BY ac.created_at ASC FOR UPDATE OF ac SKIP LOCKED LIMIT 50`
+       ORDER BY ac.created_at ASC LIMIT 50 FOR UPDATE OF ac SKIP LOCKED`
     );
     if (result.rows.length) {
       const ids = result.rows.map(row => row.id);
