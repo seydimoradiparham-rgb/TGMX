@@ -138,6 +138,8 @@ class ZxergramLoginActivity : Activity() {
             status.text = "نشانی امن سرور ZXERGRAM پیکربندی نشده است."
             return
         }
+        // Snapshot every view value on the main thread before dispatching I/O.
+        val displayNameValue = displayName.text.toString().trim()
         setBusy(true)
         status.text = ""
         worker.execute {
@@ -145,7 +147,7 @@ class ZxergramLoginActivity : Activity() {
                 val store = AndroidKeystoreSessionStore(applicationContext)
                 val gateway = ZxergramAuthGateway(baseUrl, store)
                 val session = ZxergramSessionCoordinator(gateway, store)
-                    .signIn(phoneValue, codeValue, displayName.text.toString())
+                    .signIn(phoneValue, codeValue, displayNameValue)
                 main.post {
                     setBusy(false)
                     setResult(RESULT_OK, android.content.Intent().apply {
