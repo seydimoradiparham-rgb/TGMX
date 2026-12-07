@@ -57,7 +57,7 @@ class ZxergramAuthGateway(
             role = user.optString("role")
         )
         if (account.id.isBlank() || account.phoneE164.isBlank() ||
-            account.displayName.isBlank() || account.role !in setOf("user", "admin", "owner")) {
+            account.role !in setOf("user", "admin", "owner")) {
             throw AuthApiException(200, "Malformed ZXERGRAM account in authentication response")
         }
         val session = AuthSession(access, refresh, expires, account)
