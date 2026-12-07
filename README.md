@@ -93,16 +93,18 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [x] Owner controls for appointing admins, reserving/assigning special usernames, and selecting the official channel.
 - [x] In-app event announcements, event reminders, and notification inbox; a scheduled reminder dispatcher is available.
 - [x] Gift transfers between users with transactional ownership updates and recipient notifications.
-- [x] Android UI for message edit/delete/reactions, events/reminders, notifications, official channel entry, account levels, and gift transfers.
+- [x] Android UI for message edit/delete/reactions, events/reminders, notifications, official channel entry, account levels, gift transfers, and private media attachments.
+- [x] S3-compatible private media upload intents, object verification, message attachment authorization, and expiring download URLs.
+- [x] Authenticated call sessions and WebRTC signalling relay endpoints (signalling only; media engine not integrated).
 - [x] Standalone Android app with Persian RTL phone + admin-relayed TGMX one-time-code sign-in and Android Keystore-protected access-token storage.
 - [x] Admin panel for provisioning allowed phone numbers and one-time retrieval of requested TGMX login codes.
 - [x] Member-scoped conversation inbox endpoint and initial Android direct-chat UI (conversation list, contact search, message history, send).
 - [x] Android debug-build workflow added; build result pending CI.
 - [ ] Replace Telegram-specific authentication, MTProto/API networking, synchronization, media, and push with TGMX-owned modules.
 - [ ] Integrate TGMX gift collection and reveal animation into the migrated Android UI.
-- [ ] Secure media upload/download and attachment previews.
+- [ ] Media processing pipeline: malware scanning, transcoding, thumbnails, quotas, CDN, and lifecycle cleanup.
 - [ ] Device-local alarms and real push notifications (FCM token registration/provider setup).
-- [ ] Voice messages, audio/video calls, and WebRTC infrastructure.
+- [ ] Voice messages and a full audio/video calling client with WebRTC media engine, STUN/TURN deployment, and call UI.
 - [ ] Sticker packs, animated media, contact sync, and richer group/channel moderation UI.
 - [ ] Automatic XP/level progression, premium feature gating, and complete owner/admin dashboard workflows.
 - [ ] Refresh-token rotation, durable realtime, rate-limit/abuse controls, monitoring, backups, and production hardening.
