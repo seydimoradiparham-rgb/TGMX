@@ -183,7 +183,7 @@ private fun TGMXRoot() {
                         "chats" -> ChatList(token = accessToken!!, realtimeSignal = conversationRefresh, onOpen = { selectedChat = it }, onNewChat = { showNewChat = true })
                         "contacts" -> SimplePage("مخاطبین", "مخاطبین TGMX در این بخش نمایش داده می‌شوند.")
                         "shop" -> StorePage(token = accessToken!!)
-                        else -> ProfilePage(onAdmin = { showAdmin = true }, isAdmin = accountRole == "admin", token = accessToken!!)
+                        else -> ProfilePage(onAdmin = { showAdmin = true }, onLogout = { accessToken = null; accountRole = "user" }, isAdmin = accountRole == "admin", token = accessToken!!)
                     }
                 }
             }
@@ -482,7 +482,17 @@ private fun StoreTile(title: String, subtitle: String, icon: androidx.compose.ui
 }
 
 @Composable
-private fun ProfilePage(onAdmin: () -> Unit, isAdmin: Boolean, token: String) {
+private fun ProfilePage(onAdmin: () -> Unit, onLogout: () -> Unit, isAdmin: Boolean, token: String) {
+    var account by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var premium by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var ownedGifts by remember { mutableStateOf<org.json.JSONArray?>(null) }
+    LaunchedEffect(token) {
+        try {
+            account = TGMXApi.me(token)
+            premium = TGMXApi.myPremium(token)
+            ownedGifts = TGMXApi.myGifts(token)
+        } catch (_: Exception) { }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         TopHeader("پروفایل", "مدیریت هویت و حریم خصوصی")
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -491,9 +501,9 @@ private fun ProfilePage(onAdmin: () -> Unit, isAdmin: Boolean, token: String) {
                     Text("T", color = Cyan, fontSize = 36.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(12.dp))
-                Text("کاربر TGMX", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text("@yourname", color = Cyan, fontSize = 13.sp)
-                Text("حساب مستقل TGMX", color = MutedText, fontSize = 11.sp)
+                Text(account?.optString("displayName")?.ifBlank { "کاربر TGMX" } ?: "در حال دریافت حساب…", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(account?.optString("phone") ?: "", color = Cyan, fontSize = 13.sp)
+                Text(if (account?.optString("role") == "admin") "مدیر TGMX" else "حساب مستقل TGMX", color = MutedText, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(26.dp))
@@ -515,16 +525,38 @@ private fun ProfilePage(onAdmin: () -> Unit, isAdmin: Boolean, token: String) {
                 IconButton(onClick = { starsRefresh++ }) { Icon(Icons.Filled.Refresh, "تازه‌سازی", tint = Cyan) }
             }
         }
+        Surface(color = SurfaceOne, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
+            Column(Modifier.padding(14.dp)) {
+                Text("وضعیت پریمیوم", color = Violet, fontWeight = FontWeight.Bold)
+                val subscription = premium?.optJSONObject("subscription")
+                Text(if (subscription == null) "اشتراک فعالی نداری" else subscription.optString("title") + " • تا " + subscription.optString("ends_at").take(10),
+                    color = MainText, fontSize = 12.sp)
+            }
+        }
+        Surface(color = SurfaceOne, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            Column(Modifier.padding(14.dp)) {
+                Text("گیفت‌های من", color = MainText, fontWeight = FontWeight.Bold)
+                val list = ownedGifts
+                if (list == null || list.length() == 0) Text("هنوز گیفتی به حسابت اختصاص داده نشده.", color = MutedText, fontSize = 11.sp)
+                else for (i in 0 until list.length()) {
+                    val gift = list.optJSONObject(i) ?: continue
+                    Text(gift.optString("title") + " • " + gift.optString("code"), color = Cyan, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+        }
         StoreTile("حریم خصوصی", "شماره، آخرین بازدید و کنترل‌های حساب", Icons.Filled.Lock)
-        StoreTile("گیفت‌های من", "دارایی‌ها و هدیه‌های دریافت‌شده", Icons.Filled.CardGiftcard)
         StoreTile("دستگاه‌ها و نشست‌ها", "مدیریت ورودهای فعال", Icons.Filled.Devices)
         Spacer(Modifier.height(12.dp))
-        if (isAdmin) {
-            if (isAdmin) OutlinedButton(onClick = onAdmin, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Violet)) {
-                Icon(Icons.Filled.AdminPanelSettings, null)
-                Spacer(Modifier.width(8.dp))
-                Text("ورود به پنل مدیریت")
-            }
+        if (isAdmin) OutlinedButton(onClick = onAdmin, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Violet)) {
+            Icon(Icons.Filled.AdminPanelSettings, null)
+            Spacer(Modifier.width(8.dp))
+            Text("ورود به پنل مدیریت")
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(onClick = onLogout, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF8B8B))) {
+            Icon(Icons.Filled.Logout, null)
+            Spacer(Modifier.width(8.dp))
+            Text("خروج از حساب")
         }
     }
 }

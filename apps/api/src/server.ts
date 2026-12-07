@@ -499,6 +499,19 @@ app.get("/v1/premium/plans", { preHandler: authenticate }, async () => {
   const result = await pool.query("SELECT id, code, title, description, price_minor, currency, duration_days, features FROM premium_plans WHERE is_active = true ORDER BY price_minor");
   return { plans: result.rows };
 });
+app.get("/v1/me/gifts", { preHandler: authenticate }, async (request) => {
+  const result = await pool.query(
+    `SELECT go.id, g.code, g.title, go.expires_at
+     FROM gift_ownership go
+     JOIN gifts g ON g.id = go.gift_id
+     WHERE go.owner_id = $1 AND (go.expires_at IS NULL OR go.expires_at > now())
+     ORDER BY go.expires_at NULLS FIRST, g.title
+     LIMIT 100`,
+    [request.user.sub]
+  );
+  return { gifts: result.rows };
+});
+
 app.get("/v1/me/premium", { preHandler: authenticate }, async (request) => {
   const result = await pool.query("SELECT s.id, p.code, p.title, s.starts_at, s.ends_at, s.status FROM premium_subscriptions s JOIN premium_plans p ON p.id = s.plan_id WHERE s.user_id = $1 AND s.status = 'active' AND s.ends_at > now() ORDER BY s.ends_at DESC LIMIT 1", [request.user.sub]);
   return { subscription: result.rows[0] ?? null };
