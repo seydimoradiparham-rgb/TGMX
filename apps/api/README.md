@@ -49,6 +49,7 @@ npm run dev
 
 ## Authentication
 
+- `POST /v1/auth/login`: administrator/owner-only password login for the management panel; ordinary user accounts cannot use this route.
 - `POST /v1/auth/verify-code`: consume the one-time code and receive a 15-minute access JWT and 30-day opaque refresh token.
 - `POST /v1/auth/refresh`: rotate refresh token atomically; reuse of a revoked token revokes active refresh sessions.
 - `POST /v1/auth/logout`: revoke a refresh session.
@@ -56,7 +57,7 @@ npm run dev
 - `POST /v1/admin/users`: admin account provisioning with an administrator-assigned 8-digit activation code and configurable expiry (1–168 hours).
 - `POST /v1/admin/users/:id/activation-code`: reset an account code, consume older codes, and revoke existing refresh sessions.
 
-Phone codes are not SMS OTPs and are not Telegram login codes. The administrator enters the user's phone number and chooses the 8-digit activation code in the management panel; the user receives those credentials directly and enters them in the app. Only a keyed hash is stored for verification. The Android app stores session tokens using Android Keystore encryption.
+Phone codes are not SMS OTPs and are not Telegram login codes. The administrator enters the user's phone number and chooses the 8-digit activation code in the management panel; the user receives those credentials directly and enters them in the app. Only a keyed HMAC is stored for verification. The management-panel password endpoint rejects ordinary user roles. The Android app stores session tokens using Android Keystore encryption.
 
 ## Messaging and community
 
