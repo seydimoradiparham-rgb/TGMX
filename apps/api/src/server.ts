@@ -1050,7 +1050,7 @@ app.get("/v1/me/stars", { preHandler: authenticate }, async (request) => {
 
 app.get<{ Params: { id: string }; Querystring: { limit?: string } }>(
   "/v1/admin/users/:id/stars",
-  { preHandler: requireOwner },
+  { preHandler: requireAdmin },
   async (request, reply) => {
     const user = await pool.query("SELECT id, phone_e164, display_name FROM users WHERE id = $1", [request.params.id]);
     if (!user.rowCount) return reply.code(404).send({ error: "user_not_found" });
