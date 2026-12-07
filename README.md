@@ -78,7 +78,7 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 ## Current implementation status
 
 - [x] API foundation and PostgreSQL model.
-- [x] Administrator-provisioned activation and password setup foundation.
+- [x] Admin-provisioned phone accounts with TGMX one-time-code sign-in and one-time admin relay.
 - [x] Authenticated conversation and message endpoints.
 - [x] Initial WebSocket message notifications.
 - [x] Username/vanity-number inventory and marketplace ownership ledger foundation.
