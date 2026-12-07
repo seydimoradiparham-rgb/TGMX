@@ -72,3 +72,6 @@ It maps JSON into ZXERGRAM-owned models and never converts them into Telegram TL
 - Telegram-bound traffic elsewhere in upstream must be replaced and runtime network-isolation tested.
 - Android compilation is not yet verified because hosted CI runners have not been assigned.
 - This module is not a production-ready standalone messenger or release APK.
+
+
+The native host also opens the authenticated ZXERGRAM WebSocket after login. Incoming message-created, message-edited, message-deleted and read-receipt events refresh the active chat or inbox. The socket is closed on logout and Activity destruction. This uses the current API's process-local realtime fan-out; it is not durable multi-instance delivery.
