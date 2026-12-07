@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = SecureSessionStore(this)
-        val api = TgmApi(BuildConfig.TGMX_API_BASE_URL)
+        val api = TgmApi(BuildConfig.ZXERGRAM_API_BASE_URL)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF67D5C2), secondary = Color(0xFF8C9EFF),
@@ -142,7 +142,7 @@ private fun AuthScreen(
             }
         }
         Spacer(Modifier.height(20.dp))
-        Text("TGMX", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
+        Text("ZXERGRAM", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
         Spacer(Modifier.height(6.dp))
         Text(
             if (codeRequested) "کد ورود را وارد کنید" else "خوش آمدی",
@@ -151,9 +151,9 @@ private fun AuthScreen(
         Spacer(Modifier.height(8.dp))
         Text(
             if (codeRequested)
-                "اگر شماره در فهرست TGMX باشد، درخواست کد به پنل مدیر می‌رسد. پس از دریافت کد، آن را اینجا وارد کن."
+                "اگر شماره در فهرست ZXERGRAM باشد، درخواست کد به پنل مدیر می‌رسد. پس از دریافت کد، آن را اینجا وارد کن."
             else
-                "برای ورود یا ساخت حساب، شماره‌ای را وارد کن که مدیر TGMX در اختیارت گذاشته است.",
+                "برای ورود یا ساخت حساب، شماره‌ای را وارد کن که مدیر ZXERGRAM در اختیارت گذاشته است.",
             color = Color(0xFF9BA9BA), fontSize = 14.sp,
             lineHeight = 21.sp
         )
@@ -223,7 +223,7 @@ private fun AuthScreen(
             else Text(if (codeRequested) "تأیید و ورود" else "ادامه", fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(18.dp))
-        Text("پیام‌رسان مستقل TGMX", color = Color(0xFF718096), fontSize = 12.sp)
+        Text("پیام‌رسان مستقل ZXERGRAM", color = Color(0xFF718096), fontSize = 12.sp)
     }
 }
 
@@ -458,7 +458,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("TGMX", color = Color(0xFF67D5C2), fontSize = 30.sp, fontWeight = FontWeight.Black)
+                    Text("ZXERGRAM", color = Color(0xFF67D5C2), fontSize = 30.sp, fontWeight = FontWeight.Black)
                     Text(me.displayName.ifBlank { me.phone }, color = Color(0xFF9BA9BA), fontSize = 13.sp)
                     Text(
                         "سطح ${me.level} · " + when (me.role) {
@@ -605,7 +605,7 @@ private fun NewChatDialog(
                                     }
                                 },
                                 enabled = !busy
-                            ) { Text(contact.displayName.ifBlank { contact.username ?: "کاربر TGMX" }) }
+                            ) { Text(contact.displayName.ifBlank { contact.username ?: "کاربر ZXERGRAM" }) }
                         }
                     }
                 }
