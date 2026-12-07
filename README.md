@@ -95,6 +95,8 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [x] Message read receipts, replies, conversation pinning, text forwarding, online/last-seen privacy endpoint, and verified realtime typing events.
 - [x] Opaque 30-day refresh sessions with atomic token rotation, reuse detection, logout revocation, and Android Keystore persistence.
 - [x] Authenticated FCM/APNs device-token registration and per-installation removal endpoints.
+- [x] Durable notification outbox with FCM worker, bounded retries, and invalid-token cleanup.
+- [x] Activity XP ledger with message cooldown/daily cap, automatic levels, and admin progression controls.
 - [x] Durable notification outbox with FCM delivery worker, retries, and invalid-token cleanup (requires deployment Firebase service-account secret).
 - [x] Basic voice-note recording/upload, built-in emoji sticker picker, and GIF attachment MIME support in the Android/API prototype.
 - [x] In-app event announcements, event reminders, and notification inbox; a scheduled reminder dispatcher is available.
@@ -113,12 +115,12 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [ ] Android Firebase project configuration and token refresh callback wiring; APNs provider delivery; end-to-end push delivery receipts.
 - [ ] Rich voice-note playback/waveform UX and a full audio/video calling client with WebRTC media engine, STUN/TURN deployment, and call UI.
 - [ ] User-created/downloadable sticker packs, animated stickers, GIF discovery/preview, contact sync, and richer group/channel moderation UI.
-- [ ] Automatic XP/level progression, premium feature gating, and complete owner/admin dashboard workflows.
+- [ ] Premium feature gating, richer owner/admin dashboard workflows, and progression balancing/anti-abuse telemetry.
 - [ ] Durable realtime across multiple API instances, Redis-backed presence, rate-limit/abuse controls, monitoring, backups, and production hardening.
 - [ ] Full migration of the Telegram-derived Android UI to TGMX-owned auth/networking/domain layers.
 - [ ] Payment-provider integration (disabled pending provider, legal, policy, and age-safety review).
 
-The checked items describe the current prototype/foundation, not production readiness. See [platform roles, events, reminders, and gifts](docs/product/platform-roles-events-and-gifts.md) for owner bootstrap, internal Stars limitations, and reminder scheduling details. Do not deploy publicly until the outstanding security, reliability, privacy, and operational work is completed.
+The checked items describe implemented code paths that still require deployment configuration and end-to-end testing; they do not imply production readiness. See [platform roles, events, reminders, and gifts](docs/product/platform-roles-events-and-gifts.md) for owner bootstrap, internal Stars limitations, and reminder scheduling details. Do not deploy publicly until the outstanding security, reliability, privacy, and operational work is completed.
 
 ## Security
 
