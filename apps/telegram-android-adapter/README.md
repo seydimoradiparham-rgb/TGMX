@@ -46,7 +46,7 @@ The administrator provisions the phone and code in the management panel. The use
 
 It maps JSON into ZXERGRAM-owned models and never converts them into Telegram TL objects or writes Telegram's local account database. Native Telegram screens/controllers have not yet been switched to consume these models.
 
-`ZxergramNativeMessagingRepository.kt` now provides an asynchronous, token-refreshing facade for native UI controllers. It exposes inbox, message history, send/edit/delete, read markers, reactions, and realtime connection operations using ZXERGRAM-owned models only. The Android host must supply a callback executor bound to its UI thread and close the repository with its lifecycle. This is the intended seam for replacing Telegram data-controller calls screen by screen; it is not yet wired into upstream `DialogsActivity` or `ChatActivity`.
+`ZxergramNativeMessagingRepository.kt` now provides an asynchronous, token-refreshing facade for native UI controllers. It exposes inbox, message history, send/edit/delete, read markers, reactions, and realtime connection operations using ZXERGRAM-owned models only. The Android host must supply a callback executor bound to its UI thread and close the repository with its lifecycle. Closing the repository rejects new work, shuts down its I/O executor, and closes tracked realtime sockets. This is the intended seam for replacing Telegram data-controller calls screen by screen; it is not yet wired into upstream `DialogsActivity` or `ChatActivity`.
 
 ## Realtime gateway
 
