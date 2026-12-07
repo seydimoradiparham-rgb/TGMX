@@ -376,13 +376,6 @@ app.post<{ Body: { kind?: "direct" | "group"; title?: string; memberIds: string[
     return reply.code(500).send({ error: "internal_error" });
   } finally { client.release(); }
 });
-app.get("/v1/conversations", { preHandler: authenticate }, async (request) => {
-  const result = await pool.query(
-    "SELECT c.id, c.kind, CASE WHEN c.kind = 'direct' THEN COALESCE((SELECT u.display_name FROM conversation_members peer JOIN users u ON u.id = peer.user_id WHERE peer.conversation_id = c.id AND peer.user_id <> $1 LIMIT 1), c.title, 'گفتگوی TGMX') ELSE COALESCE(c.title, 'گروه TGMX') END AS title, c.created_at, (SELECT count(*)::int FROM conversation_members cm2 WHERE cm2.conversation_id = c.id) AS member_count, (SELECT jsonb_build_object('id', m.id, 'body', m.body, 'senderId', m.sender_id, 'createdAt', m.created_at) FROM messages m WHERE m.conversation_id = c.id AND m.deleted_at IS NULL ORDER BY m.created_at DESC LIMIT 1) AS last_message FROM conversations c JOIN conversation_members cm ON cm.conversation_id = c.id WHERE cm.user_id = $1 ORDER BY COALESCE((SELECT max(m2.created_at) FROM messages m2 WHERE m2.conversation_id = c.id), c.created_at) DESC LIMIT 100",
-    [request.user.sub]
-  );
-  return { conversations: result.rows };
-});
 app.get<{ Params: { id: string }; Querystring: { before?: string; limit?: string } }>("/v1/conversations/:id/messages", { preHandler: authenticate }, async (request, reply) => {
   if (!await assertConversationMember(request.params.id, request.user.sub)) return reply.code(404).send({ error: "conversation_not_found" });
   const limit = Math.min(Math.max(Number(request.query.limit ?? 30), 1), 100);
