@@ -9,6 +9,7 @@ and runtime network-isolation checks are complete.
 from __future__ import annotations
 
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -61,6 +62,40 @@ def main() -> int:
             changed += count
     if changed == 0:
         raise RuntimeError("Could not find AppName or AppNameBeta resources to brand")
+
+
+    # Stage the ZXERGRAM adapter inside the upstream checkout and make it a
+    # real Gradle dependency of the Telegram Android app. This compiles the
+    # adapter against the upstream Android build; it does not yet replace
+    # LoginActivity, UserConfig, MTProto, or any Telegram network service.
+    adapter_source = ROOT / "apps" / "telegram-android-adapter"
+    adapter_target = UPSTREAM / "ZXERGRAMAdapter"
+    if not (adapter_source / "build.gradle.kts").is_file():
+        raise RuntimeError("ZXERGRAM adapter Android module is missing")
+    shutil.copytree(adapter_source, adapter_target, dirs_exist_ok=True)
+
+    settings_file = UPSTREAM / "settings.gradle"
+    settings = settings_file.read_text(encoding="utf-8")
+    if "include ':ZXERGRAMAdapter'" not in settings:
+        settings += "\\ninclude ':ZXERGRAMAdapter'\\n"
+        settings += "project(':ZXERGRAMAdapter').projectDir = file('ZXERGRAMAdapter')\\n"
+        settings_file.write_text(settings, encoding="utf-8")
+
+    app_gradle = UPSTREAM / "TMessagesProj_App" / "build.gradle"
+    app_content = app_gradle.read_text(encoding="utf-8")
+    dependency = "implementation project(':ZXERGRAMAdapter')"
+    if dependency not in app_content:
+        updated, count = re.subn(
+            r"(?m)^(\\s*implementation project\\(':TMessagesProj'\\)\\s*)$",
+            lambda match: match.group(1) + "\\n    " + dependency,
+            app_content,
+            count=1,
+        )
+        if count != 1:
+            raise RuntimeError("Could not attach ZXERGRAM adapter to TMessagesProj_App")
+        app_gradle.write_text(updated, encoding="utf-8")
+
+    print("Integrated ZXERGRAM adapter as a compiled library dependency of TMessagesProj_App.")
 
     print(f"Applied ZXERGRAM app ID and display name to upstream revision {revision}.")
     print("NOTICE: Telegram authentication/MTProto remains unchanged; this is not a usable ZXERGRAM client.")
