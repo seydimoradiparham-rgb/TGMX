@@ -10,6 +10,7 @@ import { giftRoutes } from "./routes/gifts.js";
 import { communityRoutes } from "./routes/community.js";
 import { platformRoutes } from "./routes/platform.js";
 import { mediaRoutes } from "./routes/media.js";
+import { callRoutes } from "./routes/calls.js";
 
 type Role = "user" | "admin" | "owner";
 type JwtUser = { sub: string; role: Role };
@@ -446,6 +447,8 @@ function publishToUser(userId: string, event: unknown): void {
   const payload = JSON.stringify(event);
   for (const socket of sockets) if (socket.readyState === 1) socket.send(payload);
 }
+
+await app.register(callRoutes, { pool, authenticate, publishToUser });
 async function assertConversationMember(conversationId: string, userId: string): Promise<boolean> {
   const result = await pool.query("SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2", [conversationId, userId]);
   return result.rowCount === 1;
