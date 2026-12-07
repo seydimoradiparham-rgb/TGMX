@@ -2,6 +2,7 @@ package com.zxergram.adapter.messaging
 
 import com.zxergram.adapter.auth.ZxergramSessionCoordinator
 import java.io.IOException
+import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -19,7 +20,7 @@ class ZxergramNativeMessagingRepository(
     private val messaging: ZxergramMessagingGateway,
     private val realtime: ZxergramRealtimeGateway,
     private val io: ExecutorService = Executors.newFixedThreadPool(3),
-    private val callbackExecutor: ExecutorService
+    private val callbackExecutor: Executor
 ) : AutoCloseable {
 
     fun loadInbox(callback: Callback<List<ZxergramConversation>>) = submit(callback) { token ->
