@@ -95,6 +95,7 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [x] Message read receipts, replies, conversation pinning, text forwarding, online/last-seen privacy endpoint, and verified realtime typing events.
 - [x] Opaque 30-day refresh sessions with atomic token rotation, reuse detection, logout revocation, and Android Keystore persistence.
 - [x] Authenticated FCM/APNs device-token registration and per-installation removal endpoints.
+- [x] Durable notification outbox with FCM delivery worker, retries, and invalid-token cleanup (requires deployment Firebase service-account secret).
 - [x] Basic voice-note recording/upload, built-in emoji sticker picker, and GIF attachment MIME support in the Android/API prototype.
 - [x] In-app event announcements, event reminders, and notification inbox; a scheduled reminder dispatcher is available.
 - [x] Gift transfers between users with transactional ownership updates and recipient notifications.
@@ -109,7 +110,7 @@ Paid random-reward/loot-box mechanics are explicitly out of scope. Users must se
 - [ ] Integrate TGMX gift collection and reveal animation into the migrated Android UI.
 - [ ] Media processing pipeline: malware scanning, transcoding, thumbnails, quotas, CDN, and lifecycle cleanup.
 - [x] Device-local event reminders via Android AlarmManager and in-app notification inbox.
-- [ ] Remote push delivery (FCM/APNs provider credentials, Android Firebase configuration, delivery worker, token refresh callbacks, and delivery receipts).
+- [ ] Android Firebase project configuration and token refresh callback wiring; APNs provider delivery; end-to-end push delivery receipts.
 - [ ] Rich voice-note playback/waveform UX and a full audio/video calling client with WebRTC media engine, STUN/TURN deployment, and call UI.
 - [ ] User-created/downloadable sticker packs, animated stickers, GIF discovery/preview, contact sync, and richer group/channel moderation UI.
 - [ ] Automatic XP/level progression, premium feature gating, and complete owner/admin dashboard workflows.
