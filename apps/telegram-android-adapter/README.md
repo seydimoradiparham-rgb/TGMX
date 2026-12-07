@@ -1,6 +1,6 @@
 # ZXERGRAM adapter for the native Telegram Android UI
 
-This module is a service boundary for the Telegram-UI-preserving migration. It is separate from the Compose prototype.
+This module is a service boundary for the Telegram-UI-preserving migration. It is separate from the Compose prototype. It now compiles against the pinned `:TMessagesProj` module so the ZXERGRAM host can reuse genuine Telegram Android UI widgets without creating Telegram account state.
 
 ## Native ZXERGRAM login entry
 
@@ -29,7 +29,7 @@ The host must declare Internet permission. The API URL must be a real HTTPS depl
 - Opens message history, sends messages, and marks conversations read.
 - Logs out through the ZXERGRAM auth gateway.
 
-This host deliberately does not launch Telegram's `LoginActivity` or `LaunchActivity`. It is currently a separately launchable, non-exported Activity, **not the application launcher**. It uses a minimal native Android view implementation as an integration harness; it does not claim to reproduce the full Telegram UI. The preserved Telegram screens still need a proper account/data-source bridge, and the host has not yet been device-tested or build-verified.
+This host deliberately does not launch Telegram's `LoginActivity` or `LaunchActivity`. It is currently a separately launchable, non-exported Activity, **not the application launcher**. It currently uses Telegram Android's real `ActionBar` widget for its native screen headers, with a temporary minimal Android content/list implementation underneath. It does not claim to reproduce the full Telegram UI. The preserved Telegram screens still need a proper account/data-source bridge, and the host has not yet been device-tested or build-verified.
 
 ## Authentication gateway
 
@@ -68,7 +68,7 @@ It maps JSON into ZXERGRAM-owned models and never converts them into Telegram TL
 ## What remains incomplete
 
 - The new login Activity is not yet the launcher and has not been runtime-tested on a device.
-- The native ZXERGRAM host/navigation shell and native inbox/chat controller binding are still required.
+- The host has begun reusing the pinned Telegram `ActionBar`; the remaining inbox rows, chat timeline, composer, menus and navigation still need migration to the corresponding Telegram UI components.
 - Telegram-bound traffic elsewhere in upstream must be replaced and runtime network-isolation tested.
 - Android compilation is not yet verified because hosted CI runners have not been assigned.
 - This module is not a production-ready standalone messenger or release APK.
