@@ -151,6 +151,10 @@ def main() -> int:
             "Native chat messages must expose their long-press action menu")
     for action in ("gateway.addReaction(", "gateway.editMessage(", "gateway.deleteMessage("):
         require(action in host, f"Native message action is not wired: {action}")
+    require('menu.menu.add(0, 4, 1, "پاسخ")' in host and
+            "val replyToId = activeReplyTarget?.id" in host and
+            "replyToId" in host,
+            "Native chat must support reply-to-message using the ZXERGRAM API reply target")
     imports = re.findall(r"^import ([\w.]+)$", host, flags=re.MULTILINE)
     require(len(imports) == len(set(imports)), "Duplicate import in native host")
 
