@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.OffsetDateTime
+import okhttp3.WebSocket
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -250,6 +251,8 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     var showNotifications by remember { mutableStateOf(false) }
     var showEvents by remember { mutableStateOf(false) }
     var showGifts by remember { mutableStateOf(false) }
+    var realtimeSocket by remember { mutableStateOf<WebSocket?>(null) }
+    var typingUserId by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     fun refreshInbox() {
         scope.launch {
@@ -310,7 +313,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     LaunchedEffect(selected?.id) {
         val current = selected ?: return@LaunchedEffect
         loading = true
-        try { messages = withContext(Dispatchers.IO) { api.messages(token, current.id) }; error = null }
+        try { messages = withContext(Dispatchers.IO) { api.messages(token, current.id) }; withContext(Dispatchers.IO) { api.markConversationRead(token, current.id) }; error = null }
         catch (e: Exception) { error = e.message ?: "دریافت پیام‌ها ناموفق بود." }
         finally { loading = false }
     }
@@ -318,6 +321,8 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     DisposableEffect(token) {
         val socket = api.connectRealtime(token) { event ->
             val eventType = event.optString("type")
+            if (eventType == "typing.start") typingUserId = event.optString("userId")
+            if (eventType == "typing.stop") typingUserId = null
             val eventConversationId = event.optJSONObject("message")?.optString("conversation_id")
                 ?: event.optString("conversationId")
             scope.launch {
@@ -333,7 +338,8 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                 }
             }
         }
-        onDispose { socket.close(1000, "screen closed") }
+        realtimeSocket = socket
+        onDispose { realtimeSocket = null; socket.close(1000, "screen closed") }
     }
 
     if (editingMessage != null) {
@@ -441,7 +447,10 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = { attachmentPicker.launch("*/*") }) { Text("پیوست") }
-                    OutlinedTextField(draft, { draft = it }, Modifier.weight(1f),
+                    OutlinedTextField(draft, { value ->
+                        draft = value
+                        if (selected!!.kind != "channel") realtimeSocket?.let { socket -> api.sendTyping(socket, selected!!.id, value.isNotBlank()) }
+                    }, Modifier.weight(1f),
                         placeholder = { Text(if (selected!!.kind == "channel") "پست جدید..." else "پیام بنویس...") }, maxLines = 4)
                     Spacer(Modifier.width(8.dp))
                     Button(enabled = draft.isNotBlank() && !loading, onClick = {
@@ -449,6 +458,7 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                         draft = ""
                         scope.launch {
                             try {
+                                realtimeSocket?.let { api.sendTyping(it, selected!!.id, false) }
                                 withContext(Dispatchers.IO) { api.sendMessage(token, selected!!.id, body) }
                                 messages = withContext(Dispatchers.IO) { api.messages(token, selected!!.id) }
                                 refreshInbox()
