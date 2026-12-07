@@ -103,3 +103,36 @@ The login model is intentionally not an SMS or Telegram-style user-requested OTP
 5. Administrators can reset a user's code from the panel. Resetting consumes older outstanding codes and revokes existing refresh sessions.
 
 The legacy self-service /v1/auth/request-code route and admin OTP queue have been removed from this branch. Migration 023_user_scoped_activation_codes.sql removes the old global code-hash uniqueness constraint because verification is scoped to the user's account. The migration runner explicitly includes migration 023.
+
+
+## ZXERGRAM-native adapter expansion
+
+The Android adapter now carries a canonical `ZxergramAccount` in the verified session response. The Android Keystore store encrypts the complete session payload—access token, refresh token, expiry, and account identity—as one AES-GCM ciphertext. Refresh-token rotation preserves the verified account identity because the refresh endpoint intentionally returns tokens only.
+
+The adapter also includes `ZxergramMessagingGateway`, using OkHttp and the ZXERGRAM bearer token for:
+- Conversation inbox and paginated message history.
+- Text send/edit/delete and read receipts.
+- Message reaction retrieval/add/remove.
+
+The gateway maps API JSON into ZXERGRAM-owned Kotlin data models. It deliberately does not convert them into Telegram TL objects or write Telegram's local account database. This is a service boundary only; the upstream Telegram controllers are not yet wired to these models.
+
+## Login lifecycle integration finding
+
+At the pinned upstream revision, `LoginActivity.onAuthSuccess` is not a generic app-login callback. It:
+- Assigns the identity to `ConnectionsManager`.
+- Clears and writes `UserConfig` and `MessagesStorage`.
+- Calls Telegram controller/config loaders, including DC settings and app/browser configuration.
+- Finishes into a UI whose dialogs, chats, profiles, and other data sources still assume MTProto.
+
+Therefore the ZXERGRAM gateway must not call `onAuthSuccess` with a fabricated `TLRPC.User` or `TL_auth_authorization`. That would create a false Telegram session and trigger Telegram network traffic. The correct next architecture step is a separate ZXERGRAM account/session host and native screen-controller/data-source seam, then progressively bind the preserved UI screens to the ZXERGRAM messaging models. The existing Compose prototype is not a substitute for this native UI work.
+
+## Authentication hardening
+
+- Management-panel password login is restricted to `admin` and `owner` roles; ordinary users use only administrator-issued phone/code credentials.
+- The API centralizes E.164 and eight-digit activation-code validation, HMAC hashing, and constant-time digest comparison.
+- Activation-code unit tests cover phone/code validation, HMAC behavior, fixed-length comparisons, and privileged-role boundaries.
+- An ordinary admin can manage regular user accounts; only the owner can suspend, reactivate, or rotate credentials for admin/owner accounts.
+- Suspending an account revokes its refresh sessions in the same database transaction.
+- Code verification returns the canonical server-side display name, not a caller-supplied value for an already active account.
+
+CI workflows have been queued, but the latest GitHub Actions job records show `runner_id = 0`, no steps, and completion within seconds. That indicates the jobs did not acquire a hosted runner; it is not evidence that the source build or tests passed or failed. Re-run/runner availability is still required for real build verification.
