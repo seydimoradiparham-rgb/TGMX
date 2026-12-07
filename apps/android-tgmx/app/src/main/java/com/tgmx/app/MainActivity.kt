@@ -192,6 +192,27 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
         finally { loading = false }
     }
 
+    DisposableEffect(token) {
+        val socket = api.connectRealtime(token) { event ->
+            val eventType = event.optString("type")
+            val eventConversationId = event.optJSONObject("message")?.optString("conversation_id")
+                ?: event.optString("conversationId")
+            scope.launch {
+                if (eventType == "message.new" || eventType == "message.updated" ||
+                    eventType == "message.deleted") {
+                    refreshInbox()
+                    val active = selected
+                    if (active != null && (eventConversationId.isBlank() || active.id == eventConversationId)) {
+                        runCatching {
+                            messages = withContext(Dispatchers.IO) { api.messages(token, active.id) }
+                        }.onFailure { error = it.message ?: "همگام‌سازی پیام‌ها ناموفق بود." }
+                    }
+                }
+            }
+        }
+        onDispose { socket.close(1000, "screen closed") }
+    }
+
     if (selected != null) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
