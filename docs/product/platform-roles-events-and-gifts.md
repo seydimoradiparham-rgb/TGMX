@@ -76,3 +76,14 @@ Administrators can independently grant or revoke four ZXERGRAM-native profile ba
 - Creator — identifies an account that publishes original content.
 
 Use `PATCH /v1/admin/users/:id/badges` with any subset of boolean fields: `verified`, `major`, `official`, and `creator`. Every change is recorded in the audit log. Badges are internal ZXERGRAM labels and are not issued, reviewed, or guaranteed by Telegram.
+
+## Messaging quality: read receipts, pins, forwarding and presence
+
+Migration `015_messaging_presence_receipts` adds per-user message read receipts, one pinned message per conversation, forward lineage, and online/last-seen state. Authenticated endpoints:
+- `POST /v1/conversations/:id/read` marks incoming messages as read and emits `conversation.read` to senders.
+- `PUT /v1/conversations/:id/pin/:messageId`, `GET /v1/conversations/:id/pin`, and `DELETE /v1/conversations/:id/pin` manage the current pinned message.
+- `POST /v1/conversations/:id/forward` forwards message text to another conversation only when the caller belongs to both conversations.
+- `GET /v1/users/:userId/presence` exposes online/last-seen only to users sharing a conversation.
+- WebSocket clients may send `typing.start` and `typing.stop` with a conversation ID; the server verifies membership before relaying.
+
+Presence is process/socket based and currently lacks a distributed presence store/Redis adapter and background expiry worker. Read receipts currently count readers rather than exposing a detailed per-member list. Forwarding copies text only; attachment forwarding is not yet implemented.
