@@ -43,9 +43,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun TgmApp(api: TgmApi, store: SecureSessionStore) {
     var phone by remember { mutableStateOf("") }
+    var displayName by remember { mutableStateOf("") }
+    var activationCode by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var token by remember { mutableStateOf<String?>(store.read()) }
     var user by remember { mutableStateOf<TgmUser?>(null) }
+    var activating by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -70,30 +73,44 @@ private fun TgmApp(api: TgmApi, store: SecureSessionStore) {
             else if (user != null) ProfileScreen(user!!, onSignOut = {
                 store.clear(); token = null; user = null; password = ""; error = null
             })
-            else LoginScreen(phone, { phone = it }, password, { password = it },
-                busy, error, onLogin = {
+            else AuthScreen(
+                activating = activating,
+                onModeChange = { activating = it; error = null },
+                phone = phone, onPhoneChange = { phone = it },
+                displayName = displayName, onDisplayNameChange = { displayName = it },
+                activationCode = activationCode, onActivationCodeChange = { activationCode = it },
+                password = password, onPasswordChange = { password = it },
+                busy = busy, error = error,
+                onSubmit = {
                     error = null
                     busy = true
                     scope.launch {
                         try {
-                            val result = withContext(Dispatchers.IO) { api.login(phone, password) }
+                            val result = withContext(Dispatchers.IO) {
+                                if (activating) api.activate(phone, activationCode, password, displayName)
+                                else api.login(phone, password)
+                            }
                             store.save(result.first)
                             user = result.second
                             token = result.first
                         } catch (e: Exception) {
-                            error = e.message ?: "ورود انجام نشد."
+                            error = e.message ?: "درخواست انجام نشد."
                         } finally { busy = false }
                     }
-                })
+                }
+            )
         }
     }
 }
 
 @Composable
-private fun LoginScreen(
+private fun AuthScreen(
+    activating: Boolean, onModeChange: (Boolean) -> Unit,
     phone: String, onPhoneChange: (String) -> Unit,
+    displayName: String, onDisplayNameChange: (String) -> Unit,
+    activationCode: String, onActivationCodeChange: (String) -> Unit,
     password: String, onPasswordChange: (String) -> Unit,
-    busy: Boolean, error: String?, onLogin: () -> Unit
+    busy: Boolean, error: String?, onSubmit: () -> Unit
 ) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.Center) {
@@ -101,27 +118,43 @@ private fun LoginScreen(
         Spacer(Modifier.height(8.dp))
         Text("پیام‌رسان مستقل شما", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Text("با شماره‌ای که مدیر برای حسابت فعال کرده وارد شو.", color = Color(0xFF9BA9BA), fontSize = 14.sp)
-        Spacer(Modifier.height(28.dp))
+        Text(if (activating) "حسابی که مدیر برایت ساخته فعال کن." else "با حساب TGMX خود وارد شو.",
+            color = Color(0xFF9BA9BA), fontSize = 14.sp)
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = !activating, onClick = { onModeChange(false) }, label = { Text("ورود") })
+            FilterChip(selected = activating, onClick = { onModeChange(true) }, label = { Text("فعال‌سازی حساب") })
+        }
+        Spacer(Modifier.height(12.dp))
         OutlinedTextField(phone, onPhoneChange, Modifier.fillMaxWidth(),
             label = { Text("شماره تلفن با کد کشور") }, placeholder = { Text("+98912...") },
             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-        Spacer(Modifier.height(12.dp))
+        if (activating) {
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(displayName, onDisplayNameChange, Modifier.fillMaxWidth(),
+                label = { Text("نام نمایشی (اختیاری)") }, singleLine = true)
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(activationCode, onActivationCodeChange, Modifier.fillMaxWidth(),
+                label = { Text("کد فعال‌سازی یک‌بارمصرف") }, singleLine = true)
+        }
+        Spacer(Modifier.height(10.dp))
         OutlinedTextField(password, onPasswordChange, Modifier.fillMaxWidth(),
-            label = { Text("رمز عبور") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
+            label = { Text(if (activating) "ساخت رمز عبور (حداقل ۱۰ کاراکتر)" else "رمز عبور") },
+            singleLine = true, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
         if (error != null) {
             Spacer(Modifier.height(12.dp))
             Text(error, color = Color(0xFFFF8D8D), fontSize = 13.sp)
         }
-        Spacer(Modifier.height(20.dp))
-        Button(onClick = onLogin, enabled = !busy && phone.isNotBlank() && password.length >= 10,
+        Spacer(Modifier.height(18.dp))
+        Button(onClick = onSubmit,
+            enabled = !busy && phone.isNotBlank() && password.length >= 10 &&
+                (!activating || activationCode.length >= 20),
             modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF67D5C2),
                 contentColor = Color(0xFF071411))) {
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            else Text("ورود به TGMX", fontWeight = FontWeight.Bold)
+            else Text(if (activating) "فعال‌سازی و ورود" else "ورود به TGMX", fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(18.dp))
         Text("اتصال امن به سرور اختصاصی TGMX", color = Color(0xFF718096), fontSize = 12.sp)
