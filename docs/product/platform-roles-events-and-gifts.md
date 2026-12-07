@@ -93,3 +93,8 @@ Presence is process/socket based and currently lacks a distributed presence stor
 Migration `016_refresh_token_rotation` adds 30-day opaque refresh sessions. Authentication returns a 15-minute JWT access token plus a random refresh token whose SHA-256 hash is stored server-side. `POST /v1/auth/refresh` rotates the refresh token atomically; reuse of a revoked token revokes all refresh sessions for that account. `POST /v1/auth/logout` revokes the submitted refresh token. The Android shell stores the refresh token alongside the access token using its Android Keystore AES-GCM encrypted preference and attempts rotation when the access token is no longer accepted.
 
 Migration `017_push_devices` and `PUT /v1/me/push-devices` / `DELETE /v1/me/push-devices/:installationId` add per-installation FCM/APNs token registration. This is a device registry only: FCM/APNs credentials, provider delivery workers, Android Firebase configuration, token refresh callbacks, and delivery receipts still need environment-specific setup.
+
+
+## Remote push delivery worker
+
+Migration `018_push_outbox` creates a durable PostgreSQL outbox and enqueues every newly-created in-app notification. The `npm run push:dispatch` worker claims jobs with `FOR UPDATE SKIP LOCKED`, sends FCM messages to registered FCM devices in batches, removes invalid FCM registration tokens, and retries transient failures with bounded exponential backoff. Run it from a trusted scheduler (for example, once per minute). Configure `FCM_SERVICE_ACCOUNT_JSON` as a secret containing a Firebase service-account JSON object. Never commit this credential. This worker currently delivers FCM tokens; APNs token delivery requires a separate provider integration and is not claimed as implemented.
