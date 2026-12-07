@@ -79,3 +79,25 @@ TGMX Stars are an internal, non-cash platform credit and are not connected to Te
 - Every adjustment is transactional, prevents a negative balance, and writes an immutable ledger entry plus an audit event.
 - No cash-out, payment processing, or real-money purchase is implemented.
 - Apply migration `005_tgmx_stars.sql` before using these endpoints.
+
+
+## Native TGMX gifts and collectible upgrades
+
+Apply migrations `005_tgmx_stars.sql` and `006_gift_economy.sql` with `npm run db:migrate`. The migration runner applies them in order and records each applied migration.
+
+User endpoints (Bearer token required):
+- `GET /v1/gifts/catalog` — active native TGMX gift catalog and acquisition prices in internal TGMX Stars.
+- `POST /v1/gifts/:giftTypeId/acquire` — acquire an active gift using an idempotency UUID.
+- `GET /v1/me/gifts` — list the authenticated user's active gift collection.
+- `GET /v1/me/gifts/:giftId/upgrades` — inspect available upgrades, exact price, and resulting model/backdrop/symbol before confirming.
+- `POST /v1/me/gifts/:giftId/upgrades` — select one exact upgrade option and apply it with an idempotency UUID.
+
+Administrator endpoints:
+- `POST /v1/admin/gift-types` — create a draft gift type and acquisition price.
+- `PATCH /v1/admin/gift-types/:id` — enable or disable a gift type.
+- `POST /v1/admin/gift-types/:giftTypeId/upgrades` — define an explicit collectible appearance and its separate upgrade price.
+- `POST /v1/admin/users/:userId/gifts/:giftTypeId/grant` — grant a gift to an account.
+
+All balances, prices, ownership, and selected attributes are validated server-side in database transactions. Gift transactions are idempotent and recorded in a ledger; TGMX Stars deductions are recorded in the Stars ledger. Upgrade outcomes are explicitly selected and previewable—there is no paid random roll. The reveal animation is a client-side presentation step after the server confirms the transaction.
+
+TGMX Stars are internal, non-cash credits. No cash-out or real-money top-up/payment flow is implemented. Real-money purchases remain disabled pending provider, legal, policy, and age-safety review.
