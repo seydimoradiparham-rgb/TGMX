@@ -29,6 +29,7 @@ contracts = [
     ("GET", "/v1/conversations"),
     ("GET", "/v1/conversations/:id/messages"),
     ("POST", "/v1/conversations/:id/messages"),
+    ("POST", "/v1/conversations/:id/stickers"),
     ("PATCH", "/v1/conversations/:id/messages/:messageId"),
     ("DELETE", "/v1/conversations/:id/messages/:messageId"),
     ("POST", "/v1/conversations/:id/read"),
@@ -73,6 +74,7 @@ gateway_fields = [
     '"/v1/users/search?q=',
     '"/v1/conversations"',
     '"/v1/conversations/$conversationId/messages',
+    '"/v1/conversations/$conversationId/stickers',
     '"/v1/messages/$messageId/reactions',
     'optString("conversation_id")',
     'optString("sender_id")',
@@ -81,9 +83,17 @@ gateway_fields = [
     'optString("displayName")',
     'optString("senderId")',
     'optBoolean("reactedByMe")',
+    'fun sendSticker(',
 ]
 for fragment in gateway_fields:
     if fragment not in gateway:
         fail(f"Expected Android gateway mapping not found: {fragment}")
+
+# Sticker messages must be authorized against an installed/public/owned ready pack.
+sticker_route = server[server.find('"/v1/conversations/:id/stickers"'):]
+sticker_route = sticker_route[:sticker_route.find("app.patch<")] if "app.patch<" in sticker_route else sticker_route
+for fragment in ["sticker_pack_installs", "p.is_published = true", "s.status = 'ready'", "ZXERGRAM_STICKER:"]:
+    if fragment not in sticker_route:
+        fail(f"Sticker send authorization/encoding missing: {fragment}")
 
 print(f"PASS: {len(contracts)} Android messaging HTTP contracts and JSON field mappings")
