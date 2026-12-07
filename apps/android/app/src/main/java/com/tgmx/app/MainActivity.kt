@@ -714,7 +714,7 @@ private fun ProfilePage(onAdmin: () -> Unit, onLogout: () -> Unit, isAdmin: Bool
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = editName, onValueChange = { editName = it.take(60) }, label = { Text("نام نمایشی") }, singleLine = true)
-                    OutlinedTextField(value = editUsername, onValueChange = { editUsername = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' }.take(32) }, label = { Text("یوزرنیم (بدون @)") }, supportingText = { Text("۴ تا ۳۲ حرف انگلیسی، عدد یا _") }, singleLine = true)
+                    OutlinedTextField(value = editUsername, onValueChange = { editUsername = it.filter { ch -> ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '_' }.take(32) }, label = { Text("یوزرنیم (بدون @)") }, supportingText = { Text("۴ تا ۳۲ حرف انگلیسی، عدد یا _") }, singleLine = true)
                     profileError?.let { Text(it, color = Color(0xFFFF8B8B), fontSize = 12.sp) }
                 }
             },
