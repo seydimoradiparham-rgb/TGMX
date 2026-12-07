@@ -39,8 +39,8 @@ SENSITIVE_VALUE = re.compile(
 
 
 def main() -> int:
-    if not SOURCE.exists():
-        print(f"ERROR: upstream submodule missing: {SOURCE}", file=sys.stderr)
+    if not SOURCE.is_dir():
+        print(f"ERROR: upstream submodule is not initialized: {SOURCE}", file=sys.stderr)
         return 2
 
     findings: list[dict[str, object]] = []
@@ -59,7 +59,9 @@ def main() -> int:
             matched = [name for name, pattern in PATTERNS if pattern.search(line)]
             if not matched:
                 continue
-            safe_line = SENSITIVE_VALUE.sub(r"\1 = \"[REDACTED]\"", line.strip())
+            safe_line = SENSITIVE_VALUE.sub(
+                lambda match: f'{match.group(1)} = "[REDACTED]"', line.strip()
+            )
             findings.append({
                 "path": path.relative_to(ROOT).as_posix(),
                 "line": line_no,
