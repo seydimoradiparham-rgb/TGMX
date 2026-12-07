@@ -1,6 +1,6 @@
 {
   "name": "@tgmx/api",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "TGMX independent messaging backend",
   "type": "module",
@@ -8,12 +8,14 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "admin:create": "tsx src/scripts/create-admin.ts"
   },
-  "engines": {
-    "node": ">=20"
-  },
+  "engines": { "node": ">=20" },
   "dependencies": {
+    "@fastify/jwt": "^9.0.2",
+    "@fastify/rate-limit": "^10.2.1",
+    "argon2": "^0.41.1",
     "dotenv": "^16.4.7",
     "fastify": "^5.2.1",
     "pg": "^8.13.1"
