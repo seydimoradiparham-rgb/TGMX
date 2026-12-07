@@ -25,6 +25,7 @@ data class TgmConversation(val id: String, val kind: String, val title: String?,
     val displayTitle: String get() = title?.takeIf { it.isNotBlank() } ?: members.joinToString(", ") { it.displayName.ifBlank { "کاربر ZXERGRAM" } + if (it.badgeText.isNotBlank()) " " + it.badgeText else "" }.ifBlank { "گفت‌وگو" }
 }
 data class TgmAttachment(val id: String, val filename: String, val contentType: String, val sizeBytes: Long)
+data class TgmMessagePage(val messages: List<TgmMessage>, val hasMore: Boolean)
 data class TgmMessage(
     val id: String, val senderId: String, val body: String, val createdAt: String,
     val editedAt: String? = null, val attachments: List<TgmAttachment> = emptyList(), val readByCount: Int = 0, val replyToMessageId: String? = null, val forwardedFromMessageId: String? = null
@@ -120,13 +121,18 @@ class TgmApi(baseUrl: String) {
         }
     }
 
-    fun messages(token: String, conversationId: String): List<TgmMessage> {
-        val url = (base + "v1/conversations/" + conversationId + "/messages").toHttpUrl()
-            .newBuilder().addQueryParameter("limit", "50").build()
-        val request = Request.Builder().url(url).get()
+    fun messages(token: String, conversationId: String): List<TgmMessage> =
+        messagesPage(token, conversationId).messages
+
+    fun messagesPage(token: String, conversationId: String, before: String? = null, limit: Int = 50): TgmMessagePage {
+        val builder = (base + "v1/conversations/" + conversationId + "/messages").toHttpUrl()
+            .newBuilder().addQueryParameter("limit", limit.coerceIn(1, 100).toString())
+        if (!before.isNullOrBlank()) builder.addQueryParameter("before", before)
+        val request = Request.Builder().url(builder.build()).get()
             .header("Accept", "application/json").header("Authorization", "Bearer $token").build()
-        val array = execute(request).optJSONArray("messages") ?: return emptyList()
-        return (0 until array.length()).mapNotNull { i ->
+        val result = execute(request)
+        val array = result.optJSONArray("messages")
+        val parsed = if (array == null) emptyList() else (0 until array.length()).mapNotNull { i ->
             array.optJSONObject(i)?.let {
                 TgmMessage(it.optString("id"), it.optString("sender_id"), it.optString("body"), it.optString("created_at"),
                     it.optString("edited_at").takeIf(String::isNotBlank),
@@ -137,6 +143,7 @@ class TgmApi(baseUrl: String) {
                     it.optString("forwarded_from_message_id").takeIf(String::isNotBlank))
             }
         }
+        return TgmMessagePage(parsed, result.optBoolean("hasMore"))
     }
 
     fun sendMessage(token: String, conversationId: String, body: String, replyToMessageId: String? = null): String {
