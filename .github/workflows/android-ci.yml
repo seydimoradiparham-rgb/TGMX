@@ -86,7 +86,7 @@ jobs:
           else:
               data += "\nAPP_PACKAGE=com.zxergram.app\n"
           # GitHub-hosted runners have less RAM than Telegram's default local build target.
-          data += "\\norg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g\\norg.gradle.parallel=false\\norg.gradle.workers.max=2\\n"
+          data += "\norg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g\norg.gradle.parallel=false\norg.gradle.workers.max=2\n"
           props.write_text(data, encoding="utf-8")
 
           build_vars = Path("TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java")
@@ -149,8 +149,8 @@ jobs:
           manifest = Path("TMessagesProj/src/main/AndroidManifest.xml")
           data = manifest.read_text(encoding="utf-8")
           data = data.replace(
-              '<application\\n        android:name="org.telegram.messenger.ApplicationLoader"',
-              '<application\\n        android:icon="@drawable/ic_zxergram_launcher"\\n        android:roundIcon="@drawable/ic_zxergram_launcher"\\n        android:name="org.telegram.messenger.ApplicationLoader"',
+              '<application\n        android:name="org.telegram.messenger.ApplicationLoader"',
+              '<application\n        android:icon="@drawable/ic_zxergram_launcher"\n        android:roundIcon="@drawable/ic_zxergram_launcher"\n        android:name="org.telegram.messenger.ApplicationLoader"',
               1
           )
           manifest.write_text(data, encoding="utf-8")
