@@ -42,10 +42,14 @@ class AndroidKeystoreSessionStore(
     }
 
     override fun load(): AuthSession? {
-        val accessIv = preferences.getString("access_iv", null) ?: return null
-        val accessData = preferences.getString("access_data", null) ?: return null
-        val refreshIv = preferences.getString("refresh_iv", null) ?: return null
-        val refreshData = preferences.getString("refresh_data", null) ?: return null
+        val accessIv = preferences.getString("access_iv", null)
+        val accessData = preferences.getString("access_data", null)
+        val refreshIv = preferences.getString("refresh_iv", null)
+        val refreshData = preferences.getString("refresh_data", null)
+        if (accessIv == null || accessData == null || refreshIv == null || refreshData == null) {
+            if (preferences.all.isNotEmpty()) clear()
+            return null
+        }
 
         return runCatching {
             AuthSession(
@@ -61,6 +65,9 @@ class AndroidKeystoreSessionStore(
 
     override fun clear() {
         preferences.edit().clear().commit()
+        runCatching {
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry(keyAlias)
+        }
     }
 
     private fun encrypt(value: String): Pair<ByteArray, ByteArray> {
