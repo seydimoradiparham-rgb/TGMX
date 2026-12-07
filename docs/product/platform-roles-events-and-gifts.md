@@ -1,0 +1,56 @@
+# Platform roles, events, reminders, and gifts
+
+## Roles and privileged accounts
+
+- `user`: normal TGMX account.
+- `admin`: appointed by the owner. Admin accounts receive unlimited TGMX Stars and Premium entitlements in the platform model, plus administrative moderation and event tools.
+- `owner`: a separately bootstrapped root account. Only the owner can appoint/demote admins, reserve and assign special usernames, select the official channel, change per-account unlimited flags, and issue manual Stars balance adjustments.
+
+Set `OWNER_PHONE_E164` to the phone number of an already-provisioned, active account before starting the API. Run database migrations first. The server promotes only that matching active account to owner and enables its unlimited Stars/Premium flags. Keep this value private and do not point it at a shared/test account in production.
+
+The owner bootstrap is deliberately environment-controlled; a normal admin cannot promote themselves or another account to owner. The owner role cannot be changed through the owner-management endpoint.
+
+The Stars grant endpoint is an internal TGMX ledger operation. It is not a connection to Fragment, Telegram Stars, a payment processor, or a real-money payout service. It must not be described as a completed Fragment integration. Real-money payment, external Stars issuance, and cash-out remain disabled.
+
+## Levels and special usernames
+
+Admins can set an account's level from 1 to 1000. Levels are currently manually assigned and displayed in the Android profile header; automatic XP/level progression is not implemented yet.
+
+The owner can reserve and assign 4–32 character usernames. Reserved names cannot be claimed or edited by ordinary accounts. The current schema supports four-character names, but it does not yet include a separate vanity-number marketplace workflow.
+
+## Official channel
+
+The owner can mark one channel as the official channel. The Android home screen has a shortcut to open/join it. A first-time join creates an in-app notification for the joining user and notifies the channel's owner/moderators. The admin panel accepts the channel conversation UUID for this operation.
+
+## Events and reminders
+
+Admins can create platform events with a start and optional end time. New events create in-app notifications. Users can request a reminder for an event; the reminder is delivered to their in-app notification inbox by the dispatcher.
+
+Run the dispatcher periodically (for example, once per minute) from a trusted scheduler in the API environment:
+
+```sh
+cd apps/api
+npm run events:dispatch
+```
+
+The dispatcher uses PostgreSQL row locks and marks each reminder as delivered, so concurrent scheduler runs do not intentionally deliver the same reminder twice. A device-local alarm and OS-level push delivery are not implemented by this in-app reminder system. Push notifications require a separately configured provider and device-token registration.
+
+## Gift transfers
+
+A user can transfer an active gift they own to another active TGMX account. Transfers are atomic, recorded in `gift_transfers`, audited, and create an in-app notification for the recipient. The current Android inventory dialog supports searching for a recipient and sending a gift.
+
+## API surface
+
+- `GET /v1/me/access` — role, level, and unlimited flags.
+- `GET /v1/me/notifications` / `PATCH /v1/me/notifications/:id/read` — in-app inbox.
+- `GET /v1/events`, `POST /v1/events/:id/reminder`, `DELETE /v1/events/:id/reminder` — event list and reminders.
+- `POST /v1/admin/events` — create event.
+- `PATCH /v1/admin/users/:id/level` — set level.
+- `PATCH /v1/owner/users/:id/role` — appoint/demote admins.
+- `PATCH /v1/owner/users/:id/privileges` — set unlimited flags.
+- `POST /v1/admin/users/:id/stars` — owner-only Stars ledger adjustment.
+- `POST /v1/owner/usernames/assign` — reserve and assign a username.
+- `POST /v1/owner/channels/:id/official` / `GET /v1/channels/official` — official channel.
+- `POST /v1/gifts/:giftId/transfer` — transfer a gift to another user.
+
+All money-like balances in this prototype are internal, non-cash TGMX credits. Do not enable external payments or claim financial value without a separate reviewed implementation.
