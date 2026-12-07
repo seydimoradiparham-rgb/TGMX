@@ -20,7 +20,8 @@ const migrations = [
   { id: "010_community_channels_reactions", file: new URL("../../db/migrations/010_community_channels_reactions.sql", import.meta.url) },
   { id: "011_platform_roles_events_gift_transfer", file: new URL("../../db/migrations/011_platform_roles_events_gift_transfer.sql", import.meta.url) },
   { id: "012_private_media", file: new URL("../../db/migrations/012_private_media.sql", import.meta.url) },
-  { id: "013_call_signaling", file: new URL("../../db/migrations/013_call_signaling.sql", import.meta.url) }
+  { id: "013_call_signaling", file: new URL("../../db/migrations/013_call_signaling.sql", import.meta.url) },
+  { id: "014_profile_badges", file: new URL("../../db/migrations/014_profile_badges.sql", import.meta.url) }
 ];
 
 try {
