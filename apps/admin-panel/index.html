@@ -111,6 +111,11 @@ async function findUsers(){
    const resetButton=document.createElement("button");resetButton.className="secondary";resetButton.textContent="تغییر کد ورود";
    resetButton.onclick=async()=>{const issuedCode=resetCode.value.trim();try{await call("/v1/admin/users/"+u.id+"/activation-code",{method:"POST",body:JSON.stringify({activationCode:issuedCode,expiresInHours:Number(resetExpiry.value)})});$("usersStatus").textContent="کد جدید: "+issuedCode+" · آن را به صاحب حساب تحویل بده. نشست‌های قبلی او باطل شدند.";resetCode.value=""}catch(e){$("usersStatus").textContent=e.message}};
    actions.append(resetCode,resetExpiry,resetButton);
+   if(u.status!=="pending_activation"){
+    const statusButton=document.createElement("button");statusButton.className="secondary";statusButton.textContent=u.status==="suspended"?"فعال‌سازی حساب":"تعلیق حساب";
+    statusButton.onclick=async()=>{const nextStatus=u.status==="suspended"?"active":"suspended";try{await call("/v1/admin/users/"+u.id+"/status",{method:"PATCH",body:JSON.stringify({status:nextStatus})});$("usersStatus").textContent=nextStatus==="suspended"?"حساب کاربر تعلیق شد.":"حساب کاربر دوباره فعال شد.";findUsers()}catch(e){$("usersStatus").textContent=e.message}};
+    actions.append(statusButton);
+   }
    const xp=document.createElement("input");xp.type="number";xp.min="1";xp.max="100000";xp.placeholder="XP +";xp.style.width="82px";
    const grantXp=document.createElement("button");grantXp.className="secondary";grantXp.textContent="افزودن XP";
    grantXp.onclick=async()=>{try{const result=await call("/v1/admin/users/"+u.id+"/xp",{method:"POST",body:JSON.stringify({amount:Number(xp.value),reason:"Admin XP adjustment"})});$("usersStatus").textContent="XP ثبت شد؛ مجموع: "+result.totalXp;findUsers()}catch(e){$("usersStatus").textContent=e.message}};
