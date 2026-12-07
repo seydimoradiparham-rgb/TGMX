@@ -112,8 +112,10 @@ class TgmApi(baseUrl: String) {
         }
     }
 
-    fun sendMessage(token: String, conversationId: String, body: String): String {
-        val message = post("v1/conversations/" + conversationId + "/messages", JSONObject().put("body", body), token)
+    fun sendMessage(token: String, conversationId: String, body: String, replyToMessageId: String? = null): String {
+        val payload = JSONObject().put("body", body)
+        if (replyToMessageId != null) payload.put("replyToMessageId", replyToMessageId)
+        val message = post("v1/conversations/" + conversationId + "/messages", payload, token)
             .optJSONObject("message") ?: throw IOException("پیام ارسال نشد")
         return message.optString("id").takeIf(String::isNotBlank) ?: throw IOException("شناسه پیام دریافت نشد")
     }
