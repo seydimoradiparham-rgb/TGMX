@@ -45,14 +45,14 @@ class ZxergramAuthGateway(
     }
 
     @Throws(IOException::class, AuthApiException::class)
-    fun verifyCode(phoneE164: String, code: String): AuthSession {
+    fun verifyCode(phoneE164: String, code: String, displayName: String = ""): AuthSession {
         require(phoneE164.matches(Regex("^\\+[1-9][0-9]{7,14}$")))
         require(code.matches(Regex("^[0-9]{8}$"))) {
             "ZXERGRAM activation code must contain eight digits"
         }
         val json = post(
             "/v1/auth/verify-code",
-            JSONObject().put("phone", phoneE164).put("code", code)
+            JSONObject().put("phone", phoneE164).put("code", code).put("displayName", displayName.trim())
         )
         val access = json.optString("accessToken")
         val refresh = json.optString("refreshToken")
