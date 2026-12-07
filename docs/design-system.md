@@ -31,4 +31,4 @@ Only accounts with server-verified admin role may access these screens. Every mu
 - Typography: legible Persian-capable sans family, strong hierarchy, no tiny metadata.
 
 ## Implementation status
-This file defines the visual contract. The native Android app and admin screens have not yet been implemented.
+This visual contract is now represented by an initial Jetpack Compose prototype in apps/android. The prototype uses sample data only: authentication, API networking, server-authorized admin actions, and live messaging are not connected yet.
