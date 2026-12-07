@@ -82,7 +82,7 @@ The Persian native sticker manager supports:
 
 The API verifies that a sticker is ready and accessible to the sender. When a sticker from a private pack is sent into a conversation, only members of a conversation containing that live sticker message can retrieve its short-lived download URL; the pack itself is not made public.
 
-Sticker messages currently render as a tappable placeholder in chat. Tapping requests a short-lived signed sticker URL and opens it externally. Native animated TGS playback, inline previews, emoji-to-sticker assignment, and the requested verified `Zesticker` bot interface remain unfinished.
+Sticker messages render inline using Telegram Android's native `RLottieImageView` / `RLottieDrawable` engine. The client obtains a short-lived signed HTTPS URL, downloads the bounded TGS gzip object without redirects, limits decompressed JSON to 2 MiB, checks animation metadata, and caches the JSON in app-private storage. The renderer is wired into the native host's message rows; device playback and performance still require a successful Android build and runtime testing. Emoji-to-sticker assignment and the requested verified `Zesticker` bot interface remain unfinished.
 
 ## Realtime gateway
 
