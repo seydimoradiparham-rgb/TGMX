@@ -304,6 +304,8 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     var forwardingMessage by remember { mutableStateOf<TgmMessage?>(null) }
     var replyingToMessage by remember { mutableStateOf<TgmMessage?>(null) }
     var showStickerPicker by remember { mutableStateOf(false) }
+    var stickerSearch by remember { mutableStateOf("") }
+    var selectedStickerPack by remember { mutableStateOf("پیشنهادی") }
     var isRecordingVoice by remember { mutableStateOf(false) }
     var voiceRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var voiceFile by remember { mutableStateOf<File?>(null) }
@@ -503,29 +505,90 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     }
 
     if (showStickerPicker) {
-        val stickers = listOf("😀","😂","🥹","😍","😎","🤔","😭","😴","🤯","🥳","❤️","🔥","👏","🎉","👍","👀","✨","💯")
+        val stickerPacks = linkedMapOf(
+            "پیشنهادی" to listOf("😀","😂","🥹","😍","😎","🤔","😭","😴","🤯","🥳","❤️","🔥","👏","🎉","👍","👀","✨","💯"),
+            "حیوانات" to listOf("🐱","🐶","🦊","🐼","🐸","🐵","🦁","🐻","🐰","🐧","🦄","🐢"),
+            "واکنش‌ها" to listOf("🙄","🤨","😏","🥱","🤯","🥺","😤","🤝","🙏","💀","🤡","🫡"),
+            "حال‌خوب" to listOf("🌈","🌸","🌻","🍀","🦋","⭐","🌙","☀️","💖","💫","🪄","🎀"),
+            "خوراکی" to listOf("🍕","🍔","🍟","🍩","🍓","🍉","🍪","🍫","🍿","🧋","🍦","☕")
+        )
+        val visibleStickers = (stickerPacks[selectedStickerPack] ?: emptyList())
+            .filter { stickerSearch.isBlank() || it.contains(stickerSearch.trim()) }
         AlertDialog(
             onDismissRequest = { showStickerPicker = false },
-            title = { Text("استیکرهای ZXERGRAM") },
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Zesticker", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Surface(color = Color(0xFF168FCA), shape = RoundedCornerShape(50)) {
+                            Text("✓", color = Color.White, fontWeight = FontWeight.Black,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp), fontSize = 12.sp)
+                        }
+                    }
+                    Text("ربات رسمی استیکر ZXERGRAM", color = Color(0xFF91A4B9), fontSize = 11.sp)
+                }
+            },
             text = {
-                Column(Modifier.fillMaxWidth()) {
-                    stickers.chunked(6).forEach { group ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            group.forEach { sticker ->
-                                TextButton(onClick = {
-                                    val conversationId = selected!!.id
-                                    showStickerPicker = false
-                                    scope.launch {
-                                        try {
-                                            withContext(Dispatchers.IO) { api.sendMessage(token, conversationId, "sticker:" + sticker) }
-                                            messages = withContext(Dispatchers.IO) { api.messages(token, conversationId) }
-                                            refreshInbox()
-                                        } catch (e: Exception) { error = e.message ?: "ارسال استیکر ناموفق بود." }
-                                    }
-                                }) { Text(sticker, fontSize = 27.sp) }
+                Column(Modifier.fillMaxWidth().heightIn(max = 430.dp)) {
+                    Text("سلام! از پک‌ها استیکر انتخاب کن و مستقیم بفرست ✨",
+                        color = Color(0xFFB9C8D8), fontSize = 12.sp)
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = stickerSearch,
+                        onValueChange = { stickerSearch = it.take(24) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        placeholder = { Text("جست‌وجوی استیکر…") },
+                        leadingIcon = { Text("⌕", color = Color(0xFF67D5C2), fontSize = 20.sp) }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        stickerPacks.keys.forEach { pack ->
+                            TextButton(
+                                onClick = { selectedStickerPack = pack; stickerSearch = "" },
+                                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp)
+                            ) {
+                                Text(pack, color = if (selectedStickerPack == pack) Color(0xFF67D5C2) else Color(0xFF9BA9BA),
+                                    fontSize = 10.sp, fontWeight = if (selectedStickerPack == pack) FontWeight.Bold else FontWeight.Normal)
                             }
                         }
                     }
+                    Spacer(Modifier.height(5.dp))
+                    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                        columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(4),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 250.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        items(visibleStickers) { sticker ->
+                            Surface(
+                                color = Color(0xFF202C3B),
+                                shape = RoundedCornerShape(13.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        val conversationId = selected?.id ?: return@TextButton
+                                        showStickerPicker = false
+                                        scope.launch {
+                                            try {
+                                                withContext(Dispatchers.IO) { api.sendMessage(token, conversationId, "sticker:" + sticker) }
+                                                messages = withContext(Dispatchers.IO) { api.messages(token, conversationId) }
+                                                refreshInbox()
+                                            } catch (e: Exception) { error = e.message ?: "ارسال استیکر ناموفق بود." }
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(4.dp)
+                                ) { Text(sticker, fontSize = 31.sp) }
+                            }
+                        }
+                    }
+                    if (visibleStickers.isEmpty()) {
+                        Text("چیزی پیدا نشد؛ عبارت دیگری را جست‌وجو کن.", color = Color(0xFF91A4B9), fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text("Zesticker ✓  ·  پک‌های داخلی نسخهٔ اول", color = Color(0xFF718096), fontSize = 10.sp)
                 }
             },
             confirmButton = { TextButton(onClick = { showStickerPicker = false }) { Text("بستن") } }
