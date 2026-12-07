@@ -5,11 +5,29 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okhttp3.Response
 
 /** HTTPS-only API client; tokens remain in memory in this initial client integration. */
 object TGMXApi {
     @Volatile private var configuredBaseUrl: String? = null
     private val baseUrl get() = (configuredBaseUrl ?: BuildConfig.TGMX_API_BASE_URL).trimEnd('/')
+    private val realtimeClient by lazy { OkHttpClient.Builder().pingInterval(25, java.util.concurrent.TimeUnit.SECONDS).build() }
+
+    fun connectRealtime(token: String, onNewMessage: () -> Unit): WebSocket {
+        require(baseUrl.startsWith("https://")) { "API URL must use HTTPS" }
+        val wsUrl = baseUrl.replaceFirst("https://", "wss://") + "/v1/realtime"
+        val request = Request.Builder().url(wsUrl).header("Authorization", "Bearer " + token).build()
+        return realtimeClient.newWebSocket(request, object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                val event = runCatching { JSONObject(text) }.getOrNull()
+                if (event?.optString("type") == "message.new") onNewMessage()
+            }
+        })
+    }
 
     fun configureBaseUrl(value: String) {
         val normalized = value.trim().trimEnd('/')

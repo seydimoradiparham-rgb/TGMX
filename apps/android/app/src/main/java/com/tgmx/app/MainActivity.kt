@@ -1,6 +1,8 @@
 package com.tgmx.app
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -146,12 +148,19 @@ private fun TGMXRoot() {
     }
     var tab by remember { mutableStateOf("chats") }
     var selectedChat by remember { mutableStateOf<ChatItem?>(null) }
+    var conversationRefresh by remember { mutableIntStateOf(0) }
+    DisposableEffect(accessToken) {
+        val socket = TGMXApi.connectRealtime(accessToken!!) {
+            Handler(Looper.getMainLooper()).post { conversationRefresh++ }
+        }
+        onDispose { socket.close(1000, "screen closed") }
+    }
     var showNewChat by remember { mutableStateOf(false) }
     var showAdmin by remember { mutableStateOf(false) }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         when {
-            selectedChat != null -> ChatScreen(chat = selectedChat!!, token = accessToken!!, onBack = { selectedChat = null })
+            selectedChat != null -> ChatScreen(chat = selectedChat!!, token = accessToken!!, realtimeSignal = conversationRefresh, onBack = { selectedChat = null })
             showNewChat -> NewChatScreen(token = accessToken!!, onBack = { showNewChat = false }, onCreated = { chat -> selectedChat = chat; showNewChat = false })
             showAdmin && accountRole == "admin" -> AdminDashboard(token = accessToken!!, onBack = { showAdmin = false })
             else -> Scaffold(
@@ -171,7 +180,7 @@ private fun TGMXRoot() {
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     when (tab) {
-                        "chats" -> ChatList(token = accessToken!!, onOpen = { selectedChat = it }, onNewChat = { showNewChat = true })
+                        "chats" -> ChatList(token = accessToken!!, realtimeSignal = conversationRefresh, onOpen = { selectedChat = it }, onNewChat = { showNewChat = true })
                         "contacts" -> SimplePage("مخاطبین", "مخاطبین TGMX در این بخش نمایش داده می‌شوند.")
                         "shop" -> StorePage(token = accessToken!!)
                         else -> ProfilePage(onAdmin = { showAdmin = true }, isAdmin = accountRole == "admin", token = accessToken!!)
@@ -197,12 +206,12 @@ private fun TopHeader(title: String, subtitle: String? = null, action: @Composab
 }
 
 @Composable
-private fun ChatList(token: String, onOpen: (ChatItem) -> Unit, onNewChat: () -> Unit) {
+private fun ChatList(token: String, realtimeSignal: Int, onOpen: (ChatItem) -> Unit, onNewChat: () -> Unit) {
     var chats by remember { mutableStateOf<List<ChatItem>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(token, refresh) {
+    LaunchedEffect(token, refresh, realtimeSignal) {
         loading = true
         try {
             val result = TGMXApi.conversations(token)
@@ -321,7 +330,7 @@ private fun NewChatScreen(token: String, onBack: () -> Unit, onCreated: (ChatIte
 }
 
 @Composable
-private fun ChatScreen(chat: ChatItem, token: String, onBack: () -> Unit) {
+private fun ChatScreen(chat: ChatItem, token: String, realtimeSignal: Int, onBack: () -> Unit) {
     var draft by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf<org.json.JSONArray?>(null) }
     var userId by remember { mutableStateOf("") }
@@ -329,7 +338,7 @@ private fun ChatScreen(chat: ChatItem, token: String, onBack: () -> Unit) {
     var sending by remember { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(token, chat.id, refresh) {
+    LaunchedEffect(token, chat.id, refresh, realtimeSignal) {
         try {
             userId = TGMXApi.me(token).optString("id")
             messages = TGMXApi.messages(token, chat.id ?: "")
