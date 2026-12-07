@@ -1,6 +1,8 @@
 package com.tgmx.app
 
 import android.os.Bundle
+import android.media.MediaRecorder
+import java.io.File
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -242,6 +244,9 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     var editDraft by remember { mutableStateOf("") }
     var deletingMessage by remember { mutableStateOf<TgmMessage?>(null) }
     var forwardingMessage by remember { mutableStateOf<TgmMessage?>(null) }
+    var isRecordingVoice by remember { mutableStateOf(false) }
+    var voiceRecorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var voiceFile by remember { mutableStateOf<File?>(null) }
     var reactionsByMessage by remember { mutableStateOf<Map<String, List<TgmReaction>>>(emptyMap()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -265,6 +270,71 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     }
 
     val context = LocalContext.current
+    fun startVoiceRecording() {
+        try {
+            val file = File(context.cacheDir, "zxergram-voice-${System.currentTimeMillis()}.m4a")
+            val recorder = MediaRecorder().apply {
+                setAudioSource(MediaRecorder.AudioSource.MIC)
+                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                setAudioEncodingBitRate(96000)
+                setAudioSamplingRate(44100)
+                setMaxDuration(120000)
+                setMaxFileSize(20L * 1024L * 1024L)
+                setOutputFile(file.absolutePath)
+                prepare()
+                start()
+            }
+            voiceFile = file
+            voiceRecorder = recorder
+            isRecordingVoice = true
+            error = "در حال ضبط پیام صوتی… برای پایان، دکمهٔ توقف را بزن."
+        } catch (e: Exception) {
+            voiceRecorder?.release()
+            voiceRecorder = null
+            isRecordingVoice = false
+            error = e.message ?: "شروع ضبط صدا ناموفق بود."
+        }
+    }
+    fun stopVoiceRecording() {
+        val recorder = voiceRecorder
+        val file = voiceFile
+        voiceRecorder = null
+        isRecordingVoice = false
+        try {
+            recorder?.stop()
+            recorder?.reset()
+            recorder?.release()
+            if (file == null || !file.exists() || file.length() <= 0L) {
+                error = "فایل صوتی خالی است."
+                return
+            }
+            scope.launch {
+                loading = true
+                try {
+                    val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+                    withContext(Dispatchers.IO) { api.uploadVoiceMessage(token, selected!!.id, bytes) }
+                    messages = withContext(Dispatchers.IO) { api.messages(token, selected!!.id) }
+                    refreshInbox()
+                    error = "پیام صوتی ارسال شد."
+                } catch (e: Exception) {
+                    error = e.message ?: "ارسال پیام صوتی ناموفق بود."
+                } finally {
+                    file.delete()
+                    voiceFile = null
+                    loading = false
+                }
+            }
+        } catch (e: Exception) {
+            recorder?.release()
+            file?.delete()
+            voiceFile = null
+            error = e.message ?: "پایان ضبط ناموفق بود."
+        }
+    }
+    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startVoiceRecording() else error = "برای ضبط پیام صوتی باید اجازهٔ میکروفون را بدهی."
+    }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         val active = selected
         if (uri != null && active != null) {
@@ -489,6 +559,10 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
                     fontSize = 13.sp)
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        if (isRecordingVoice) stopVoiceRecording()
+                        else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }) { Text(if (isRecordingVoice) "پایان ضبط" else "ضبط صدا") }
                     TextButton(onClick = { attachmentPicker.launch("*/*") }) { Text("پیوست") }
                     OutlinedTextField(draft, { value ->
                         draft = value
