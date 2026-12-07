@@ -113,6 +113,16 @@ def main() -> int:
             "Login and messaging gateways must use the configured ZXERGRAM API URL")
     require("org.telegram.ui.ActionBar.ActionBar" in host and "telegramActionBar(" in host,
             "Native host must reuse Telegram Android ActionBar")
+    require("org.telegram.ui.Components.RecyclerListView" in host and
+            "RecyclerListView.SelectionAdapter" in host,
+            "Native inbox/chat must use Telegram's native RecyclerListView infrastructure")
+    require("private inner class ConversationAdapter" in host and
+            "private inner class MessageAdapter" in host,
+            "Inbox and message history must bind ZXERGRAM models through native list adapters")
+    require("setOnItemLongClickListener" in host and "showMessageActions(" in host,
+            "Native message list must route long-press actions to the selected ZXERGRAM message")
+    require("ScrollView(this)" not in host,
+            "Native inbox and chat must not fall back to basic ScrollView lists")
     require("ZxergramDialogRow(" in host and "AvatarDrawable" in dialog_row,
             "Inbox must render ZXERGRAM rows with Telegram's native avatar drawable")
     require("Theme.createSelectorDrawable" in dialog_row,
