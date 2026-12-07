@@ -56,7 +56,7 @@ The current API README and Android `TgmApi` prototype establish these initial co
 
 | Existing Telegram UI area | ZXERGRAM contract | Migration notes |
 | --- | --- | --- |
-| Sign-in / account | `POST /v1/auth/request-code`, `POST /v1/auth/verify-code`, `POST /v1/auth/refresh`, `POST /v1/auth/logout` | ZXERGRAM admin-relayed one-time code; never Telegram SMS/app codes. |
+| Sign-in / account | Admin: `POST /v1/admin/users` with phone + assigned 8-digit code; user: `POST /v1/auth/verify-code`; session: `/v1/auth/refresh`, `/v1/auth/logout` | The administrator creates the account and chooses the code in the management panel. The user enters the phone and code received from the administrator. No user-triggered OTP request, SMS, or Telegram verification. Admin code reset: `POST /v1/admin/users/:id/activation-code`. |
 | Profile / contacts | `GET /v1/me`, `GET /v1/users/search`, `/v1/me/profile` | Preserve Telegram profile screens; replace their data source and privacy rules. |
 | Chat list | `GET /v1/conversations` | Map ZXERGRAM conversation summaries into UI-facing chat state. |
 | Chat history / composer | `GET/POST /v1/conversations/:id/messages` | Preserve message cells and composer; implement pagination and durable offline queue. |
@@ -81,9 +81,9 @@ The migration branch now contains reproducible groundwork and an explicit ZXERGR
 
 ## First adapter implementation added
 
-The migration branch now includes `apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/auth/ZxergramAuthGateway.kt`. It implements the initial ZXERGRAM HTTP authentication calls (request code, verify code, refresh, logout), enforces HTTPS and input validation, and delegates encrypted token persistence to a `SessionStore` abstraction. Its API field-name assumptions and integration gates are documented in `apps/telegram-android-adapter/README.md`.
+The migration branch now includes `apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/auth/ZxergramAuthGateway.kt`. It implements ZXERGRAM phone + administrator-issued code verification, refresh, and logout; enforces HTTPS and input validation; and delegates encrypted token persistence to a `SessionStore` abstraction. The gateway matches the Fastify response field `expiresIn`.
 
-This is a service-layer implementation only. It is not yet a Gradle-integrated module, is not wired to upstream `LoginActivity` or `UserConfig`, and does not establish that Telegram networking has been removed. The next required steps are to verify the exact Fastify request/response schemas, add Android Keystore-backed `SessionStore` and tests, then integrate the gateway into the upstream account/session lifecycle without changing the existing UI.
+This is a service-layer implementation only. It is not yet a Gradle-integrated module, is not wired to upstream `LoginActivity` or `UserConfig`, and does not establish that Telegram networking has been removed. The Android Keystore-backed `SessionStore` is now present. The next required step is to integrate the gateway into the upstream account/session lifecycle without changing the existing UI, then add end-to-end auth contract tests.
 
 
 ## Adapter staged into the actual upstream build
@@ -91,3 +91,15 @@ This is a service-layer implementation only. It is not yet a Gradle-integrated m
 The branding overlay now copies `apps/telegram-android-adapter` into the pinned Telegram Android checkout as `ZXERGRAMAdapter`, includes it in upstream `settings.gradle`, and adds it as a dependency of `TMessagesProj_App`. The adapter library uses minSdk 23 to remain compatible with the upstream app's current minimum API level. This means the upstream compile-only CI target now attempts to compile the adapter in the same Gradle build as the preserved Telegram Android app, rather than only compiling it as a separate prototype dependency.
 
 This is still **build integration, not runtime integration**: upstream `LoginActivity` and `UserConfig` are unchanged, the login UI still uses Telegram's own auth/network path, and the adapter is not yet invoked by the upstream application. The workflow must pass before this integration is considered build-verified.
+
+## Administrator-provisioned account credentials
+
+The login model is intentionally not an SMS or Telegram-style user-requested OTP flow:
+
+1. An administrator signs in to the ZXERGRAM management panel.
+2. The administrator enters a user's E.164 phone number, chooses an eight-digit activation code, and sets its validity (1–168 hours; 24 hours by default).
+3. The API creates a pending_activation account and stores only a keyed hash of the code. The raw code remains in the admin's form/result so it can be delivered directly to the intended user.
+4. The user enters the supplied phone number and code in the Android app. POST /v1/auth/verify-code consumes the code once and activates the account.
+5. Administrators can reset a user's code from the panel. Resetting consumes older outstanding codes and revokes existing refresh sessions.
+
+The legacy self-service /v1/auth/request-code route and admin OTP queue have been removed from this branch. Migration 023_user_scoped_activation_codes.sql removes the old global code-hash uniqueness constraint because verification is scoped to the user's account. The migration runner explicitly includes migration 023.
