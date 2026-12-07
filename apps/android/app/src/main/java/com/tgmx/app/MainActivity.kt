@@ -101,13 +101,13 @@ private fun LoginScreen(onAuthenticated: (String, String) -> Unit) {
         Column(Modifier.fillMaxSize().background(Night).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
             Text("ZXERGRAM", color = Cyan, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold)
             Text("ورود به فضای مستقل گفتگوها", color = MainText, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Text(if (activationMode) "کد یک‌بارمصرفی را وارد کن که مدیر برای حسابت ساخته است." else "با شماره و رمز حساب TGMX وارد شو.", color = MutedText, fontSize = 12.sp)
+            Text(if (activationMode) "کد یک‌بارمصرفی را وارد کن که مدیر برای حسابت ساخته است." else "با شماره و رمز حساب ZXERGRAM وارد شو.", color = MutedText, fontSize = 12.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { activationMode = false; error = null }, modifier = Modifier.weight(1f)) { Text("ورود", color = if (!activationMode) Cyan else MutedText) }
                 TextButton(onClick = { activationMode = true; error = null }, modifier = Modifier.weight(1f)) { Text("فعال‌سازی حساب", color = if (activationMode) Cyan else MutedText) }
             }
             Spacer(Modifier.height(12.dp))
-            OutlinedTextField(value = apiUrl, onValueChange = { apiUrl = it.take(240) }, label = { Text("آدرس HTTPS سرور TGMX") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(value = apiUrl, onValueChange = { apiUrl = it.take(240) }, label = { Text("آدرس HTTPS سرور ZXERGRAM") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("شماره با کد کشور") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             if (activationMode) {
                 OutlinedTextField(value = activationCode, onValueChange = { activationCode = it.take(128) }, label = { Text("کد فعال‌سازی") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -181,7 +181,7 @@ private fun TGMXRoot() {
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     when (tab) {
                         "chats" -> ChatList(token = accessToken!!, realtimeSignal = conversationRefresh, onOpen = { selectedChat = it }, onNewChat = { showNewChat = true })
-                        "contacts" -> SimplePage("مخاطبین", "مخاطبین TGMX در این بخش نمایش داده می‌شوند.")
+                        "contacts" -> SimplePage("مخاطبین", "مخاطبین ZXERGRAM در این بخش نمایش داده می‌شوند.")
                         "shop" -> StorePage(token = accessToken!!)
                         else -> ProfilePage(onAdmin = { showAdmin = true }, onLogout = { accessToken = null; accountRole = "user" }, isAdmin = accountRole == "admin", token = accessToken!!)
                     }
@@ -540,10 +540,10 @@ private fun StorePage(token: String) {
         } catch (e: Exception) { message = e.message ?: "دریافت فروشگاه ناموفق بود" }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
-        TopHeader("ویترین TGMX", "امکانات و دارایی‌های اختصاصی")
+        TopHeader("ویترین ZXERGRAM", "امکانات و دارایی‌های اختصاصی")
         Surface(color = SurfaceTwo, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp)) {
-                Text("TGMX PREMIUM", color = Violet, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                Text("ZXERGRAM PREMIUM", color = Violet, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
                 Text("تجربه‌ای فراتر از پیام‌رسانی", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Text("پلن‌های فعال از سرور دریافت می‌شوند.", color = MutedText, fontSize = 13.sp)
             }
@@ -633,7 +633,7 @@ private fun ProfilePage(onAdmin: () -> Unit, onLogout: () -> Unit, isAdmin: Bool
                     Text("T", color = Cyan, fontSize = 36.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(account?.optString("displayName")?.ifBlank { "کاربر TGMX" } ?: "در حال دریافت حساب…", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(account?.optString("displayName")?.ifBlank { "کاربر ZXERGRAM" } ?: "در حال دریافت حساب…", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(account?.optString("phone") ?: "", color = Cyan, fontSize = 13.sp)
                 Text(if (account?.optString("role") == "admin") "مدیر ZXERGRAM" else "حساب مستقل ZXERGRAM", color = MutedText, fontSize = 11.sp)
             }
@@ -730,7 +730,7 @@ private fun AdminDashboard(token: String, onBack: () -> Unit) {
             IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowForward, "بازگشت", tint = MainText) }
             Column {
                 Text("مرکز مدیریت", color = MainText, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("TGMX CONTROL CENTER", color = Cyan, fontSize = 10.sp, letterSpacing = 2.sp)
+                Text("ZXERGRAM CONTROL CENTER", color = Cyan, fontSize = 10.sp, letterSpacing = 2.sp)
             }
         }
         Spacer(Modifier.height(18.dp))
@@ -755,7 +755,7 @@ private fun AdminDashboard(token: String, onBack: () -> Unit) {
         AdminAction("حساب‌ها و کاربران", "ساخت حساب، فعال‌سازی، تعلیق و نقش‌ها", Icons.Filled.People)
         AdminAction("بازار یوزرنیم و شماره", "شناسه‌های کوتاه، شماره‌های خاص و سفارش‌ها", Icons.Filled.Storefront)
         AdminAction("پریمیوم و گیفت‌ها", "پلن‌ها، کاتالوگ، انقضا و مالکیت", Icons.Filled.CardGiftcard)
-        AdminAction("TGMX Stars", "موجودی کاربران، شارژ و کسر مدیریتی، تاریخچه تراکنش‌ها", Icons.Filled.Stars)
+        AdminAction("ZXERGRAM Stars", "موجودی کاربران، شارژ و کسر مدیریتی، تاریخچه تراکنش‌ها", Icons.Filled.Stars)
         AdminAction("گزارش‌ها و نظارت", "رسیدگی به گزارش‌ها و رویدادهای امنیتی", Icons.Filled.Gavel)
         AdminAction("سلامت و تنظیمات", "وضعیت API، دیتابیس و تنظیمات سرویس", Icons.Filled.Settings)
         Spacer(Modifier.height(14.dp))
@@ -785,7 +785,7 @@ private fun AdminDashboard(token: String, onBack: () -> Unit) {
             }
         }
         Spacer(Modifier.height(22.dp))
-        Text("مدیریت TGMX Stars", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("مدیریت ZXERGRAM Stars", color = MainText, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text("موجودی کل کاربران: " + (overview?.optJSONObject("stars")?.optString("outstanding", "—") ?: "—") + " Stars", color = Cyan, fontSize = 12.sp)
         OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("جستجوی کاربر با شماره یا نام") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Button(onClick = {
