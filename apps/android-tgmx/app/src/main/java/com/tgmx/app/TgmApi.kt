@@ -12,6 +12,8 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
+data class TgmSession(val accessToken: String, val refreshToken: String, val user: TgmUser)
+
 data class TgmUser(
     val id: String, val phone: String, val displayName: String, val role: String,
     val level: Int = 1, val starsUnlimited: Boolean = false, val premiumUnlimited: Boolean = false
@@ -45,7 +47,7 @@ class TgmApi(baseUrl: String) {
         post("v1/auth/request-code", JSONObject().put("phone", normalizePhone(phone)))
     }
 
-    fun verifyCode(phone: String, code: String, displayName: String): Pair<String, TgmUser> {
+    fun verifyCode(phone: String, code: String, displayName: String): TgmSession {
         val result = post("v1/auth/verify-code", JSONObject()
             .put("phone", normalizePhone(phone))
             .put("code", code.trim())
@@ -53,7 +55,21 @@ class TgmApi(baseUrl: String) {
         val token = result.optString("accessToken")
         if (token.isBlank()) throw IOException("پاسخ تأیید کد معتبر نیست")
         val user = result.optJSONObject("user") ?: throw IOException("اطلاعات حساب دریافت نشد")
-        return token to user.toTgmUser()
+        val refresh = result.optString("refreshToken")
+        if (refresh.isBlank()) throw IOException("توکن تمدید نشست دریافت نشد")
+        return TgmSession(token, refresh, user.toTgmUser())
+    }
+
+    fun refreshSession(refreshToken: String): Pair<String, String> {
+        val result = post("v1/auth/refresh", JSONObject().put("refreshToken", refreshToken))
+        val access = result.optString("accessToken")
+        val refresh = result.optString("refreshToken")
+        if (access.isBlank() || refresh.isBlank()) throw IOException("تمدید نشست ناموفق بود")
+        return access to refresh
+    }
+
+    fun logout(refreshToken: String) {
+        post("v1/auth/logout", JSONObject().put("refreshToken", refreshToken))
     }
 
     fun login(phone: String, password: String): Pair<String, TgmUser> {
