@@ -39,7 +39,8 @@ Default address: `http://127.0.0.1:3000`.
 ## Administrator endpoints\n- `GET /v1/admin/overview` — operational counts for users, pending orders, Premium, and outstanding Stars.\n- `GET /v1/admin/users` — searchable and filterable account list.\n- `PATCH /v1/admin/users/:id/status` — suspend/reactivate an activated account.\n- `GET /v1/admin/gifts`, `POST /v1/admin/gifts`, `PATCH /v1/admin/gifts/:id` — manage gift catalog entries.\n- `GET /v1/admin/marketplace/assets`, `PATCH /v1/admin/marketplace/assets/:id` — review inventory and enable/disable available assets.\n\n## Authentication endpoints
 - `POST /v1/auth/activate` — consume a one-time activation code and set a password.
 - `POST /v1/auth/login` — verify phone and password; returns a 15-minute bearer access token.
-- `GET /v1/me` — return the authenticated account.
+- `GET /v1/me` — return the authenticated account and public username.
+- `PATCH /v1/me/profile` — update display name and/or claim an available username. Phone number is not editable through this endpoint.
 - `POST /v1/admin/users` — administrator-only account provisioning; returns the activation code once.
 
 Phone numbers use E.164 format (for example `+491234567890`). Passwords must be at least 10 characters; the initial admin password must be at least 14 characters.
