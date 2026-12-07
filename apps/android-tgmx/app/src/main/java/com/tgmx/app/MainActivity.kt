@@ -1,7 +1,10 @@
 package com.tgmx.app
 
 import android.os.Bundle
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
@@ -31,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.OffsetDateTime
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -810,6 +814,8 @@ private fun NotificationsDialog(api: TgmApi, token: String, onDismiss: () -> Uni
 
 @Composable
 private fun EventsDialog(api: TgmApi, token: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     var events by remember { mutableStateOf<List<TgmEvent>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -835,6 +841,12 @@ private fun EventsDialog(api: TgmApi, token: String, onDismiss: () -> Unit) {
                                 scope.launch {
                                     try {
                                         withContext(Dispatchers.IO) { api.setEventReminder(token, event.id) }
+                                        val triggerAt = OffsetDateTime.parse(event.startsAt).toInstant().toEpochMilli()
+                                        EventReminderScheduler.schedule(context, event.id, event.title, triggerAt)
+                                        if (Build.VERSION.SDK_INT >= 33 &&
+                                            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
                                         events = events.map { if (it.id == event.id) it.copy(reminderSet = true) else it }
                                     } catch (e: Exception) { error = e.message ?: "تنظیم یادآور ناموفق بود." }
                                 }
