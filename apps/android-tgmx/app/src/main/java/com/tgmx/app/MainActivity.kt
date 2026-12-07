@@ -247,6 +247,16 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
     var showEvents by remember { mutableStateOf(false) }
     var showGifts by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    fun refreshInbox() {
+        scope.launch {
+            loading = true
+            try { conversations = withContext(Dispatchers.IO) { api.conversations(token) }; error = null }
+            catch (e: Exception) { error = e.message ?: "دریافت گفت‌وگوها ناموفق بود." }
+            finally { loading = false }
+        }
+    }
+
+    val context = LocalContext.current
     val context = LocalContext.current
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         val active = selected
@@ -292,14 +302,6 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
         }
     }
 
-    fun refreshInbox() {
-        scope.launch {
-            loading = true
-            try { conversations = withContext(Dispatchers.IO) { api.conversations(token) }; error = null }
-            catch (e: Exception) { error = e.message ?: "دریافت گفت‌وگوها ناموفق بود." }
-            finally { loading = false }
-        }
-    }
 
     LaunchedEffect(token) { refreshInbox() }
     LaunchedEffect(selected?.id) {
