@@ -1,0 +1,379 @@
+package com.tgmx.app
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.runtime.CompositionLocalProvider
+
+private val Night = Color(0xFF0B1020)
+private val SurfaceOne = Color(0xFF141C30)
+private val SurfaceTwo = Color(0xFF1B2740)
+private val Cyan = Color(0xFF55D8F2)
+private val Violet = Color(0xFF9B8CFF)
+private val Mint = Color(0xFF62D6B0)
+private val MainText = Color(0xFFF2F6FF)
+private val MutedText = Color(0xFF93A2BC)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { TGMXTheme { TGMXRoot() } }
+    }
+}
+
+@Composable
+private fun TGMXTheme(content: @Composable () -> Unit) {
+    val scheme = darkColorScheme(
+        primary = Cyan,
+        secondary = Violet,
+        tertiary = Mint,
+        background = Night,
+        surface = SurfaceOne,
+        onPrimary = Night,
+        onSecondary = Night,
+        onBackground = MainText,
+        onSurface = MainText
+    )
+    MaterialTheme(colorScheme = scheme) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Night) { content() }
+    }
+}
+
+private data class ChatItem(
+    val name: String,
+    val message: String,
+    val time: String,
+    val unread: Int,
+    val initials: String,
+    val online: Boolean
+)
+
+private val sampleChats = listOf(
+    ChatItem("گروه توسعه TGMX", "نسخه جدید رابط کاربری آماده شد ✨", "۱۲:۴۸", 3, "T", true),
+    ChatItem("آرمان", "فایل طراحی رو بررسی کردم", "۱۱:۲۶", 0, "آ", true),
+    ChatItem("تیم محصول", "جلسه طراحی پنل ادمین", "دیروز", 1, "P", false),
+    ChatItem("سارا", "عالیه، منتظر نسخه بعدی‌ام", "دیروز", 0, "س", false),
+    ChatItem("اطلاع‌رسانی TGMX", "به فضای مستقل خودت خوش اومدی", "شنبه", 0, "✦", false)
+)
+
+@Composable
+private fun TGMXRoot() {
+    var tab by remember { mutableStateOf("chats") }
+    var selectedChat by remember { mutableStateOf<ChatItem?>(null) }
+    var showAdmin by remember { mutableStateOf(false) }
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        when {
+            selectedChat != null -> ChatScreen(chat = selectedChat!!, onBack = { selectedChat = null })
+            showAdmin -> AdminDashboard(onBack = { showAdmin = false })
+            else -> Scaffold(
+                containerColor = Night,
+                bottomBar = {
+                    NavigationBar(containerColor = SurfaceOne, contentColor = MutedText) {
+                        NavigationBarItem(selected = tab == "chats", onClick = { tab = "chats" },
+                            icon = { Icon(Icons.Filled.ChatBubble, null) }, label = { Text("گفتگوها") })
+                        NavigationBarItem(selected = tab == "contacts", onClick = { tab = "contacts" },
+                            icon = { Icon(Icons.Filled.People, null) }, label = { Text("مخاطبین") })
+                        NavigationBarItem(selected = tab == "shop", onClick = { tab = "shop" },
+                            icon = { Icon(Icons.Filled.AutoAwesome, null) }, label = { Text("ویترین") })
+                        NavigationBarItem(selected = tab == "profile", onClick = { tab = "profile" },
+                            icon = { Icon(Icons.Filled.Person, null) }, label = { Text("پروفایل") })
+                    }
+                }
+            ) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding)) {
+                    when (tab) {
+                        "chats" -> ChatList(onOpen = { selectedChat = it })
+                        "contacts" -> SimplePage("مخاطبین", "مخاطبین TGMX در این بخش نمایش داده می‌شوند.")
+                        "shop" -> StorePage()
+                        else -> ProfilePage(onAdmin = { showAdmin = true })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopHeader(title: String, subtitle: String? = null, action: @Composable (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = MainText, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            if (subtitle != null) Text(subtitle, color = MutedText, fontSize = 12.sp)
+        }
+        action?.invoke()
+    }
+}
+
+@Composable
+private fun ChatList(onOpen: (ChatItem) -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        TopHeader("گفتگوها", "ارتباطاتت، در فضای خودت", {
+            IconButton(onClick = {}) { Icon(Icons.Filled.Search, "جستجو", tint = MainText) }
+            IconButton(onClick = {}) { Icon(Icons.Filled.Edit, "گفتگوی جدید", tint = Cyan) }
+        })
+        Surface(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            color = SurfaceOne, shape = RoundedCornerShape(18.dp)
+        ) {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Bolt, null, tint = Cyan)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("TGMX مستقل؛ ارتباط بدون مرز", color = MainText, fontWeight = FontWeight.SemiBold)
+                    Text("حساب‌ها و گفتگوهای اختصاصی خودت", color = MutedText, fontSize = 11.sp)
+                }
+                Icon(Icons.Filled.ChevronLeft, null, tint = MutedText)
+            }
+        }
+        Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("همه پیام‌ها", color = MainText, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text("جدیدترین", color = Cyan, fontSize = 12.sp)
+        }
+        LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+            items(sampleChats) { chat ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onOpen(chat) }.padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box {
+                        Box(Modifier.size(52.dp).clip(CircleShape).background(SurfaceTwo), contentAlignment = Alignment.Center) {
+                            Text(chat.initials, color = Cyan, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        }
+                        if (chat.online) Box(Modifier.size(11.dp).align(Alignment.BottomStart).clip(CircleShape).background(Mint))
+                    }
+                    Spacer(Modifier.width(13.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(chat.name, color = MainText, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(chat.message, color = MutedText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(chat.time, color = MutedText, fontSize = 10.sp)
+                        if (chat.unread > 0) {
+                            Spacer(Modifier.height(6.dp))
+                            Box(Modifier.defaultMinSize(minWidth = 20.dp).clip(CircleShape).background(Cyan).padding(horizontal = 6.dp, vertical = 2.dp), contentAlignment = Alignment.Center) {
+                                Text(chat.unread.toString(), color = Night, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(color = SurfaceOne, modifier = Modifier.padding(start = 82.dp, end = 18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatScreen(chat: ChatItem, onBack: () -> Unit) {
+    var draft by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().background(SurfaceOne).padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowForward, "بازگشت", tint = MainText) }
+            Column(Modifier.weight(1f)) {
+                Text(chat.name, color = MainText, fontWeight = FontWeight.Bold)
+                Text(if (chat.online) "آنلاین" else "آخرین بازدید اخیراً", color = if (chat.online) Mint else MutedText, fontSize = 11.sp)
+            }
+            IconButton(onClick = {}) { Icon(Icons.Filled.MoreVert, "بیشتر", tint = MainText) }
+        }
+        Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.Bottom) {
+            Text("امروز", color = MutedText, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(12.dp))
+            MessageBubble("سلام! به TGMX خوش اومدی.", false)
+            MessageBubble("اینجا گفتگوها روی زیرساخت مستقل خودمون انجام می‌شن.", false)
+            MessageBubble("خیلی خوبه، منتظر امکانات جدیدم ✨", true)
+        }
+        Row(Modifier.fillMaxWidth().background(SurfaceOne).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = {}) { Icon(Icons.Filled.Add, "پیوست", tint = Cyan) }
+            OutlinedTextField(
+                value = draft, onValueChange = { draft = it }, modifier = Modifier.weight(1f),
+                placeholder = { Text("پیام بنویس…", color = MutedText) },
+                shape = RoundedCornerShape(24.dp), singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Cyan, unfocusedBorderColor = SurfaceTwo,
+                    focusedTextColor = MainText, unfocusedTextColor = MainText
+                )
+            )
+            IconButton(onClick = { draft = "" }) { Icon(Icons.Filled.Send, "ارسال", tint = Cyan) }
+        }
+    }
+}
+
+@Composable
+private fun MessageBubble(text: String, mine: Boolean) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.Start else Arrangement.End) {
+        Surface(
+            color = if (mine) Color(0xFF153B50) else SurfaceTwo,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.widthIn(max = 300.dp).padding(vertical = 5.dp)
+        ) { Text(text, color = MainText, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), fontSize = 14.sp) }
+    }
+}
+
+@Composable
+private fun StorePage() {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        TopHeader("ویترین TGMX", "امکانات و دارایی‌های اختصاصی")
+        Surface(color = SurfaceTwo, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(20.dp)) {
+                Text("TGMX PREMIUM", color = Violet, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                Spacer(Modifier.height(8.dp))
+                Text("تجربه‌ای فراتر از پیام‌رسانی", color = MainText, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text("نشان اختصاصی، امکانات بیشتر و شخصی‌سازی پیشرفته.", color = MutedText, fontSize = 13.sp)
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = {}, colors = ButtonDefaults.buttonColors(containerColor = Violet)) { Text("مشاهده پریمیوم") }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        StoreTile("گیفت‌های دیجیتال", "هدیه‌های اختصاصی با مالکیت و تاریخچه مشخص", Icons.Filled.CardGiftcard)
+        StoreTile("یوزرنیم‌های کوتاه", "شناسه‌های خاص چهارحرفی و بیشتر", Icons.Filled.AlternateEmail)
+        StoreTile("شماره‌های خاص", "الگوهای ویژه مثل 888 و ترکیب‌های کمیاب", Icons.Filled.Dialpad)
+        Text("فروشگاه در این نسخه نمایشی است؛ پرداخت واقعی هنوز فعال نیست.", color = MutedText, fontSize = 11.sp, modifier = Modifier.padding(top = 12.dp))
+    }
+}
+
+@Composable
+private fun StoreTile(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Surface(color = SurfaceOne, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = Cyan, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = MainText, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, color = MutedText, fontSize = 11.sp)
+            }
+            Icon(Icons.Filled.ChevronLeft, null, tint = MutedText)
+        }
+    }
+}
+
+@Composable
+private fun ProfilePage(onAdmin: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        TopHeader("پروفایل", "مدیریت هویت و حریم خصوصی")
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(88.dp).clip(CircleShape).background(SurfaceTwo), contentAlignment = Alignment.Center) {
+                    Text("T", color = Cyan, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("کاربر TGMX", color = MainText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("@yourname", color = Cyan, fontSize = 13.sp)
+                Text("حساب مستقل TGMX", color = MutedText, fontSize = 11.sp)
+            }
+        }
+        Spacer(Modifier.height(26.dp))
+        StoreTile("حریم خصوصی", "شماره، آخرین بازدید و کنترل‌های حساب", Icons.Filled.Lock)
+        StoreTile("گیفت‌های من", "دارایی‌ها و هدیه‌های دریافت‌شده", Icons.Filled.CardGiftcard)
+        StoreTile("دستگاه‌ها و نشست‌ها", "مدیریت ورودهای فعال", Icons.Filled.Devices)
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(onClick = onAdmin, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Violet)) {
+            Icon(Icons.Filled.AdminPanelSettings, null)
+            Spacer(Modifier.width(8.dp))
+            Text("پیش‌نمایش پنل مدیریت")
+        }
+        Text("این دکمه صرفاً برای نمایش طراحی است؛ نسخه واقعی باید دسترسی ادمین را از سرور دریافت کند.", color = MutedText, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun AdminDashboard(onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Filled.ArrowForward, "بازگشت", tint = MainText) }
+            Column {
+                Text("مرکز مدیریت", color = MainText, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text("TGMX CONTROL CENTER", color = Cyan, fontSize = 10.sp, letterSpacing = 2.sp)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Surface(color = SurfaceTwo, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp)) {
+                Text("نمای کلی سرویس", color = MainText, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("وضعیت نمونه برای طراحی داشبورد", color = MutedText, fontSize = 11.sp)
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AdminStat("کاربران", "1,284", "+8.4%", Modifier.weight(1f))
+                    AdminStat("فعال امروز", "846", "آنلاین", Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AdminStat("در انتظار", "12", "فعال‌سازی", Modifier.weight(1f))
+                    AdminStat("درخواست‌ها", "7", "بازار", Modifier.weight(1f))
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("مدیریت پلتفرم", color = MainText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        AdminAction("حساب‌ها و کاربران", "ساخت حساب، فعال‌سازی، تعلیق و نقش‌ها", Icons.Filled.People)
+        AdminAction("بازار یوزرنیم و شماره", "شناسه‌های کوتاه، شماره‌های خاص و سفارش‌ها", Icons.Filled.Storefront)
+        AdminAction("پریمیوم و گیفت‌ها", "پلن‌ها، کاتالوگ، انقضا و مالکیت", Icons.Filled.CardGiftcard)
+        AdminAction("گزارش‌ها و نظارت", "رسیدگی به گزارش‌ها و رویدادهای امنیتی", Icons.Filled.Gavel)
+        AdminAction("سلامت و تنظیمات", "وضعیت API، دیتابیس و تنظیمات سرویس", Icons.Filled.Settings)
+        Spacer(Modifier.height(14.dp))
+        Text("دموی رابط کاربری است؛ هیچ عملیات مدیریتی در این صفحه به سرور متصل نیست.", color = MutedText, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun AdminStat(label: String, value: String, hint: String, modifier: Modifier = Modifier) {
+    Surface(modifier, color = SurfaceOne, shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Text(label, color = MutedText, fontSize = 11.sp)
+            Text(value, color = MainText, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text(hint, color = Mint, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun AdminAction(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Surface(color = SurfaceOne, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(SurfaceTwo), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = Cyan)
+            }
+            Spacer(Modifier.width(13.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = MainText, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, color = MutedText, fontSize = 11.sp)
+            }
+            Icon(Icons.Filled.ChevronLeft, null, tint = MutedText)
+        }
+    }
+}
+
+@Composable
+private fun SimplePage(title: String, description: String) {
+    Column(Modifier.fillMaxSize().padding(20.dp)) {
+        TopHeader(title)
+        Surface(color = SurfaceOne, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Text(description, color = MutedText, modifier = Modifier.padding(18.dp))
+        }
+    }
+}
