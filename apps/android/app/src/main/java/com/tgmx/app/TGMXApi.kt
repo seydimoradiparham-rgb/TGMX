@@ -64,6 +64,12 @@ object TGMXApi {
     suspend fun login(phone: String, password: String): JSONObject = withContext(Dispatchers.IO) {
         request("POST", "/v1/auth/login", body = JSONObject().put("phone", phone).put("password", password))
     }
+    suspend fun refreshSession(refreshToken: String): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/v1/auth/refresh", body = JSONObject().put("refreshToken", refreshToken))
+    }
+    suspend fun logout(token: String, refreshToken: String): JSONObject = withContext(Dispatchers.IO) {
+        request("POST", "/v1/auth/logout", token = token, body = JSONObject().put("refreshToken", refreshToken))
+    }
     suspend fun myGifts(token: String): org.json.JSONArray = withContext(Dispatchers.IO) {
         request("GET", "/v1/me/gifts", token = token).optJSONArray("gifts") ?: org.json.JSONArray()
     }
