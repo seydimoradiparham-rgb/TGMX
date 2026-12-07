@@ -17,3 +17,7 @@ export function safeHashEqual(left: string, right: string): boolean {
   if (!/^[a-f0-9]{64}$/i.test(left) || !/^[a-f0-9]{64}$/i.test(right)) return false;
   return timingSafeEqual(Buffer.from(left, "hex"), Buffer.from(right, "hex"));
 }
+
+export function isAdminRole(role: string): boolean {
+  return role === "admin" || role === "owner";
+}
