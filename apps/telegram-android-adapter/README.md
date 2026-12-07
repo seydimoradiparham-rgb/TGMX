@@ -20,7 +20,7 @@ Request payloads:
 - verify code: `{ "phone": "+...", "code": "12345678", "displayName": "Optional display name" }`
 - refresh/logout: `{ "refreshToken": "..." }`
 
-Successful verify/refresh responses are expected to contain `accessToken`, `refreshToken`, and optionally `accessTokenExpiresIn` (seconds; defaults to 900). The Fastify API returns the access-token lifetime in `expiresIn` seconds. The phone number and code are provisioned by an administrator in the ZXERGRAM panel; the user enters both in the app. No SMS, Telegram OTP, or user-triggered code request is involved.
+Successful verify/refresh responses contain `accessToken`, `refreshToken`, and `expiresIn` (seconds; defaults to 900 if omitted). The phone number and code are provisioned by an administrator through `POST /v1/admin/users`; the user enters both in the app. An administrator can rotate the code through `POST /v1/admin/users/:id/activation-code`. No SMS, Telegram OTP, or user-triggered code request is involved.
 
 ## What this does not do
 
