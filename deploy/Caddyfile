@@ -1,0 +1,13 @@
+{$ZXERGRAM_DOMAIN} {
+  encode zstd gzip
+
+  handle_path /admin/* {
+    root * /srv/admin
+    try_files {path} /index.html
+    file_server
+  }
+
+  handle {
+    reverse_proxy api:3000
+  }
+}
