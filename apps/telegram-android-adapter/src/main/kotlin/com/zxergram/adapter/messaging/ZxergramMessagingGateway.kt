@@ -128,6 +128,22 @@ class ZxergramMessagingGateway(
         return message.toMessage()
     }
 
+    fun sendSticker(
+        accessToken: String,
+        conversationId: String,
+        stickerId: String
+    ): ZxergramMessage {
+        requireUuid(conversationId)
+        requireUuid(stickerId)
+        val message = request(
+            "POST",
+            "/v1/conversations/$conversationId/stickers",
+            accessToken,
+            JSONObject().put("stickerId", stickerId)
+        ).optJSONObject("message") ?: throw IOException("ZXERGRAM API omitted the sticker message")
+        return message.toMessage()
+    }
+
     fun editMessage(
         accessToken: String,
         conversationId: String,
