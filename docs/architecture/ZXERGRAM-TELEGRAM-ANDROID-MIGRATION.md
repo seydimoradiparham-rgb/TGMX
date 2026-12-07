@@ -139,3 +139,22 @@ CI workflows have been queued, but the latest GitHub Actions job records show `r
 
 
 The authentication seam now also includes `ZxergramSessionCoordinator`: it exposes the verified ZXERGRAM account, proactively refreshes the access token shortly before expiry, and delegates logout to the ZXERGRAM refresh-session revocation endpoint. Token lifetime and issue time are encrypted with the rest of the session payload. This coordinator is intentionally independent of Telegram account state.
+
+## Native screen integration findings (pinned upstream revision)
+
+A source inspection of the pinned Telegram Android revision confirms that preserving the existing screens is not a one-line controller swap:
+
+- `DialogsActivity.onFragmentCreate()` triggers Telegram dialog loading, stories, pinned dialogs, and account-scoped controller state. Its adapters read `TLRPC.Dialog` and `MessagesController` collections directly.
+- `ChatActivity.onFragmentCreate()` resolves users/chats through `MessagesController`, then loads history with Telegram message identifiers and `MessageObject` instances. Sending, typing, read state, edits, deletes, media, and many secondary actions call Telegram controllers/helpers directly.
+- Therefore, injecting ZXERGRAM JSON into Telegram `UserConfig`, `MessagesStorage`, `TLRPC`, or MTProto is not a safe bridge. It would create a false Telegram account and allow accidental Telegram network traffic.
+- The new `ZxergramNativeMessagingRepository` is the first isolated async seam for the preserved UI. It exposes ZXERGRAM-native models and callbacks, handles token refresh, and owns realtime socket cleanup. It is not yet consumed by either upstream screen.
+
+### Required migration sequence
+
+1. Introduce a ZXERGRAM account/session host and make it the app entry route after login, without initializing Telegram account networking.
+2. Extract inbox row presentation from Telegram's `DialogsActivity` into a data-source-neutral adapter while retaining its view/layout/theme components; supply ZXERGRAM conversation rows from the repository.
+3. Extract chat timeline presentation from `ChatActivity` from Telegram `MessageObject`/controller dependencies; bind it to ZXERGRAM message pages and repository actions.
+4. Replace remaining Telegram-specific menus, search, contacts, media, notifications, calls, stickers, and premium/economy entry points in staged slices.
+5. Add runtime network-isolation tests that fail if the ZXERGRAM build contacts Telegram API/DC endpoints.
+
+The repository bridge and upstream source analysis are groundwork, not a claim that steps 1–3 are complete. Until the screen data-source extraction is implemented and tested, the Telegram UI cannot safely be presented as a ZXERGRAM client.
