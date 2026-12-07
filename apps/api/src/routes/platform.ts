@@ -12,6 +12,93 @@ type PlatformOptions = {
 export const platformRoutes: FastifyPluginAsync<PlatformOptions> = async (app, options) => {
   const { pool, authenticate, requireAdmin, requireOwner } = options;
 
+  app.get("/v1/me/progression", { preHandler: authenticate }, async (request) => {
+    const result = await pool.query<{ level: number; level_locked: boolean; total_xp: string }>(
+      `SELECT u.level, u.level_locked, COALESCE(x.total_xp, 0)::text AS total_xp
+       FROM users u LEFT JOIN user_xp_totals x ON x.user_id = u.id WHERE u.id = $1`,
+      [request.user.sub]
+    );
+    const row = result.rows[0];
+    if (!row) return { progression: null };
+    const totalXp = Number(row.total_xp);
+    const level = row.level;
+    const floorXp = Math.max(0, (level - 1) ** 2 * 100);
+    const nextLevelXp = level ** 2 * 100;
+    return { progression: { level, totalXp, levelLocked: row.level_locked,
+      xpInLevel: Math.max(0, totalXp - floorXp), xpForNextLevel: Math.max(0, nextLevelXp - floorXp),
+      xpRemaining: Math.max(0, nextLevelXp - totalXp) } };
+  });
+
+  app.post<{ Params: { id: string }; Body: { amount: number; reason: string } }>("/v1/admin/users/:id/xp", {
+    preHandler: requireAdmin,
+    schema: { params: { type: "object", required: ["id"], properties: { id: { type: "string", format: "uuid" } } },
+      body: { type: "object", additionalProperties: false, required: ["amount", "reason"], properties: {
+        amount: { type: "integer", minimum: 1, maximum: 100000 },
+        reason: { type: "string", minLength: 2, maxLength: 160 }
+      } } }
+  }, async (request, reply) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const target = await client.query("SELECT id FROM users WHERE id = $1 AND status = 'active' FOR UPDATE", [request.params.id]);
+      if (!target.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "user_not_found" }); }
+      await client.query("INSERT INTO user_xp_ledger(user_id, amount, reason) VALUES ($1, $2, $3)",
+        [request.params.id, request.body.amount, request.body.reason.trim()]);
+      const total = await client.query<{ total_xp: string }>(
+        `INSERT INTO user_xp_totals(user_id, total_xp) VALUES ($1, $2)
+         ON CONFLICT(user_id) DO UPDATE SET total_xp = user_xp_totals.total_xp + EXCLUDED.total_xp, updated_at = now()
+         RETURNING total_xp::text`,
+        [request.params.id, request.body.amount]
+      );
+      await client.query(
+        `UPDATE users SET level = LEAST(1000, floor(sqrt($2::numeric / 100.0))::integer + 1), updated_at = now()
+         WHERE id = $1 AND level_locked = false`,
+        [request.params.id, total.rows[0]!.total_xp]
+      );
+      await client.query(
+        "INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'user.xp_granted', 'user', $2, jsonb_build_object('amount', $3, 'reason', $4))",
+        [request.user.sub, request.params.id, request.body.amount, request.body.reason.trim()]
+      );
+      await client.query("COMMIT");
+      return { userId: request.params.id, totalXp: total.rows[0]!.total_xp };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "XP grant failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally { client.release(); }
+  });
+
+  app.patch<{ Params: { id: string }; Body: { automatic: boolean } }>("/v1/admin/users/:id/progression", {
+    preHandler: requireAdmin,
+    schema: { params: { type: "object", required: ["id"], properties: { id: { type: "string", format: "uuid" } } },
+      body: { type: "object", additionalProperties: false, required: ["automatic"], properties: { automatic: { type: "boolean" } } } }
+  }, async (request, reply) => {
+    const result = await pool.query(
+      `UPDATE users u SET level_locked = NOT $2,
+         level = CASE WHEN $2 THEN LEAST(1000, floor(sqrt(COALESCE(x.total_xp, 0)::numeric / 100.0))::integer + 1) ELSE u.level END,
+         updated_at = now()
+       FROM (SELECT user_id, total_xp FROM user_xp_totals WHERE user_id = $1) x
+       WHERE u.id = $1 AND u.status = 'active'
+       RETURNING u.id, u.level, u.level_locked AS "levelLocked"`,
+      [request.params.id, request.body.automatic]
+    );
+    if (!result.rowCount) {
+      const fallback = await pool.query(
+        `UPDATE users SET level_locked = NOT $2,
+           level = CASE WHEN $2 THEN 1 ELSE level END, updated_at = now()
+         WHERE id = $1 AND status = 'active' RETURNING id, level, level_locked AS "levelLocked"`,
+        [request.params.id, request.body.automatic]
+      );
+      if (!fallback.rowCount) return reply.code(404).send({ error: "user_not_found" });
+      return { user: fallback.rows[0] };
+    }
+    await pool.query(
+      "INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'user.progression_mode_changed', 'user', $2, jsonb_build_object('automatic', $3))",
+      [request.user.sub, request.params.id, request.body.automatic]
+    );
+    return { user: result.rows[0] };
+  });
+
   app.get("/v1/me/access", { preHandler: authenticate }, async (request) => {
     const result = await pool.query(
       `SELECT role, level, premium_unlimited AS "premiumUnlimited",
@@ -156,7 +243,7 @@ export const platformRoutes: FastifyPluginAsync<PlatformOptions> = async (app, o
       body: { type: "object", additionalProperties: false, required: ["level"], properties: { level: { type: "integer", minimum: 1, maximum: 1000 } } } }
   }, async (request, reply) => {
     const result = await pool.query(
-      "UPDATE users SET level = $2, updated_at = now() WHERE id = $1 AND status <> 'pending_activation' RETURNING id, level",
+      "UPDATE users SET level = $2, level_locked = true, updated_at = now() WHERE id = $1 AND status <> 'pending_activation' RETURNING id, level, level_locked AS \"levelLocked\"",
       [request.params.id, request.body.level]
     );
     if (!result.rowCount) return reply.code(404).send({ error: "user_not_found_or_not_activated" });
