@@ -1,4 +1,5 @@
 name: TGMX Android app
+# Verifies the standalone authentication shell against the pinned Android toolchain.
 
 on:
   push:
