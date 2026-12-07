@@ -5,6 +5,7 @@ import android.media.MediaRecorder
 import java.io.File
 import android.Manifest
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.os.Build
 import android.net.Uri
@@ -47,14 +48,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = SecureSessionStore(this)
-        val api = TgmApi(BuildConfig.ZXERGRAM_API_BASE_URL)
+        val settings = getSharedPreferences("zxergram_settings", MODE_PRIVATE)
+        val api = TgmApi(settings.getString("api_base_url", BuildConfig.ZXERGRAM_API_BASE_URL) ?: BuildConfig.ZXERGRAM_API_BASE_URL)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Color(0xFF67D5C2), secondary = Color(0xFF8C9EFF),
                 background = Color(0xFF0B1018), surface = Color(0xFF151D29)
             )) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    TgmApp(api, store)
+                    TgmApp(api, store, settings)
                 }
             }
         }
@@ -62,7 +64,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun TgmApp(api: TgmApi, store: SecureSessionStore) {
+private fun TgmApp(api: TgmApi, store: SecureSessionStore, settings: SharedPreferences) {
     var phone by remember { mutableStateOf("") }
     var displayName by remember { mutableStateOf("") }
     var loginCode by remember { mutableStateOf("") }
@@ -71,6 +73,8 @@ private fun TgmApp(api: TgmApi, store: SecureSessionStore) {
     var user by remember { mutableStateOf<TgmUser?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var apiBaseUrl by remember { mutableStateOf(api.currentBaseUrl()) }
+    var apiSettingsMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -127,6 +131,15 @@ private fun TgmApp(api: TgmApi, store: SecureSessionStore) {
                 displayName = displayName, onDisplayNameChange = { displayName = it },
                 loginCode = loginCode, onLoginCodeChange = { loginCode = it.filter(Char::isDigit).take(8) },
                 busy = busy, error = error,
+                apiBaseUrl = apiBaseUrl, onApiBaseUrlChange = { apiBaseUrl = it },
+                apiSettingsMessage = apiSettingsMessage,
+                onSaveApiBaseUrl = {
+                    runCatching {
+                        api.setBaseUrl(apiBaseUrl)
+                        settings.edit().putString("api_base_url", api.currentBaseUrl()).apply()
+                        apiSettingsMessage = "آدرس سرور ذخیره شد."
+                    }.onFailure { apiSettingsMessage = it.message ?: "آدرس سرور نامعتبر است." }
+                },
                 onSubmit = {
                     error = null
                     busy = true
@@ -159,7 +172,9 @@ private fun AuthScreen(
     phone: String, onPhoneChange: (String) -> Unit,
     displayName: String, onDisplayNameChange: (String) -> Unit,
     loginCode: String, onLoginCodeChange: (String) -> Unit,
-    busy: Boolean, error: String?, onSubmit: () -> Unit
+    busy: Boolean, error: String?, onSubmit: () -> Unit,
+    apiBaseUrl: String, onApiBaseUrlChange: (String) -> Unit,
+    apiSettingsMessage: String?, onSaveApiBaseUrl: () -> Unit
 ) {
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -241,6 +256,17 @@ private fun AuthScreen(
                 color = Color(0xFF718096), fontSize = 12.sp
             )
         }
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(
+            value = apiBaseUrl, onValueChange = onApiBaseUrlChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("آدرس سرور ZXERGRAM") },
+            placeholder = { Text("https://api.example.com") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
+        )
+        TextButton(onClick = onSaveApiBaseUrl) { Text("ذخیره آدرس سرور") }
+        if (apiSettingsMessage != null) Text(apiSettingsMessage, color = Color(0xFF67D5C2), fontSize = 12.sp)
         if (error != null) {
             Spacer(Modifier.height(12.dp))
             Text(error, color = Color(0xFFFF8D8D), fontSize = 13.sp)
