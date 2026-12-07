@@ -28,7 +28,7 @@ TGMX is being built as its own messaging ecosystem: independent accounts, privat
 
 ## Technology
 
-- **Android:** Kotlin + Jetpack Compose (starter UI prototype)
+- **Android:** Kotlin + Jetpack Compose (API-connected client prototype)
 - **Backend:** Node.js, TypeScript, Fastify
 - **Data:** PostgreSQL
 - **Realtime:** WebSocket
@@ -48,10 +48,12 @@ TGMX is being built as its own messaging ecosystem: independent accounts, privat
 - [x] Authenticated conversation and message endpoints
 - [x] Initial WebSocket message notifications
 - [x] Username/vanity-number inventory and marketplace ownership ledger
-- [x] Initial Android chat, profile, shop, and admin-console UI prototype
+- [x] Android activation/login, live profile, Stars wallet, Premium and gift ownership views
+- [x] Server-backed conversations, direct-chat discovery, message history/sending, and WebSocket notifications
+- [x] Admin console for account provisioning/status, Stars ledger adjustments, gift catalog, Premium plans, marketplace inventory and order review
 - [x] Manual-review marketplace orders and TGMX Premium plan/grant endpoints
-- [ ] Payment-provider integration and full gift storefront workflow
-- [ ] Media delivery, push notifications, production hardening
+- [ ] Payment-provider integration and user-facing gift transfers/purchases
+- [ ] Attachments/media delivery, push notifications, refresh-token rotation, durable realtime and production hardening
 
 ## Design direction
 

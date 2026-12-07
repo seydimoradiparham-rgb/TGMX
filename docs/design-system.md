@@ -31,4 +31,6 @@ Only accounts with server-verified admin role may access these screens. Every mu
 - Typography: legible Persian-capable sans family, strong hierarchy, no tiny metadata.
 
 ## Implementation status
-This visual contract is now represented by an initial Jetpack Compose prototype in apps/android. The prototype uses sample data only: authentication, API networking, server-authorized admin actions, and live messaging are not connected yet.
+The Android client is an API-connected prototype using Kotlin and Jetpack Compose. It supports account activation/login, server-configured HTTPS, live conversation lists, direct-chat discovery, text history/sending, WebSocket message notifications, Stars balance, Premium and owned-gift views, and a server-authorized admin console for accounts, Stars, gifts, Premium plans, marketplace inventory, and manual order review.
+
+The backend enforces account status and admin roles on protected requests. The current Android access token is memory-only and expires; secure refresh-token rotation and persistent encrypted sessions are still pending. WebSocket delivery currently works only with a single API instance. Attachments, push notifications, privacy controls, moderation workflows, and production operations still need implementation and testing. Payments are intentionally not enabled.
