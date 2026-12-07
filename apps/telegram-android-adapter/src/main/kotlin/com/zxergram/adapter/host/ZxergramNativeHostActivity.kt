@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.zxergram.adapter.auth.AndroidKeystoreSessionStore
 import com.zxergram.adapter.host.ZxergramDialogRow
 import org.telegram.ui.ActionBar.ActionBar
+import org.telegram.ui.ActionBar.Theme
 import com.zxergram.adapter.auth.ZxergramAuthGateway
 import com.zxergram.adapter.auth.ZxergramLoginActivity
 import com.zxergram.adapter.auth.ZxergramSessionCoordinator
