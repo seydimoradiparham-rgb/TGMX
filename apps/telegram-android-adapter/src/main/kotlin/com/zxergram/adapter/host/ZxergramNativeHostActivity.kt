@@ -68,6 +68,12 @@ class ZxergramNativeHostActivity : Activity() {
     private var stickerUploadPackId: String? = null
     private var realtimeSocket: WebSocket? = null
     private var realtimeConnecting = false
+    private var realtimeReconnectAttempt = 0
+    private var realtimeReconnectScheduled = false
+    private val realtimeReconnect = Runnable {
+        realtimeReconnectScheduled = false
+        ensureRealtimeConnected()
+    }
     private lateinit var root: LinearLayout
     private var activeConversationId: String? = null
     private var activeConversationTitle: String = "گفتگو"
@@ -1262,7 +1268,13 @@ worker.execute {
             runCatching {
                 val token = sessions.validAccessToken() ?: error("نشست معتبر نیست")
                 realtimeGateway.connect(token, object : ZxergramRealtimeGateway.Listener {
-                    override fun onConnected() = Unit
+                    override fun onConnected() {
+                        main.post {
+                            realtimeReconnectAttempt = 0
+                            realtimeReconnectScheduled = false
+                            main.removeCallbacks(realtimeReconnect)
+                        }
+                    }
                     override fun onEvent(event: JSONObject) {
                         main.post { handleRealtimeEvent(event) }
                     }
@@ -1270,12 +1282,14 @@ worker.execute {
                         main.post {
                             realtimeSocket = null
                             realtimeConnecting = false
+                            scheduleRealtimeReconnect()
                         }
                     }
                     override fun onFailure(error: Throwable, httpStatus: Int?) {
                         main.post {
                             realtimeSocket = null
                             realtimeConnecting = false
+                            scheduleRealtimeReconnect()
                         }
                     }
                 })
@@ -1290,9 +1304,21 @@ worker.execute {
                     }
                 }
             }.onFailure {
-                main.post { realtimeConnecting = false }
+                main.post {
+                    realtimeConnecting = false
+                    scheduleRealtimeReconnect()
+                }
             }
         }
+    }
+
+    /** Reconnect with bounded exponential backoff; never spin on a failed network. */
+    private fun scheduleRealtimeReconnect() {
+        if (accountId.isBlank() || isFinishing || isDestroyed || realtimeReconnectScheduled) return
+        val delayMs = minOf(60_000L, 1_000L shl minOf(realtimeReconnectAttempt, 6))
+        realtimeReconnectAttempt = (realtimeReconnectAttempt + 1).coerceAtMost(6)
+        realtimeReconnectScheduled = true
+        main.postDelayed(realtimeReconnect, delayMs)
     }
 
     private fun handleRealtimeEvent(event: JSONObject) {
@@ -1323,7 +1349,10 @@ worker.execute {
         realtimeSocket?.close(1000, "logout")
         realtimeSocket = null
         realtimeConnecting = false
+        main.removeCallbacks(realtimeReconnect)
+        realtimeReconnectScheduled = false
         val previousAccountId = accountId
+        accountId = ""
         worker.execute {
             runCatching { sessions.logout() }
             if (previousAccountId.isNotBlank()) {
@@ -1378,6 +1407,8 @@ worker.execute {
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height).apply { topMargin = dp(top); bottomMargin = dp(bottom) }
 
     override fun onDestroy() {
+        main.removeCallbacks(realtimeReconnect)
+        realtimeReconnectScheduled = false
         realtimeSocket?.close(1000, "host_destroyed")
         realtimeSocket = null
         worker.shutdownNow()
