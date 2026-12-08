@@ -44,8 +44,8 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
   app.post<{ Body: { packageId: string; idempotencyKey: string } }>("/v1/me/stars/purchase", {
     preHandler: authenticate,
     config: { rateLimit: { max: 20, timeWindow: "1 hour" } },
-    schema: { body: { type: "object", additionalProperties: false, required: ["amount", "idempotencyKey"], properties: {
-      amount: { type: "integer", minimum: 1, maximum: 1000000000 },
+    schema: { body: { type: "object", additionalProperties: false, required: ["packageId", "idempotencyKey"], properties: {
+      packageId: { type: "string", format: "uuid" },
       idempotencyKey: { type: "string", format: "uuid" }
     } } }
   }, async (request, reply) => {
@@ -80,7 +80,7 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
       await client.query("INSERT INTO stars_wallets(user_id) VALUES ($1) ON CONFLICT DO NOTHING", [request.user.sub]);
       const wallet = await client.query<{ balance: string }>(
         "UPDATE stars_wallets SET balance = balance + $2, updated_at = now() WHERE user_id = $1 RETURNING balance",
-        [request.user.sub, request.body.amount]
+        [request.user.sub, amount]
       );
       await client.query(
         "INSERT INTO stars_ledger(user_id, actor_id, delta, balance_after, reason, idempotency_key) VALUES ($1, $1, $2, $3, $4, $5)",
