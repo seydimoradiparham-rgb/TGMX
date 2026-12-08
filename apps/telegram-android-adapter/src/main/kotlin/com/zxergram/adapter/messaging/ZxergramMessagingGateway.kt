@@ -163,11 +163,11 @@ class ZxergramMessagingGateway(
         requireUuid(destinationConversationId)
         val message = request(
             "POST",
-            "/v1/conversations/$sourceConversationId/forward",
+            "/v1/conversations/$destinationConversationId/forward",
             accessToken,
             JSONObject()
-                .put("messageId", sourceMessageId)
-                .put("destinationConversationId", destinationConversationId)
+                .put("sourceConversationId", sourceConversationId)
+                .put("sourceMessageId", sourceMessageId)
         ).optJSONObject("message") ?: throw IOException("ZXERGRAM API omitted the forwarded message")
         return message.toMessage()
     }
