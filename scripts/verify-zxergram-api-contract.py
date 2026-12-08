@@ -389,8 +389,9 @@ for fragment in [
         fail(f"Android moderation gateway missing: {fragment}")
 if "direct_calls_unavailable" not in calls or "user_blocks" not in calls:
     fail("Direct-call block enforcement missing")
-if "blockedDirect" not in server or "typing events" in server:
-    fail("Realtime typing block enforcement missing")
+for fragment in ["blockedDirect", "event.conversationId, userId", "if (blockedDirect.rowCount) return;"]:
+    if fragment not in server:
+        fail(f"Realtime typing block enforcement missing: {fragment}")
 for fragment in [
     "ZxergramModerationGateway",
     "showBlockedUsers()",
