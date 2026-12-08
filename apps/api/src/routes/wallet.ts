@@ -239,11 +239,15 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
       if (!["owner", "admin"].includes(actor.rows[0]!.role)) {
         await client.query("ROLLBACK"); return reply.code(403).send({ error: "purchase_unavailable_for_members" });
       }
-      const prior = await client.query(
-        "SELECT delta, balance_after FROM stars_ledger WHERE user_id = $1 AND idempotency_key = $2",
+      const prior = await client.query<{ delta: string; balance_after: string; package_id: string | null }>(
+        "SELECT delta, balance_after, package_id FROM stars_ledger WHERE user_id = $1 AND idempotency_key = $2",
         [request.user.sub, request.body.idempotencyKey]
       );
       if (prior.rowCount) {
+        if (prior.rows[0]!.package_id !== request.body.packageId) {
+          await client.query("ROLLBACK");
+          return reply.code(409).send({ error: "idempotency_key_reused" });
+        }
         await client.query("COMMIT");
         return { granted: prior.rows[0]!.delta, balance: prior.rows[0]!.balance_after, replayed: true };
       }
@@ -261,8 +265,8 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
         [request.user.sub, amount]
       );
       await client.query(
-        "INSERT INTO stars_ledger(user_id, actor_id, delta, balance_after, reason, idempotency_key) VALUES ($1, $1, $2, $3, $4, $5)",
-        [request.user.sub, amount, wallet.rows[0]!.balance, "Privileged in-app Stars package: " + selectedPackage.rows[0]!.title, request.body.idempotencyKey]
+        "INSERT INTO stars_ledger(user_id, actor_id, delta, balance_after, reason, idempotency_key, package_id) VALUES ($1, $1, $2, $3, $4, $5, $6)",
+        [request.user.sub, amount, wallet.rows[0]!.balance, "Privileged in-app Stars package: " + selectedPackage.rows[0]!.title, request.body.idempotencyKey, request.body.packageId]
       );
       await client.query(
         "INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'stars.privileged_purchase_granted', 'user', $1, jsonb_build_object('amount', $2, 'balanceAfter', $3))",
@@ -296,11 +300,15 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
       if (!["owner", "admin"].includes(actor.rows[0]!.role)) {
         await client.query("ROLLBACK"); return reply.code(403).send({ error: "purchase_unavailable_for_members" });
       }
-      const prior = await client.query(
-        "SELECT subscription_id FROM premium_grant_requests WHERE user_id = $1 AND idempotency_key = $2",
+      const prior = await client.query<{ plan_id: string; subscription_id: string | null }>(
+        "SELECT plan_id, subscription_id FROM premium_grant_requests WHERE user_id = $1 AND idempotency_key = $2",
         [request.user.sub, request.body.idempotencyKey]
       );
       if (prior.rowCount) {
+        if (prior.rows[0]!.plan_id !== request.body.planId) {
+          await client.query("ROLLBACK");
+          return reply.code(409).send({ error: "idempotency_key_reused" });
+        }
         await client.query("COMMIT");
         return { subscriptionId: prior.rows[0]!.subscription_id, replayed: true };
       }
