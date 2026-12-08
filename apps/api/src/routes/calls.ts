@@ -45,6 +45,19 @@ export const callRoutes: FastifyPluginAsync<CallOptions> = async (app, { pool, a
           await client.query("ROLLBACK");
           return reply.code(404).send({ error: "conversation_not_found" });
         }
+        if (conversation.rows[0]!.kind === "direct") {
+          const blocked = await client.query(
+            `SELECT 1 FROM conversation_members other_member
+             JOIN user_blocks b ON (b.blocker_id = $2 AND b.blocked_id = other_member.user_id)
+               OR (b.blocker_id = other_member.user_id AND b.blocked_id = $2)
+             WHERE other_member.conversation_id = $1 AND other_member.user_id <> $2 LIMIT 1`,
+            [request.params.conversationId, request.user.sub]
+          );
+          if (blocked.rowCount) {
+            await client.query("ROLLBACK");
+            return reply.code(403).send({ error: "direct_calls_unavailable" });
+          }
+        }
         const recipients = await client.query<{ user_id: string }>(
           "SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2",
           [request.params.conversationId, request.user.sub]
