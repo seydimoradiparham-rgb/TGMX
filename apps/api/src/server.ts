@@ -481,11 +481,16 @@ app.post<{ Body: { kind?: "direct" | "group"; title?: string; memberIds: string[
     return reply.code(500).send({ error: "internal_error" });
   } finally { client.release(); }
 });
-app.get<{ Params: { id: string }; Querystring: { before?: string; limit?: string } }>("/v1/conversations/:id/messages", { preHandler: authenticate }, async (request, reply) => {
+app.get<{ Params: { id: string }; Querystring: { before?: string; beforeId?: string; limit?: string } }>("/v1/conversations/:id/messages", { preHandler: authenticate }, async (request, reply) => {
   if (!await assertConversationMember(request.params.id, request.user.sub)) return reply.code(404).send({ error: "conversation_not_found" });
   const limit = Math.min(Math.max(Number(request.query.limit ?? 30), 1), 100);
   const before = request.query.before;
+  const beforeId = request.query.beforeId;
   if (before && Number.isNaN(Date.parse(before))) return reply.code(400).send({ error: "invalid_cursor" });
+  if (beforeId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(beforeId)) {
+    return reply.code(400).send({ error: "invalid_cursor" });
+  }
+  if (Boolean(before) !== Boolean(beforeId)) return reply.code(400).send({ error: "invalid_cursor" });
   const result = await pool.query<MessageRow>(
     `SELECT m.id, m.conversation_id, m.sender_id, m.body, m.created_at, m.edited_at,
             (SELECT count(*)::int FROM message_read_receipts rr WHERE rr.message_id = m.id) AS read_by_count,
@@ -500,9 +505,12 @@ app.get<{ Params: { id: string }; Querystring: { before?: string; limit?: string
             ), '[]'::json) AS attachments
      FROM messages m
      WHERE m.conversation_id = $1 AND m.deleted_at IS NULL
-       AND ($2::timestamptz IS NULL OR m.created_at < $2::timestamptz)
-     ORDER BY m.created_at DESC, m.id DESC LIMIT $3`,
-    [request.params.id, before ?? null, limit]
+       AND (
+         $2::timestamptz IS NULL
+         OR (m.created_at, m.id) < ($2::timestamptz, $3::uuid)
+       )
+     ORDER BY m.created_at DESC, m.id DESC LIMIT $4`,
+    [request.params.id, before ?? null, beforeId ?? null, limit]
   );
   return { messages: result.rows.reverse(), hasMore: result.rowCount === limit };
 });
