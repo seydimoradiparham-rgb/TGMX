@@ -174,6 +174,13 @@ def main() -> int:
             "خوانده‌شدن همه اعلان‌ها" in host,
             "Notification inbox must support account-scoped mark-all-read")
 
+    require('unreadCount = optInt("unread_count")' in messaging and
+            "val unreadCount: Int" in messaging and
+            "conversation.unreadCount" in host and
+            "unreadCount: Int = 0" in dialog_row and
+            'text = if (unreadCount > 99) "99+" else unreadCount.toString()' in dialog_row,
+            "Native conversation rows must display per-account unread message counts")
+
     require("private fun showNewConversation()" in host and
             "val screenGeneration = ++auxiliaryScreenGeneration" in host and
             "screenGeneration != auxiliaryScreenGeneration" in host and
