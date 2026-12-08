@@ -47,6 +47,7 @@ import com.zxergram.adapter.profile.ZxergramProfileGateway
 import com.zxergram.adapter.notifications.ZxergramNotificationGateway
 import com.zxergram.adapter.events.ZxergramEventGateway
 import com.zxergram.adapter.wallet.ZxergramWalletGateway
+import com.zxergram.adapter.moderation.ZxergramModerationGateway
 import okhttp3.WebSocket
 import org.json.JSONObject
 import org.telegram.ui.Components.RecyclerListView
@@ -75,6 +76,7 @@ class ZxergramNativeHostActivity : Activity() {
     private lateinit var notificationGateway: ZxergramNotificationGateway
     private lateinit var eventGateway: ZxergramEventGateway
     private lateinit var walletGateway: ZxergramWalletGateway
+    private lateinit var moderationGateway: ZxergramModerationGateway
     private var stickerUploadPackId: String? = null
     private var realtimeSocket: WebSocket? = null
     private var realtimeConnecting = false
@@ -144,6 +146,7 @@ class ZxergramNativeHostActivity : Activity() {
         notificationGateway = ZxergramNotificationGateway(baseUrl)
         eventGateway = ZxergramEventGateway(baseUrl)
         walletGateway = ZxergramWalletGateway(baseUrl)
+        moderationGateway = ZxergramModerationGateway(baseUrl)
         val account = sessions.currentAccount()
         if (account == null) openLogin() else {
             accountId = account.id
@@ -1480,6 +1483,43 @@ class ZxergramNativeHostActivity : Activity() {
                                 setOnCheckedChangeListener { _, checked ->
                                     if (checked) selectedIds.add(user.id) else selectedIds.remove(user.id)
                                 }
+                                setOnLongClickListener {
+                                    val popup = android.widget.PopupMenu(this@ZxergramNativeHostActivity, this)
+                                    popup.menu.add("مسدودکردن کاربر")
+                                    popup.menu.add("گزارش تخلف")
+                                    popup.setOnMenuItemClickListener { item ->
+                                        when (item.title.toString()) {
+                                            "مسدودکردن کاربر" -> android.app.AlertDialog.Builder(this@ZxergramNativeHostActivity)
+                                                .setTitle("مسدودکردن ${user.displayName}")
+                                                .setMessage("این کاربر دیگر نمی‌تواند در گفتگوی مستقیم به تو پیام بدهد.")
+                                                .setNegativeButton("انصراف", null)
+                                                .setPositiveButton("مسدودکردن") { _, _ ->
+                                                    worker.execute {
+                                                        runCatching { moderationGateway.block(sessions.validAccessToken() ?: error("نشست معتبر نیست"), user.id) }
+                                                            .onSuccess { main.post { android.widget.Toast.makeText(this@ZxergramNativeHostActivity, "کاربر مسدود شد", android.widget.Toast.LENGTH_SHORT).show() } }
+                                                            .onFailure { error -> main.post { showMessage("خطا", error.message ?: "مسدودسازی ناموفق بود") } }
+                                                    }
+                                                }.show()
+                                            "گزارش تخلف" -> {
+                                                val reasons = arrayOf("هرزنامه", "مزاحمت", "جعل هویت", "کلاهبرداری", "سایر")
+                                                val values = arrayOf("spam", "harassment", "impersonation", "scam", "other")
+                                                android.app.AlertDialog.Builder(this@ZxergramNativeHostActivity)
+                                                    .setTitle("گزارش ${user.displayName}")
+                                                    .setItems(reasons) { _, which ->
+                                                        worker.execute {
+                                                            runCatching {
+                                                                moderationGateway.report(sessions.validAccessToken() ?: error("نشست معتبر نیست"), user.id, values[which])
+                                                            }.onSuccess { main.post { android.widget.Toast.makeText(this@ZxergramNativeHostActivity, "گزارش برای بررسی ارسال شد", android.widget.Toast.LENGTH_SHORT).show() } }
+                                                                .onFailure { error -> main.post { showMessage("خطا", error.message ?: "ارسال گزارش ناموفق بود") } }
+                                                        }
+                                                    }.show()
+                                            }
+                                        }
+                                        true
+                                    }
+                                    popup.show()
+                                    true
+                                }
                             }
                             results.addView(check, matchWrap(bottom = 4, height = 54))
                         }
@@ -2165,6 +2205,7 @@ worker.execute {
                             }
                         }, matchWrap(height = 50))
                         root.addView(action("مدیریت نشست‌های فعال") { showSessions() }, matchWrap(height = dp(50), top = 8))
+                        root.addView(action("کاربران مسدودشده") { showBlockedUsers() }, matchWrap(height = dp(50), top = 8))
                         setContentView(root)
                     }
                 }
@@ -2251,6 +2292,46 @@ worker.execute {
                     }
                 }
             }
+        }
+    }
+
+    private fun showBlockedUsers() {
+        val generation = ++auxiliaryScreenGeneration
+        root = baseRoot()
+        root.addView(telegramActionBar("کاربران مسدودشده", ::showProfile), matchWrap(height = dp(56), bottom = 10))
+        root.addView(label("درخواست‌های پیام مستقیم این کاربران مسدود است.", 12f, false, MUTED), matchWrap(bottom = 10))
+        root.addView(label("در حال دریافت فهرست…", 13f, false, MUTED), matchWrap())
+        setContentView(root)
+        worker.execute {
+            runCatching { moderationGateway.blockedUsers(sessions.validAccessToken() ?: error("نشست معتبر نیست")) }
+                .onSuccess { users ->
+                    main.post {
+                        if (generation != auxiliaryScreenGeneration || isFinishing || isDestroyed) return@post
+                        root = baseRoot()
+                        root.addView(telegramActionBar("کاربران مسدودشده", ::showProfile), matchWrap(height = dp(56), bottom = 10))
+                        if (users.isEmpty()) root.addView(label("فهرست مسدودی خالی است.", 14f, false, MUTED), matchWrap())
+                        users.forEach { user ->
+                            val card = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                gravity = Gravity.CENTER_VERTICAL
+                                background = rounded(CARD, 14)
+                                setPadding(dp(12), dp(8), dp(12), dp(8))
+                            }
+                            val name = user.displayName.ifBlank { "کاربر ZXERGRAM" } + user.username.takeIf { it.isNotBlank() }?.let { "  @$it" }.orEmpty()
+                            card.addView(label(name, 13f, true), LinearLayout.LayoutParams(0, -2, 1f))
+                            card.addView(action("رفع مسدودی") {
+                                worker.execute {
+                                    runCatching { moderationGateway.unblock(sessions.validAccessToken() ?: error("نشست معتبر نیست"), user.id) }
+                                        .onSuccess { main.post { if (generation == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) showBlockedUsers() } }
+                                        .onFailure { error -> main.post { showMessage("خطا", error.message ?: "رفع مسدودی ناموفق بود") } }
+                                }
+                            }, matchWrap(height = dp(42)))
+                            root.addView(card, matchWrap(bottom = 8))
+                        }
+                        setContentView(root)
+                    }
+                }
+                .onFailure { error -> main.post { if (generation == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) showMessage("خطا", error.message ?: "دریافت فهرست ناموفق بود") } }
         }
     }
 
