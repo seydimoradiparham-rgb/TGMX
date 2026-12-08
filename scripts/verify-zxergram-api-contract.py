@@ -240,6 +240,7 @@ for method, route in [
     ("PATCH", "/v1/admin/stars/packages/:id"),
     ("GET", "/v1/admin/premium/plans"),
     ("PATCH", "/v1/admin/premium/plans/:id"),
+    ("GET", "/v1/admin/audit-events"),
 ]:
     pattern = rf'app\.{method.lower()}(?:<.*?>)?\s*\(\s*["\']{re.escape(route)}["\']'
     if not re.search(pattern, wallet, re.DOTALL):
@@ -306,6 +307,9 @@ for fragment in [
     '"/v1/admin/premium/plans/"+p.id',
     "loadPremiumPlans()",
     '"/v1/me/stars/packages"',
+    '"/v1/admin/audit-events?limit=50"',
+    'id="auditList"',
+    'id="loadAuditBtn"',
 ]:
     if fragment not in admin_panel:
         fail(f"Admin Stars package management UI missing: {fragment}")
