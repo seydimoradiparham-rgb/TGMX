@@ -103,6 +103,7 @@ server_fields = [
     r"forwarded_from_message_id",
     r"read_by_count",
     r"unread_count",
+    r"is_blocked",
     r"contentType",
     r"sizeBytes",
     r"markedRead",
@@ -392,6 +393,8 @@ for fragment in [
     "ZxergramModerationGateway",
     "showBlockedUsers()",
     "کاربران مسدودشده",
+    "conversation.isBlocked",
+    "گفتگوی مستقیم مسدود شده",
     "مسدودکردن کاربر",
     "گزارش تخلف",
 ]:
