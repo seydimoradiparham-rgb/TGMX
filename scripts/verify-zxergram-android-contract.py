@@ -165,6 +165,10 @@ def main() -> int:
             "message.readByCount > 0" in host,
             "Conversation read events must refresh message receipt counts and render outgoing delivery ticks")
 
+    require("auxiliaryScreenGeneration" in host and
+            "screenGeneration != auxiliaryScreenGeneration" in host and
+            "auxiliaryScreenGeneration++" in host,
+            "Profile, events and notification responses must not overwrite a newer screen")
     require("inboxLoadGeneration" in host and
             "val loadGeneration = ++inboxLoadGeneration" in host and
             "loadGeneration != inboxLoadGeneration" in host and
