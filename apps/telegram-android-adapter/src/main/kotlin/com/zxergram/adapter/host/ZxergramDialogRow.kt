@@ -21,7 +21,8 @@ internal class ZxergramDialogRow(
     preview: String,
     stableId: String,
     lastMessageAt: String? = null,
-    unreadCount: Int = 0
+    unreadCount: Int = 0,
+    blocked: Boolean = false
 ) : LinearLayout(context) {
 
     init {
@@ -90,9 +91,9 @@ internal class ZxergramDialogRow(
         })
 
         val message = TextView(context).apply {
-            text = preview.ifBlank { "شروع گفتگو" }
+            text = if (blocked) "گفتگوی مستقیم مسدود شده" else preview.ifBlank { "شروع گفتگو" }
             textSize = 14f
-            setTextColor(0xFF9AA4B2.toInt())
+            setTextColor(if (blocked) 0xFFFF7777.toInt() else 0xFF9AA4B2.toInt())
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
