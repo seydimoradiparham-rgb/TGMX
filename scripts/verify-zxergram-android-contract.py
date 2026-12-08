@@ -195,6 +195,11 @@ def main() -> int:
             'username_already_taken' in profile_api and
             'app.register(profileRoutes, { pool, authenticate });' in api,
             "Profile API must be registered with self-edit and public profile routes")
+    require("fun forwardMessage(" in messaging and
+            '"/v1/conversations/$destinationConversationId/forward"' in messaging and
+            'menu.menu.add(0, 5, 2, "فوروارد")' in host and
+            "gateway.forwardMessage(" in host,
+            "Native chat must forward a visible message into another ZXERGRAM conversation")
     require('menu.addItem(5, "حساب کاربری")' in host and "showProfile()" in host and
             "profileGateway.get(" in host and "profileGateway.update(" in host,
             "Native inbox must expose a working ZXERGRAM account profile screen")
