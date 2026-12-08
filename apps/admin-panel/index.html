@@ -236,7 +236,7 @@ $("createPremiumPlanBtn").onclick=async()=>{try{
  if(!payload.code||!payload.title||!Number.isSafeInteger(payload.durationDays)||payload.durationDays<1||!Number.isSafeInteger(payload.priceMinor)||payload.priceMinor<0)throw new Error("اطلاعات طرح را کامل و معتبر وارد کن.");
  await call("/v1/admin/premium/plans",{method:"POST",body:JSON.stringify(payload)});
  $("premiumPlanStatus").textContent="طرح Premium ایجاد شد.";
- $("premiumPlanCode").value="";$("premiumPlanTitle").value="";$("premiumPlanDays").value="";$("premiumPlanPrice").value="";$("premiumPlanFeatures").value="";
+ $("premiumPlanCode").value="";$("premiumPlanTitle").value="";$("premiumPlanDays").value="";$("premiumPlanPrice").value="";$("premiumPlanFeatures").value="";loadPremiumPlans();
 }catch(e){$("premiumPlanStatus").textContent=e.message}};
 $("createEventBtn").onclick=async()=>{try{await call("/v1/admin/events",{method:"POST",body:JSON.stringify({title:$("eventTitle").value.trim(),body:$("eventBody").value.trim(),startsAt:$("eventStarts").value.trim()})});$("eventStatus").textContent="رویداد منتشر شد."}catch(e){$("eventStatus").textContent=e.message}};
 $("officialBtn").onclick=async()=>{if(!ownerOnly()){ $("officialStatus").textContent="فقط مالک مجاز است.";return}try{await call("/v1/owner/channels/"+$("officialChannelId").value.trim()+"/official",{method:"POST",body:"{}"});$("officialStatus").textContent="کانال رسمی تنظیم شد."}catch(e){$("officialStatus").textContent=e.message}};
