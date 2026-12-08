@@ -1706,6 +1706,14 @@ worker.execute {
                     if (screenGeneration != auxiliaryScreenGeneration || isFinishing || isDestroyed) return@post
                     root = baseRoot()
                     root.addView(telegramActionBar("کیف پول و امکانات", ::showInbox), matchWrap(height = dp(56), bottom = 10))
+                    val content = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutDirection = View.LAYOUT_DIRECTION_RTL
+                        setPadding(0, 0, 0, dp(12))
+                    }
+                    val scroll = ScrollView(this).apply { isFillViewport = true }
+                    scroll.addView(content)
+                    root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
                     val starsCard = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(14), dp(12), dp(14), dp(12))
@@ -1714,7 +1722,7 @@ worker.execute {
                     starsCard.addView(label("⭐ موجودی استارز", 14f, true, MUTED), matchWrap(bottom = 4))
                     starsCard.addView(label(wallet.starBalance(), 26f, true, Color.WHITE), matchWrap(bottom = 4))
                     starsCard.addView(label("واحد اختصاصی: TGMX_STARS", 11f, false, MUTED), matchWrap())
-                    root.addView(starsCard, matchWrap(bottom = 10))
+                    content.addView(starsCard, matchWrap(bottom = 10))
 
                     val premiumCard = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
@@ -1726,27 +1734,27 @@ worker.execute {
                     wallet.premiumExpiry().takeIf { it.isNotBlank() }?.let {
                         premiumCard.addView(label(it, 12f, false, MUTED), matchWrap())
                     }
-                    root.addView(premiumCard, matchWrap(bottom = 10))
+                    content.addView(premiumCard, matchWrap(bottom = 10))
 
-                    root.addView(label("🎁 هدایا", 16f, true), matchWrap(bottom = 5))
+                    content.addView(label("🎁 هدایا", 16f, true), matchWrap(bottom = 5))
                     val gifts = wallet.giftItems()
-                    if (gifts.isEmpty()) root.addView(label("هدیه فعالی در حساب شما نیست.", 12f, false, MUTED), matchWrap(bottom = 10))
-                    else gifts.forEach { root.addView(label(it, 13f, false), matchWrap(bottom = 4)) }
+                    if (gifts.isEmpty()) content.addView(label("هدیه فعالی در حساب شما نیست.", 12f, false, MUTED), matchWrap(bottom = 10))
+                    else gifts.forEach { content.addView(label(it, 13f, false), matchWrap(bottom = 4)) }
 
-                    root.addView(label("💎 طرح‌های پرمیوم", 16f, true), matchWrap(top = 8, bottom = 5))
+                    content.addView(label("💎 طرح‌های پرمیوم", 16f, true), matchWrap(top = 8, bottom = 5))
                     val plans = wallet.planItems()
-                    if (plans.isEmpty()) root.addView(label("در حال حاضر طرح فعالی منتشر نشده است.", 12f, false, MUTED), matchWrap(bottom = 8))
+                    if (plans.isEmpty()) content.addView(label("در حال حاضر طرح فعالی منتشر نشده است.", 12f, false, MUTED), matchWrap(bottom = 8))
                     else plans.forEach { plan ->
-                        root.addView(label(plan, 13f, false, MUTED), matchWrap(bottom = 8))
+                        content.addView(label(plan, 13f, false, MUTED), matchWrap(bottom = 8))
                     }
 
-                    root.addView(label("تراکنش‌های اخیر استارز", 16f, true), matchWrap(top = 8, bottom = 5))
+                    content.addView(label("تراکنش‌های اخیر استارز", 16f, true), matchWrap(top = 8, bottom = 5))
                     val transactions = wallet.recentTransactions()
-                    if (transactions.isEmpty()) root.addView(label("هنوز تراکنشی ثبت نشده است.", 12f, false, MUTED), matchWrap())
+                    if (transactions.isEmpty()) content.addView(label("هنوز تراکنشی ثبت نشده است.", 12f, false, MUTED), matchWrap())
                     else transactions.forEach { transaction ->
-                        root.addView(label(transaction, 12f, false, MUTED), matchWrap(bottom = 5))
+                        content.addView(label(transaction, 12f, false, MUTED), matchWrap(bottom = 5))
                     }
-                    root.addView(label("خرید و انتقال وجه هنوز از این صفحه فعال نیست؛ این بخش فقط اطلاعات ثبت‌شدهٔ حساب را نمایش می‌دهد.", 11f, false, MUTED), matchWrap(top = 12))
+                    content.addView(label("خرید و انتقال وجه هنوز از این صفحه فعال نیست؛ این بخش فقط اطلاعات ثبت‌شدهٔ حساب را نمایش می‌دهد.", 11f, false, MUTED), matchWrap(top = 12))
                     setContentView(root)
                 }
             }.onFailure { error ->
