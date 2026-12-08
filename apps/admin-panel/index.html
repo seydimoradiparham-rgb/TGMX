@@ -37,6 +37,13 @@ button{border:0;border-radius:11px;background:var(--teal);color:#06201d;font-wei
 <label>جست‌وجوی کاربر</label><input id="userQuery" placeholder="شماره یا نام نمایشی">
 <button id="searchUsersBtn">جست‌وجو</button><div id="userResults"></div><div id="usersStatus" class="status"></div>
 </article>
+<article class="card"><h2>مدیریت بسته‌های Stars</h2><p class="hint">بسته‌ها و قیمت نمایشی USD را تعریف کن. هیچ درگاه پرداختی فعال نیست؛ اعطای فوری فقط برای مالک و ادمین انجام می‌شود.</p>
+<label>کد یکتا</label><input id="starsPackageCode" maxlength="48" placeholder="stars_100">
+<label>عنوان بسته</label><input id="starsPackageTitle" maxlength="80" placeholder="بسته ۱۰۰ ستاره">
+<label>مقدار Stars</label><input id="starsPackageAmount" type="number" min="1" max="1000000000" step="1">
+<label>قیمت نمایشی (سنت USD)</label><input id="starsPackagePrice" type="number" min="0" max="1000000000" step="1" placeholder="مثلاً 299">
+<button id="createStarsPackageBtn">ایجاد بسته</button><div id="starsPackageStatus" class="status"></div><div id="starsPackageList"></div>
+</article>
 <article class="card"><h2>ساخت رویداد و یادآور</h2><p class="hint">رویداد در اپ نمایش داده می‌شود و برای کاربران اعلان داخل برنامه ثبت می‌شود.</p>
 <label>عنوان رویداد</label><input id="eventTitle" maxlength="100">
 <label>توضیحات</label><input id="eventBody" maxlength="2000">
@@ -77,7 +84,7 @@ async function call(path,options={}){
  return data;
 }
 
-function showDashboard(){ $("login").classList.toggle("hidden",!!token);$("dashboard").classList.toggle("hidden",!token)}
+function showDashboard(){ $("login").classList.toggle("hidden",!!token);$("dashboard").classList.toggle("hidden",!token);if(token)loadStarsPackages()}
 $("loginBtn").onclick=async()=>{base=$("api").value.trim().replace(/\/$/,"");$("loginStatus").textContent="در حال ورود...";try{const d=await call("/v1/auth/login",{method:"POST",body:JSON.stringify({phone:$("adminPhone").value.trim(),password:$("adminPassword").value})});if(!["admin","owner"].includes(d.user?.role))throw new Error("این حساب دسترسی مدیر ندارد.");currentRole=d.user.role;token=d.accessToken;refreshToken=d.refreshToken||"";sessionStorage.setItem("tgmx_admin_token",token);sessionStorage.setItem("tgmx_admin_refresh",refreshToken);sessionStorage.setItem("tgmx_admin_api",base);showDashboard();$("loginStatus").textContent=""}catch(e){$("loginStatus").textContent=e.message}};
 $("createBtn").onclick=async()=>{
  $("createStatus").textContent="در حال ساخت حساب و ثبت کد...";
@@ -158,6 +165,23 @@ async function findUsers(){
  }catch(e){$("usersStatus").textContent=e.message}
 }
 $("searchUsersBtn").onclick=findUsers;
+$("createStarsPackageBtn").onclick=async()=>{try{
+ const payload={code:$("starsPackageCode").value.trim(),title:$("starsPackageTitle").value.trim(),amount:Number($("starsPackageAmount").value),priceMinor:Number($("starsPackagePrice").value)};
+ if(!payload.code||!payload.title||!Number.isSafeInteger(payload.amount)||payload.amount<1||!Number.isSafeInteger(payload.priceMinor)||payload.priceMinor<0)throw new Error("اطلاعات بسته را کامل و معتبر وارد کن.");
+ await call("/v1/admin/stars/packages",{method:"POST",body:JSON.stringify(payload)});
+ $("starsPackageStatus").textContent="بسته ایجاد شد.";
+ $("starsPackageCode").value="";$("starsPackageTitle").value="";$("starsPackageAmount").value="";$("starsPackagePrice").value="";
+ loadStarsPackages();
+}catch(e){$("starsPackageStatus").textContent=e.message}};
+async function loadStarsPackages(){try{
+ const d=await call("/v1/me/stars/packages");
+ $("starsPackageList").replaceChildren();
+ for(const p of d.packages||[]){
+  const row=document.createElement("div");row.className="request";
+  const label=document.createElement("span");label.textContent=p.title+" · "+p.amount+" ⭐ · $"+(Number(p.price_minor)/100).toFixed(2)+" USD";
+  row.append(label);$("starsPackageList").append(row);
+ }
+}catch(e){$("starsPackageStatus").textContent=e.message}}
 $("createEventBtn").onclick=async()=>{try{await call("/v1/admin/events",{method:"POST",body:JSON.stringify({title:$("eventTitle").value.trim(),body:$("eventBody").value.trim(),startsAt:$("eventStarts").value.trim()})});$("eventStatus").textContent="رویداد منتشر شد."}catch(e){$("eventStatus").textContent=e.message}};
 $("officialBtn").onclick=async()=>{if(!ownerOnly()){ $("officialStatus").textContent="فقط مالک مجاز است.";return}try{await call("/v1/owner/channels/"+$("officialChannelId").value.trim()+"/official",{method:"POST",body:"{}"});$("officialStatus").textContent="کانال رسمی تنظیم شد."}catch(e){$("officialStatus").textContent=e.message}};
 $("assignUsernameBtn").onclick=async()=>{if(!ownerOnly()){ $("usernameStatus").textContent="فقط مالک مجاز است.";return}try{await call("/v1/owner/usernames/assign",{method:"POST",body:JSON.stringify({username:$("reservedUsername").value.trim(),userId:$("reservedUserId").value.trim()})});$("usernameStatus").textContent="شناسه اختصاص داده شد."}catch(e){$("usernameStatus").textContent=e.message}};
