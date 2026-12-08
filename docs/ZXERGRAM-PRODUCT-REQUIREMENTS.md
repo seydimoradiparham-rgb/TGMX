@@ -199,6 +199,9 @@ Implementation status: the current wallet gateway is read-only and the existing 
 
 
 ### User safety and moderation
+- The inbox API now returns `is_blocked` for direct conversations; the Android conversation list marks those rows so users can distinguish blocked threads. Group conversations are not marked blocked by this direct-message status.
+
+
 
 - Users can block and unblock accounts, report spam/harassment/impersonation/scams, and review their blocked-user list in the Android client.
 - Direct-message creation and message, forward and sticker sends are rejected when either participant has blocked the other. Group conversations are not globally affected by a direct-message block. New direct calls are also rejected when either participant has blocked the other.
