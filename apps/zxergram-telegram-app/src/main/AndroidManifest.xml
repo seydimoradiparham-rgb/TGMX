@@ -22,12 +22,19 @@
 
         <activity
             android:name="com.zxergram.adapter.host.ZxergramNativeHostActivity"
+            android:exported="false"
+            android:label="ZXERGRAM" />
+
+        <activity-alias
+            android:name=".ZxergramLauncher"
+            android:targetActivity="com.zxergram.adapter.host.ZxergramNativeHostActivity"
             android:exported="true"
+            android:icon="@drawable/ic_zxergram"
             android:label="ZXERGRAM">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
     </application>
 </manifest>
