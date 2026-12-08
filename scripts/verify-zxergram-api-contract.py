@@ -87,7 +87,7 @@ gateway_fields = [
     '"/v1/conversations"',
     '"/v1/conversations/$conversationId/messages',
     '"/v1/conversations/$conversationId/stickers',
-    '"/v1/conversations/$sourceConversationId/forward',
+    '"/v1/conversations/$destinationConversationId/forward',
     '"/v1/conversations/$conversationId/pin',
     '"/v1/conversations/$conversationId/pin/$messageId',
     "fun pinnedMessage(",
