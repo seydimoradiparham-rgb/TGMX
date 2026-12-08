@@ -110,6 +110,18 @@ export const callRoutes: FastifyPluginAsync<CallOptions> = async (app, { pool, a
         await client.query("ROLLBACK");
         return reply.code(404).send({ error: "call_not_found" });
       }
+      const blocked = await client.query(
+        `SELECT 1 FROM conversations c
+         JOIN conversation_members peer ON peer.conversation_id = c.id AND peer.user_id <> $2
+         JOIN user_blocks b ON (b.blocker_id = $2 AND b.blocked_id = peer.user_id)
+           OR (b.blocker_id = peer.user_id AND b.blocked_id = $2)
+         WHERE c.id = $1 AND c.kind = 'direct' LIMIT 1`,
+        [item.conversation_id, request.user.sub]
+      );
+      if (blocked.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(403).send({ error: "direct_calls_unavailable" });
+      }
       if (item.state !== "ringing") {
         await client.query("ROLLBACK");
         return reply.code(409).send({ error: "call_not_ringing" });
@@ -173,11 +185,22 @@ export const callRoutes: FastifyPluginAsync<CallOptions> = async (app, { pool, a
       } } }
     },
     async (request, reply) => {
-      const call = await pool.query<{ state: string }>(
-        "SELECT cs.state FROM call_sessions cs JOIN call_participants cp ON cp.call_id = cs.id AND cp.user_id = $2 WHERE cs.id = $1",
+      const call = await pool.query<{ state: string; blocked: boolean }>(
+        `SELECT cs.state,
+                (c.kind = 'direct' AND EXISTS (
+                  SELECT 1 FROM conversation_members peer
+                  JOIN user_blocks b ON (b.blocker_id = $2 AND b.blocked_id = peer.user_id)
+                    OR (b.blocker_id = peer.user_id AND b.blocked_id = $2)
+                  WHERE peer.conversation_id = c.id AND peer.user_id <> $2
+                )) AS blocked
+         FROM call_sessions cs
+         JOIN call_participants cp ON cp.call_id = cs.id AND cp.user_id = $2
+         JOIN conversations c ON c.id = cs.conversation_id
+         WHERE cs.id = $1`,
         [request.params.id, request.user.sub]
       );
       if (!call.rowCount || call.rows[0]!.state !== "active") return reply.code(404).send({ error: "active_call_not_found" });
+      if (call.rows[0]!.blocked) return reply.code(403).send({ error: "direct_calls_unavailable" });
       const recipients = await pool.query<{ user_id: string }>(
         "SELECT user_id FROM call_participants WHERE call_id = $1 AND user_id <> $2 AND left_at IS NULL",
         [request.params.id, request.user.sub]
