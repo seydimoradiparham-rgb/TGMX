@@ -198,6 +198,13 @@ Implementation status: the current wallet gateway is read-only and the existing 
 - Ordinary members are rejected with HTTP 403 by both purchase endpoints, even if they construct requests manually.
 
 
+### Account security: active sessions
+
+- The API now lists a user's active refresh sessions with device/user-agent, IP address, creation and expiry metadata.
+- A user can revoke one session or revoke all refresh sessions; access remains protected by the normal short-lived access-token lifetime.
+- The Android profile screen now links to session management, shows the registered devices, and offers a confirmed sign-out-all action.
+- This has static contract coverage but has not yet been validated against a running database or Android build.
+
 ### Admin catalog controls and audit viewer
 
 - Admins/owners can list every Stars package and Premium plan, edit display title/amount/duration/USD price, and activate or deactivate entries without deleting historical records.
