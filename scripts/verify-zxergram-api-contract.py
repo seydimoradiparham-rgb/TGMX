@@ -301,6 +301,8 @@ for fragment in [
     '"/v1/me/premium/purchase"',
     "fun canPurchase(): Boolean = access.optString(",
     'starPackages = get("/v1/me/stars/packages", accessToken)',
+    "val starPackages: JSONObject",
+    "fun purchaseStars(accessToken: String, packageId: String, idempotencyKey: String)",
     'put("packageId", packageId)',
 ]:
     if fragment not in wallet_gateway:
