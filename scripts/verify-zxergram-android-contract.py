@@ -421,6 +421,13 @@ def main() -> int:
     require("mediaGateway.upload(" in host and "mediaGateway.attachToMessage(" in host and
             "mediaGateway.downloadUrl(" in host,
             "Private attachment upload, attach, and download flows must be wired")
+    require("fun uploadFile(" in media and "mimeType.toMediaType()" in media and
+            '"audio/mp4"' in media and "mediaGateway.uploadFile(" in host and
+            "MediaRecorder.AudioSource.MIC" in host and
+            "requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO)" in host and
+            "VOICE_PERMISSION_REQUEST" in host and
+            "voiceRecordingFile?.delete()" in host,
+            "In-chat voice messages must record locally, request microphone permission, and upload via private HTTPS media intents")
     sticker_routes = [
         "/v1/sticker-packs",
         "/v1/me/sticker-packs",
