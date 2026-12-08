@@ -174,6 +174,12 @@ def main() -> int:
             "خوانده‌شدن همه اعلان‌ها" in host,
             "Notification inbox must support account-scoped mark-all-read")
 
+    require("private fun showNewConversation()" in host and
+            "val screenGeneration = ++auxiliaryScreenGeneration" in host and
+            "screenGeneration != auxiliaryScreenGeneration" in host and
+            "openChat(created.id, selectedName)" in host,
+            "New-chat search and create callbacks must be scoped to the current screen generation")
+
     require("auxiliaryScreenGeneration" in host and
             "screenGeneration != auxiliaryScreenGeneration" in host and
             "auxiliaryScreenGeneration++" in host,
