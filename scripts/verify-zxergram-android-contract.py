@@ -141,6 +141,10 @@ def main() -> int:
             '["typing.start", "typing.stop"]' in api,
             "Incoming typing events must display and clear the native typing indicator")
 
+    require(host.count("override fun onDestroy()") == 1 and
+            "main.removeCallbacks(typingStopRunnable)" in host,
+            "Typing and realtime callbacks must share one correctly merged Activity lifecycle cleanup")
+
     require("inboxLoadGeneration" in host and
             "val loadGeneration = ++inboxLoadGeneration" in host and
             "loadGeneration != inboxLoadGeneration" in host and
