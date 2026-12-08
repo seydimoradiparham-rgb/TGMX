@@ -1195,6 +1195,15 @@ app.get("/v1/realtime", { preHandler: authenticate, websocket: true }, (socket, 
       if (!["typing.start", "typing.stop"].includes(event.type ?? "") || !event.conversationId) return;
       void (async () => {
         if (!await assertConversationMember(event.conversationId!, userId)) return;
+        const blockedDirect = await pool.query(
+          `SELECT 1 FROM conversations c
+           JOIN conversation_members peer ON peer.conversation_id = c.id AND peer.user_id <> $2
+           JOIN user_blocks b ON (b.blocker_id = $2 AND b.blocked_id = peer.user_id)
+             OR (b.blocker_id = peer.user_id AND b.blocked_id = $2)
+           WHERE c.id = $1 AND c.kind = 'direct' LIMIT 1`,
+          [event.conversationId, userId]
+        );
+        if (blockedDirect.rowCount) return;
         const recipients = await pool.query<{ user_id: string }>(
           "SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2",
           [event.conversationId, userId]
