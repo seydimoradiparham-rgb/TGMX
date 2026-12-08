@@ -196,3 +196,12 @@ Implementation status: the current wallet gateway is read-only and the existing 
 - Premium grants validate an active plan, serialize against concurrent account requests, reject an already-active subscription, persist an idempotency record and audit event.
 - Added Android wallet gateway methods for these endpoints and server-derived role lookup. The native wallet screen still needs its purchase buttons wired to these methods; do not claim the end-to-end UI is finished until that integration and build/runtime checks pass.
 - Ordinary members are rejected with HTTP 403 by both purchase endpoints, even if they construct requests manually.
+
+
+### Stars catalog and privileged store update (December 2026)
+
+- Stars packages are database-managed with server-side amounts and display-only USD prices.
+- Admin panel creates packages; Android loads the live catalog.
+- Purchase uses package UUID and server-side amount; role checks, ledger/audit and idempotency remain server-enforced.
+- Migrations 024 and 025 are registered in the migration runner.
+- No payment gateway or external checkout exists. CI and live database tests are still unverified.
