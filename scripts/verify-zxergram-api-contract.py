@@ -18,6 +18,8 @@ PROFILE = ROOT / "apps/api/src/routes/profile.ts"
 PLATFORM = ROOT / "apps/api/src/routes/platform.ts"
 WALLET = ROOT / "apps/api/src/routes/wallet.ts"
 WALLET_MIGRATION = ROOT / "apps/api/db/migrations/025_stars_store_catalog.sql"
+SESSION_GATEWAY = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/auth/ZxergramSessionManagementGateway.kt"
+SESSION_HOST = NATIVE_HOST
 MIGRATOR = ROOT / "apps/api/src/scripts/migrate.ts"
 WALLET_GATEWAY = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/wallet/ZxergramWalletGateway.kt"
 NATIVE_HOST = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/host/ZxergramNativeHostActivity.kt"
@@ -36,6 +38,7 @@ profile = PROFILE.read_text(encoding="utf-8")
 platform = PLATFORM.read_text(encoding="utf-8")
 wallet = WALLET.read_text(encoding="utf-8")
 wallet_migration = WALLET_MIGRATION.read_text(encoding="utf-8")
+session_gateway = SESSION_GATEWAY.read_text(encoding="utf-8")
 migrator = MIGRATOR.read_text(encoding="utf-8")
 wallet_gateway = WALLET_GATEWAY.read_text(encoding="utf-8")
 native_host = NATIVE_HOST.read_text(encoding="utf-8")
@@ -283,6 +286,31 @@ for fragment in [
 ]:
     if fragment not in wallet_gateway:
         fail(f"Android wallet gateway contract missing: {fragment}")
+for method, route in [
+    ("GET", "/v1/me/sessions"),
+    ("DELETE", "/v1/me/sessions/:id"),
+    ("POST", "/v1/me/sessions/revoke-all"),
+]:
+    pattern = rf'app\\.{method.lower()}(?:<.*?>)?\\s*\\(\\s*["\\']{re.escape(route)}["\\']'
+    if not re.search(pattern, server, re.DOTALL):
+        fail(f"Session management API route missing: {method} {route}")
+for fragment in [
+    '"/v1/me/sessions"',
+    '"/v1/me/sessions/$sessionId"',
+    '"/v1/me/sessions/revoke-all"',
+    "fun revokeAll(",
+]:
+    if fragment not in session_gateway:
+        fail(f"Session management Android gateway missing: {fragment}")
+for fragment in [
+    "ZxergramSessionManagementGateway",
+    'action("مدیریت نشست‌های فعال")',
+    'action("خروج از همهٔ دستگاه‌ها")',
+    "sessionManagementGateway.revokeAll(",
+]:
+    if fragment not in native_host:
+        fail(f"Session management native UI missing: {fragment}")
+
 for fragment in [
     "wallet.canPurchase()",
     "walletGateway.purchaseStars(",
