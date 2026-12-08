@@ -17,6 +17,7 @@ STICKERS = ROOT / "apps/api/src/routes/stickers.ts"
 PROFILE = ROOT / "apps/api/src/routes/profile.ts"
 PLATFORM = ROOT / "apps/api/src/routes/platform.ts"
 WALLET = ROOT / "apps/api/src/routes/wallet.ts"
+WALLET_MIGRATION = ROOT / "apps/api/db/migrations/025_stars_store_catalog.sql"
 WALLET_GATEWAY = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/wallet/ZxergramWalletGateway.kt"
 NATIVE_HOST = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/host/ZxergramNativeHostActivity.kt"
 ADMIN_PANEL = ROOT / "apps/admin-panel/index.html"
@@ -33,6 +34,7 @@ stickers = STICKERS.read_text(encoding="utf-8")
 profile = PROFILE.read_text(encoding="utf-8")
 platform = PLATFORM.read_text(encoding="utf-8")
 wallet = WALLET.read_text(encoding="utf-8")
+wallet_migration = WALLET_MIGRATION.read_text(encoding="utf-8")
 wallet_gateway = WALLET_GATEWAY.read_text(encoding="utf-8")
 native_host = NATIVE_HOST.read_text(encoding="utf-8")
 admin_panel = ADMIN_PANEL.read_text(encoding="utf-8")
@@ -241,15 +243,29 @@ for fragment in [
     "idempotency_key",
     "stars.privileged_purchase_granted",
     "premium.privileged_purchase_granted",
+    "/v1/me/stars/packages",
+    "/v1/admin/stars/packages",
+    "request.body.packageId",
+    "stars_packages",
     "FOR UPDATE",
 ]:
     if fragment not in wallet:
         fail(f"Privileged store authorization/idempotency missing: {fragment}")
 for fragment in [
+    "CREATE TABLE IF NOT EXISTS stars_packages",
+    "price_minor BIGINT NOT NULL",
+    "currency CHAR(3) NOT NULL DEFAULT 'USD'",
+]:
+    if fragment not in wallet_migration:
+        fail(f"Stars package catalog migration missing: {fragment}")
+for fragment in [
     '"/v1/me/access"',
+    '"/v1/me/stars/packages"',
     '"/v1/me/stars/purchase"',
     '"/v1/me/premium/purchase"',
     "fun canPurchase(): Boolean = access.optString(",
+    'starPackages = get("/v1/me/stars/packages", accessToken)',
+    'put("packageId", packageId)',
 ]:
     if fragment not in wallet_gateway:
         fail(f"Android wallet gateway contract missing: {fragment}")
