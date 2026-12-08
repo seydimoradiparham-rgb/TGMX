@@ -73,6 +73,40 @@ class ZxergramWalletGateway(private val baseUrl: String) {
         }
     }
 
+    /** Server grants internal Stars immediately, but only for server-verified owner/admin roles. */
+    fun purchaseStars(accessToken: String, amount: Long, idempotencyKey: String): JSONObject {
+        require(amount in 1..1_000_000_000L && UUID_PATTERN.matches(idempotencyKey))
+        return post("/v1/me/stars/purchase", accessToken,
+            JSONObject().put("amount", amount).put("idempotencyKey", idempotencyKey))
+    }
+
+    /** Activates a configured Premium plan immediately for server-verified owner/admin roles. */
+    fun purchasePremium(accessToken: String, planId: String, idempotencyKey: String): JSONObject {
+        require(UUID_PATTERN.matches(planId) && UUID_PATTERN.matches(idempotencyKey))
+        return post("/v1/me/premium/purchase", accessToken,
+            JSONObject().put("planId", planId).put("idempotencyKey", idempotencyKey))
+    }
+
+    private fun post(path: String, token: String, payload: JSONObject): JSONObject {
+        val request = Request.Builder()
+            .url(baseUrl.trimEnd('/') + path)
+            .header("Accept", "application/json")
+            .header("Cache-Control", "no-store")
+            .header("Authorization", "Bearer $token")
+            .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val error = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
+                    .ifBlank { "عملیات فروشگاه ناموفق بود (${response.code})" }
+                throw IOException(error)
+            }
+            return try { JSONObject(raw) }
+            catch (_: Exception) { throw IOException("پاسخ فروشگاه ZXERGRAM نامعتبر است") }
+        }
+    }
+
     private fun get(path: String, token: String): JSONObject {
         val request = Request.Builder()
             .url(baseUrl.trimEnd('/') + path)
