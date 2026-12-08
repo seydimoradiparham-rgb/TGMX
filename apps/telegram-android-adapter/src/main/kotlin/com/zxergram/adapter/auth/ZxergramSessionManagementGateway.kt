@@ -31,7 +31,8 @@ class ZxergramSessionManagementGateway(private val baseUrl: String) {
                     createdAt = row.optString("createdAt"),
                     expiresAt = row.optString("expiresAt"),
                     userAgent = row.optString("userAgent"),
-                    ipAddress = if (row.isNull("ipAddress")) "" else row.optString("ipAddress")
+                    ipAddress = if (row.isNull("ipAddress")) "" else row.optString("ipAddress"),
+                    isCurrent = row.optBoolean("isCurrent")
                 )
             }
         }
@@ -77,7 +78,8 @@ data class ZxergramDeviceSession(
     val createdAt: String,
     val expiresAt: String,
     val userAgent: String,
-    val ipAddress: String
+    val ipAddress: String,
+    val isCurrent: Boolean
 )
 
 class ZxergramSessionManagementException(val status: Int, override val message: String) : IOException(message)
