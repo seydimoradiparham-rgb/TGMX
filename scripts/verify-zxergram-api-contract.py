@@ -190,6 +190,9 @@ if 'import { profileRoutes } from "./routes/profile.js";' not in server or 'app.
 for fragment in [
     '"/v1/me/notifications"',
     '"/v1/me/notifications/:id/read"',
+    '"/v1/events"',
+    '"/v1/events/:id/reminder"',
+    '"/v1/admin/events"',
 ]:
     if fragment not in platform:
         fail(f"Notification API route missing: {fragment}")
