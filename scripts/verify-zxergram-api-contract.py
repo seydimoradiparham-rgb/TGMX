@@ -168,7 +168,7 @@ for method, route in [
     ("PATCH", "/v1/me/profile"),
     ("GET", "/v1/users/:id"),
 ]:
-    pattern = rf'app\\.{method.lower()}(?:<.*?>)?\\s*\\(\\s*["\\']{re.escape(route)}["\\']'
+    pattern = rf'app\.{method.lower()}(?:<.*?>)?\s*\(\s*["\']{re.escape(route)}["\']'
     if not re.search(pattern, profile, re.DOTALL):
         fail(f"Profile API route missing: {method} {route}")
 for fragment in [
