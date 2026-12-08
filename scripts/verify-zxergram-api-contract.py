@@ -93,6 +93,31 @@ for fragment in gateway_fields:
     if fragment not in gateway:
         fail(f"Expected Android gateway mapping not found: {fragment}")
 
+# Stable history pagination must pair the timestamp with the UUID of the
+# exact oldest item; timestamp-only cursors can skip equal-timestamp rows.
+pagination_contract = [
+    ("API query type", "beforeId?: string"),
+    ("API cursor pairing", "Boolean(before) !== Boolean(beforeId)"),
+    ("SQL composite comparison", "(m.created_at, m.id) < ($2::timestamptz, $3::uuid)"),
+    ("SQL deterministic ordering", "ORDER BY m.created_at DESC, m.id DESC"),
+    ("API chronological page order", "result.rows.reverse()"),
+    ("API has-more signal", "hasMore: result.rowCount === limit"),
+    ("Android cursor UUID validation", "requireUuid(beforeId)"),
+    ("Android beforeId query parameter", 'append("&beforeId=")'),
+]
+for label, fragment in pagination_contract:
+    if fragment not in server and fragment not in gateway:
+        fail(f"Stable message pagination missing: {label}")
+
+host = (ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/host/ZxergramNativeHostActivity.kt").read_text(encoding="utf-8")
+for label, fragment in [
+    ("host timestamp cursor", "before = items.firstOrNull()?.createdAt"),
+    ("host UUID cursor", "adapter.items.firstOrNull()?.id"),
+    ("host cursor gateway call", "gateway.messages("),
+]:
+    if fragment not in host:
+        fail(f"Native message pagination missing: {label}")
+
 # Sticker messages must be authorized against an installed/public/owned ready pack.
 sticker_route = server[server.find('"/v1/conversations/:id/stickers"'):]
 sticker_route = sticker_route[:sticker_route.find("app.patch<")] if "app.patch<" in sticker_route else sticker_route
