@@ -434,7 +434,18 @@ app.get("/v1/conversations", { preHandler: authenticate }, async (request) => {
          (SELECT max(m.created_at) FROM messages m
           WHERE m.conversation_id = c.id AND m.deleted_at IS NULL),
          c.created_at
-       ) AS activity_at
+       ) AS activity_at,
+       (
+         SELECT count(*)::int
+         FROM messages unread
+         WHERE unread.conversation_id = c.id
+           AND unread.sender_id <> $1
+           AND unread.deleted_at IS NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM message_read_receipts rr
+             WHERE rr.message_id = unread.id AND rr.user_id = $1
+           )
+       ) AS unread_count
      FROM conversations c
      JOIN conversation_members mine
        ON mine.conversation_id = c.id AND mine.user_id = $1
