@@ -121,6 +121,12 @@ def main() -> int:
             "renderMessages(conversationId, adapter, list)" in host,
             "Realtime updates must refresh the existing native chat list without rebuilding the composer")
 
+require("inboxLoadGeneration" in host and
+        "val loadGeneration = ++inboxLoadGeneration" in host and
+        "loadGeneration != inboxLoadGeneration" in host and
+        "activeConversationId != null || isFinishing || isDestroyed" in host,
+        "Stale inbox responses must not overwrite a newer navigation or inbox refresh")
+
     require('"/v1/realtime"' in realtime, "Realtime gateway endpoint is missing")
     require("scheduleRealtimeReconnect()" in host and
             "main.postDelayed(realtimeReconnect, delayMs)" in host and
