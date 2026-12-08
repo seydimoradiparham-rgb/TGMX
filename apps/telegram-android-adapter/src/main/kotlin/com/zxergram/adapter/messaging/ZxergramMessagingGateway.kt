@@ -152,6 +152,26 @@ class ZxergramMessagingGateway(
         return message.toMessage()
     }
 
+    fun forwardMessage(
+        accessToken: String,
+        sourceConversationId: String,
+        sourceMessageId: String,
+        destinationConversationId: String
+    ): ZxergramMessage {
+        requireUuid(sourceConversationId)
+        requireUuid(sourceMessageId)
+        requireUuid(destinationConversationId)
+        val message = request(
+            "POST",
+            "/v1/conversations/$destinationConversationId/forward",
+            accessToken,
+            JSONObject()
+                .put("sourceConversationId", sourceConversationId)
+                .put("sourceMessageId", sourceMessageId)
+        ).optJSONObject("message") ?: throw IOException("ZXERGRAM API omitted the forwarded message")
+        return message.toMessage()
+    }
+
     fun editMessage(
         accessToken: String,
         conversationId: String,
