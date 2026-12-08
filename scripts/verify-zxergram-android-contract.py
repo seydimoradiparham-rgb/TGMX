@@ -128,6 +128,18 @@ def main() -> int:
             "Login and messaging gateways must use the configured ZXERGRAM API URL")
     require("org.telegram.ui.ActionBar.ActionBar" in host and "telegramActionBar(" in host,
             "Native host must reuse Telegram Android ActionBar")
+    require('menu.addItem(1, "جست‌وجو")' in host and
+            'menu.addItem(2, "جدید")' in host and
+            'menu.addItem(3, "استیکر")' in host and
+            "applyConversationFilter(" in host and "TextWatcher" in host,
+            "Telegram-native inbox toolbar must expose search/new/stickers and filter ZXERGRAM conversations")
+    require("setBackButtonImage(R.drawable.ic_ab_back)" in host and
+            "telegramActionBar(title) { showInbox() }" in host,
+            "Telegram-native chat toolbar must use the upstream back arrow and return to the inbox")
+    require("lastMessageAt" in dialog_row and "clockText(" in dialog_row,
+            "Telegram-style inbox rows must display the last-message time")
+    require("Regex(\"T(" in host and "footer" in host and "message.createdAt" in host,
+            "Native message bubbles must show their message timestamp")
     require("org.telegram.ui.Components.RecyclerListView" in host and
             "RecyclerListView.SelectionAdapter" in host,
             "Native inbox/chat must use Telegram's native RecyclerListView infrastructure")
