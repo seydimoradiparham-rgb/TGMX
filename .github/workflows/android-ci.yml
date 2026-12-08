@@ -74,11 +74,11 @@ jobs:
         working-directory: vendor/telegram-android
         run: gradle --no-daemon :zxergram-app:assembleDebug
       - name: Verify integrated ZXERGRAM APK
-        run: test -s vendor/telegram-android/apps/zxergram-telegram-app/build/outputs/apk/debug/zxergram-app-debug.apk
+        run: test -s apps/zxergram-telegram-app/build/outputs/apk/debug/app-debug.apk
       - name: Upload integrated ZXERGRAM APK
         uses: actions/upload-artifact@v4
         with:
           name: zxergram-telegram-ui-debug
-          path: vendor/telegram-android/apps/zxergram-telegram-app/build/outputs/apk/debug/*.apk
+          path: apps/zxergram-telegram-app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
