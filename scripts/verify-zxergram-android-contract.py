@@ -20,6 +20,7 @@ AUTH = ADAPTER / "auth/ZxergramAuthGateway.kt"
 MESSAGING = ADAPTER / "messaging/ZxergramMessagingGateway.kt"
 REALTIME = ADAPTER / "messaging/ZxergramRealtimeGateway.kt"
 PROFILE = ADAPTER / "profile/ZxergramProfileGateway.kt"
+PROFILE_API = ROOT / "apps/api/src/routes/profile.ts"
 NOTIFICATIONS = ADAPTER / "notifications/ZxergramNotificationGateway.kt"
 EVENTS = ADAPTER / "events/ZxergramEventGateway.kt"
 STICKERS = ADAPTER / "messaging/ZxergramStickerGateway.kt"
@@ -45,6 +46,7 @@ def main() -> int:
         "messaging gateway": MESSAGING,
         "realtime gateway": REALTIME,
         "profile gateway": PROFILE,
+        "profile API": PROFILE_API,
         "notification gateway": NOTIFICATIONS,
         "events gateway": EVENTS,
         "sticker gateway": STICKERS,
@@ -65,6 +67,7 @@ def main() -> int:
     messaging = MESSAGING.read_text(encoding="utf-8")
     realtime = REALTIME.read_text(encoding="utf-8")
     profile = PROFILE.read_text(encoding="utf-8")
+    profile_api = PROFILE_API.read_text(encoding="utf-8")
     notifications = NOTIFICATIONS.read_text(encoding="utf-8")
     events = EVENTS.read_text(encoding="utf-8")
     stickers = STICKERS.read_text(encoding="utf-8")
@@ -226,8 +229,10 @@ def main() -> int:
     require('menu.addItem(5, "حساب کاربری")' in host and "showProfile()" in host and
             "profileGateway.get(" in host and "profileGateway.update(" in host,
             "Native inbox must expose a working ZXERGRAM account profile screen")
-    for fragment in ('"/v1/me/profile"', '"displayName"', '"username"', "username_already_taken"):
+    for fragment in ('"/v1/me/profile"', '"displayName"', '"username"'):
         require(fragment in profile, f"Profile gateway contract missing: {fragment}")
+    require("username_already_taken" in profile_api,
+            "Profile API must return a conflict for a duplicate username")
     require("org.telegram.ui.ActionBar.ActionBar" in host and "telegramActionBar(" in host,
             "Native host must reuse Telegram Android ActionBar")
     require('menu.addItem(1, "جست‌وجو")' in host and
