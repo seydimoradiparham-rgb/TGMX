@@ -186,3 +186,13 @@ Security and accounting:
 - The owner/admin privilege must come from the authenticated server-side account role, never a client-supplied role flag.
 
 Implementation status: the current wallet gateway is read-only and the existing owner Stars adjustment endpoint is for administrative adjustment, not the requested purchase-button flow. The UI/API instant-grant actions and member-side disabled behavior are still to be implemented and tested; do not mark this requirement complete until both UI and API enforcement exist.
+
+
+## 14. Privileged Stars/Premium store API implementation
+
+- Added migration 024 for Stars ledger idempotency keys and Premium grant idempotency records. Premium catalog display currency defaults to USD and existing EUR catalog labels are normalized to USD; these values are display-only and do not initiate payment.
+- Added authenticated `POST /v1/me/stars/purchase` and `POST /v1/me/premium/purchase` endpoints. Each endpoint locks and reads the current database user role; only `owner` and `admin` may proceed. Client-supplied role values are ignored.
+- Stars grants atomically update the internal wallet, append a ledger row with a unique idempotency key, and write an audit event.
+- Premium grants validate an active plan, serialize against concurrent account requests, reject an already-active subscription, persist an idempotency record and audit event.
+- Added Android wallet gateway methods for these endpoints and server-derived role lookup. The native wallet screen still needs its purchase buttons wired to these methods; do not claim the end-to-end UI is finished until that integration and build/runtime checks pass.
+- Ordinary members are rejected with HTTP 403 by both purchase endpoints, even if they construct requests manually.
