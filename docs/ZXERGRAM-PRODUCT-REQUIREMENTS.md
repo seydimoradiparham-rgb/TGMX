@@ -198,6 +198,13 @@ Implementation status: the current wallet gateway is read-only and the existing 
 - Ordinary members are rejected with HTTP 403 by both purchase endpoints, even if they construct requests manually.
 
 
+### Admin catalog controls and audit viewer
+
+- Admins/owners can list every Stars package and Premium plan, edit display title/amount/duration/USD price, and activate or deactivate entries without deleting historical records.
+- The admin panel restores the current role from the authenticated API when reopened, instead of relying on a stale client-side role value.
+- A protected audit endpoint and panel viewer show the latest administrative actions, including actor, target and structured details.
+- These features have static contract checks; they still require successful CI execution and live database tests.
+
 ### Stars catalog and privileged store update (December 2026)
 
 - Stars packages are database-managed with server-side amounts and display-only USD prices.
