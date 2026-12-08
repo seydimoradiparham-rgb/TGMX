@@ -11,6 +11,8 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.text.Editable
+import android.text.TextWatcher
 import android.widget.FrameLayout
 import android.view.View
 import android.view.ViewGroup
@@ -183,8 +185,18 @@ class ZxergramNativeHostActivity : Activity() {
         activeMessageList = null
         activeReplyTarget = null
         activeReplyPreview = null
-        root = baseRoot()
-        root.addView(telegramActionBar("پیام‌ها"), matchWrap(height = dp(56), bottom = 8))
+        root = baseRoot().apply { setPadding(0, 0, 0, 0) }
+
+        val searchField = EditText(this).apply {
+            hint = "جست‌وجوی گفتگوها"
+            setSingleLine(true)
+            textSize = 15f
+            setTextColor(Color.WHITE)
+            setHintTextColor(MUTED)
+            setPadding(dp(14), 0, dp(14), 0)
+            background = rounded(CARD, 14)
+            visibility = View.GONE
+        }
         val list = RecyclerListView(this).apply {
             layoutManager = LinearLayoutManager(this@ZxergramNativeHostActivity)
             isVerticalScrollBarEnabled = true
@@ -193,6 +205,66 @@ class ZxergramNativeHostActivity : Activity() {
         }
         val adapter = ConversationAdapter()
         list.adapter = adapter
+        var allConversations: List<com.zxergram.adapter.messaging.ZxergramConversation> = emptyList()
+        fun applyConversationFilter(query: String) {
+            val value = query.trim().lowercase()
+            if (value.isEmpty()) {
+                adapter.submit(allConversations)
+                return
+            }
+            adapter.submit(allConversations.filter { conversation ->
+                val searchable = buildString {
+                    append(conversation.title.orEmpty()).append(' ')
+                    append(conversation.lastMessage?.body.orEmpty()).append(' ')
+                    conversation.members.forEach { member ->
+                        append(member.displayName).append(' ')
+                        append(member.username.orEmpty()).append(' ')
+                    }
+                }
+                searchable.lowercase().contains(value)
+            })
+        }
+        searchField.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                applyConversationFilter(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
+        val bar = telegramActionBar("ZXERGRAM")
+        val menu = bar.createMenu()
+        menu.addItem(1, "جست‌وجو")
+        menu.addItem(2, "جدید")
+        menu.addItem(3, "استیکر")
+        menu.addItem(4, "خروج")
+        bar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
+            override fun onItemClick(id: Int) {
+                when (id) {
+                    1 -> {
+                        searchField.visibility = if (searchField.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                        if (searchField.visibility == View.VISIBLE) {
+                            searchField.requestFocus()
+                            val input = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                            input.showSoftInput(searchField, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        } else {
+                            searchField.setText("")
+                            val input = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                            input.hideSoftInputFromWindow(searchField.windowToken, 0)
+                        }
+                    }
+                    2 -> showNewConversation()
+                    3 -> showStickerPacks()
+                    4 -> logout()
+                }
+            }
+        })
+        root.addView(bar, matchWrap(height = dp(56)))
+        val searchContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            addView(searchField, LinearLayout.LayoutParams(-1, dp(46)))
+        }
+        root.addView(searchContainer, matchWrap())
         list.setOnItemClickListener(object : RecyclerListView.OnItemClickListener {
             override fun onItemClick(view: View, position: Int) {
                 adapter.items.getOrNull(position)?.let { conversation ->
@@ -204,11 +276,6 @@ class ZxergramNativeHostActivity : Activity() {
             }
         })
         root.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(action("گفتگوی جدید") { showNewConversation() }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        actions.addView(action("استیکرها") { showStickerPacks() }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        actions.addView(action("خروج") { logout() }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        root.addView(actions, matchWrap(top = 8))
         setContentView(root)
         activeConversationId = null
         ensureRealtimeConnected()
@@ -217,10 +284,20 @@ class ZxergramNativeHostActivity : Activity() {
             runCatching { gateway.conversations(sessions.validAccessToken() ?: error("نشست معتبر نیست")) }
                 .onSuccess { conversations ->
                     main.post {
-                        adapter.submit(conversations)
+                        allConversations = conversations
+                        applyConversationFilter(searchField.text.toString())
                     }
                 }
-                .onFailure { error -> main.post { list.removeAllViews(); list.addView(label(error.message ?: "خطا در دریافت گفتگوها", 14f, false, ERROR), matchWrap(top = 24)) } }
+                .onFailure { error ->
+                    main.post {
+                        adapter.submit(emptyList())
+                        list.removeAllViews()
+                        list.addView(
+                            label(error.message ?: "خطا در دریافت گفتگوها", 14f, false, ERROR),
+                            matchWrap(top = 24)
+                        )
+                    }
+                }
         }
     }
 
