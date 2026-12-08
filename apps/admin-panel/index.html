@@ -50,7 +50,7 @@ button{border:0;border-radius:11px;background:var(--teal);color:#06201d;font-wei
 <label>مدت اعتبار (روز)</label><input id="premiumPlanDays" type="number" min="1" max="3650" step="1">
 <label>قیمت نمایشی (سنت USD)</label><input id="premiumPlanPrice" type="number" min="0" max="1000000000" step="1">
 <label>ویژگی‌ها (هر خط یک ویژگی)</label><input id="premiumPlanFeatures" maxlength="2000" placeholder="نشان Premium">
-<button id="createPremiumPlanBtn">ایجاد طرح Premium</button><div id="premiumPlanStatus" class="status"></div>
+<button id="createPremiumPlanBtn">ایجاد طرح Premium</button><div id="premiumPlanStatus" class="status"></div><div id="premiumPlanList"></div>
 </article>
 <article class="card"><h2>ساخت رویداد و یادآور</h2><p class="hint">رویداد در اپ نمایش داده می‌شود و برای کاربران اعلان داخل برنامه ثبت می‌شود.</p>
 <label>عنوان رویداد</label><input id="eventTitle" maxlength="100">
@@ -92,7 +92,12 @@ async function call(path,options={}){
  return data;
 }
 
-function showDashboard(){ $("login").classList.toggle("hidden",!!token);$("dashboard").classList.toggle("hidden",!token);if(token)loadStarsPackages()}
+async function showDashboard(){
+ $("login").classList.toggle("hidden",!!token);$("dashboard").classList.toggle("hidden",!token);
+ if(token){try{const d=await call("/v1/me/access");currentRole=d.access?.role||"user";}catch(e){currentRole="user";}
+  await Promise.all([loadStarsPackages(),loadPremiumPlans()]);
+ }
+}
 $("loginBtn").onclick=async()=>{base=$("api").value.trim().replace(/\/$/,"");$("loginStatus").textContent="در حال ورود...";try{const d=await call("/v1/auth/login",{method:"POST",body:JSON.stringify({phone:$("adminPhone").value.trim(),password:$("adminPassword").value})});if(!["admin","owner"].includes(d.user?.role))throw new Error("این حساب دسترسی مدیر ندارد.");currentRole=d.user.role;token=d.accessToken;refreshToken=d.refreshToken||"";sessionStorage.setItem("tgmx_admin_token",token);sessionStorage.setItem("tgmx_admin_refresh",refreshToken);sessionStorage.setItem("tgmx_admin_api",base);showDashboard();$("loginStatus").textContent=""}catch(e){$("loginStatus").textContent=e.message}};
 $("createBtn").onclick=async()=>{
  $("createStatus").textContent="در حال ساخت حساب و ثبت کد...";
@@ -182,14 +187,27 @@ $("createStarsPackageBtn").onclick=async()=>{try{
  loadStarsPackages();
 }catch(e){$("starsPackageStatus").textContent=e.message}};
 async function loadStarsPackages(){try{
- const d=await call("/v1/me/stars/packages");
+ const d=await call("/v1/admin/stars/packages");
  $("starsPackageList").replaceChildren();
  for(const p of d.packages||[]){
   const row=document.createElement("div");row.className="request";
-  const label=document.createElement("span");label.textContent=p.title+" · "+p.amount+" ⭐ · $"+(Number(p.price_minor)/100).toFixed(2)+" USD";
-  row.append(label);$("starsPackageList").append(row);
+  const label=document.createElement("span");label.textContent=p.title+" · "+p.amount+" ⭐ · $"+(Number(p.price_minor)/100).toFixed(2)+" USD · "+(p.is_active?"فعال":"غیرفعال");
+  const toggle=document.createElement("button");toggle.className="secondary";toggle.textContent=p.is_active?"غیرفعال‌کردن":"فعال‌کردن";
+  toggle.onclick=async()=>{try{await call("/v1/admin/stars/packages/"+p.id,{method:"PATCH",body:JSON.stringify({isActive:!p.is_active})});loadStarsPackages()}catch(e){$("starsPackageStatus").textContent=e.message}};
+  row.append(label,toggle);$("starsPackageList").append(row);
  }
 }catch(e){$("starsPackageStatus").textContent=e.message}}
+async function loadPremiumPlans(){try{
+ const d=await call("/v1/admin/premium/plans");
+ $("premiumPlanList").replaceChildren();
+ for(const p of d.plans||[]){
+  const row=document.createElement("div");row.className="request";
+  const label=document.createElement("span");label.textContent=p.title+" · "+p.duration_days+" روز · $"+(Number(p.price_minor)/100).toFixed(2)+" USD · "+(p.is_active?"فعال":"غیرفعال");
+  const toggle=document.createElement("button");toggle.className="secondary";toggle.textContent=p.is_active?"غیرفعال‌کردن":"فعال‌کردن";
+  toggle.onclick=async()=>{try{await call("/v1/admin/premium/plans/"+p.id,{method:"PATCH",body:JSON.stringify({isActive:!p.is_active})});loadPremiumPlans()}catch(e){$("premiumPlanStatus").textContent=e.message}};
+  row.append(label,toggle);$("premiumPlanList").append(row);
+ }
+}catch(e){$("premiumPlanStatus").textContent=e.message}}
 $("createPremiumPlanBtn").onclick=async()=>{try{
  const payload={code:$("premiumPlanCode").value.trim(),title:$("premiumPlanTitle").value.trim(),durationDays:Number($("premiumPlanDays").value),priceMinor:Number($("premiumPlanPrice").value),features:$("premiumPlanFeatures").value.split("\n").map(x=>x.trim()).filter(Boolean)};
  if(!payload.code||!payload.title||!Number.isSafeInteger(payload.durationDays)||payload.durationDays<1||!Number.isSafeInteger(payload.priceMinor)||payload.priceMinor<0)throw new Error("اطلاعات طرح را کامل و معتبر وارد کن.");
