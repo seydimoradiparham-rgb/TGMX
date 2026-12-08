@@ -564,7 +564,7 @@ class ZxergramNativeHostActivity : Activity() {
                     val content = TextView(this@ZxergramNativeHostActivity).apply {
                         text = buildString {
                             append(message.body)
-                            message.attachments.forEach { append("\\n📎 ").append(it.filename) }
+                            message.attachments.forEach { append("\n📎 ").append(it.filename) }
                         }
                         textSize = 15f
                         setTextColor(Color.WHITE)
