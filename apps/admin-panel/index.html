@@ -52,6 +52,7 @@ button{border:0;border-radius:11px;background:var(--teal);color:#06201d;font-wei
 <label>ویژگی‌ها (هر خط یک ویژگی)</label><input id="premiumPlanFeatures" maxlength="2000" placeholder="نشان Premium">
 <button id="createPremiumPlanBtn">ایجاد طرح Premium</button><div id="premiumPlanStatus" class="status"></div><div id="premiumPlanList"></div>
 </article>
+<article class="card wide"><h2>گزارش فعالیت‌های مدیریتی</h2><p class="hint">آخرین تغییرات حساس مانند اعطای Stars، فعال‌سازی Premium و تغییرات مدیریتی.</p><div class="row"><button id="loadAuditBtn" class="secondary">به‌روزرسانی گزارش</button><span id="auditStatus" class="status"></span></div><div id="auditList"></div></article>
 <article class="card"><h2>ساخت رویداد و یادآور</h2><p class="hint">رویداد در اپ نمایش داده می‌شود و برای کاربران اعلان داخل برنامه ثبت می‌شود.</p>
 <label>عنوان رویداد</label><input id="eventTitle" maxlength="100">
 <label>توضیحات</label><input id="eventBody" maxlength="2000">
@@ -95,7 +96,7 @@ async function call(path,options={}){
 async function showDashboard(){
  $("login").classList.toggle("hidden",!!token);$("dashboard").classList.toggle("hidden",!token);
  if(token){try{const d=await call("/v1/me/access");currentRole=d.access?.role||"user";}catch(e){currentRole="user";}
-  await Promise.all([loadStarsPackages(),loadPremiumPlans()]);
+  await Promise.all([loadStarsPackages(),loadPremiumPlans(),loadAuditEvents()]);
  }
 }
 $("loginBtn").onclick=async()=>{base=$("api").value.trim().replace(/\/$/,"");$("loginStatus").textContent="در حال ورود...";try{const d=await call("/v1/auth/login",{method:"POST",body:JSON.stringify({phone:$("adminPhone").value.trim(),password:$("adminPassword").value})});if(!["admin","owner"].includes(d.user?.role))throw new Error("این حساب دسترسی مدیر ندارد.");currentRole=d.user.role;token=d.accessToken;refreshToken=d.refreshToken||"";sessionStorage.setItem("tgmx_admin_token",token);sessionStorage.setItem("tgmx_admin_refresh",refreshToken);sessionStorage.setItem("tgmx_admin_api",base);showDashboard();$("loginStatus").textContent=""}catch(e){$("loginStatus").textContent=e.message}};
@@ -197,6 +198,22 @@ async function loadStarsPackages(){try{
   row.append(label,toggle);$("starsPackageList").append(row);
  }
 }catch(e){$("starsPackageStatus").textContent=e.message}}
+async function loadAuditEvents(){try{
+ const d=await call("/v1/admin/audit-events?limit=50");
+ $("auditList").replaceChildren();
+ for(const event of d.events||[]){
+  const row=document.createElement("div");row.className="request";
+  const info=document.createElement("div");
+  const title=document.createElement("strong");title.textContent=event.action;
+  const meta=document.createElement("div");meta.className="tag";
+  const date=event.createdAt?new Date(event.createdAt).toLocaleString("fa-IR"):"";
+  meta.textContent=(event.actorName||event.actorUsername||"مدیر")+" · "+(event.subjectType||"")+(event.subjectId?" · "+event.subjectId.slice(0,8):"")+" · "+date;
+  const detail=document.createElement("div");detail.className="tag";detail.textContent=JSON.stringify(event.details||{});
+  info.append(title,meta,detail);row.append(info);$("auditList").append(row);
+ }
+ $("auditStatus").textContent=(d.events||[]).length+" رویداد اخیر";
+}catch(e){$("auditStatus").textContent=e.message}}
+$("loadAuditBtn").onclick=loadAuditEvents;
 async function loadPremiumPlans(){try{
  const d=await call("/v1/admin/premium/plans");
  $("premiumPlanList").replaceChildren();
