@@ -236,8 +236,10 @@ def main() -> int:
             "pruneStickerCache(cacheDir, jsonFile)" in host,
             "TGS cache must be per-account, cleared on logout, and size bounded")
     require("fun downloadTgs(downloadUrl: String): ByteArray" in stickers and
-            "response.code" in stickers and "maxStickerBytes" in stickers,
-            "Sticker gateway must download signed TGS files over HTTPS with a strict size cap")
+            "response.code" in stickers and "maxStickerBytes" in stickers and
+            "body.byteStream().use" in stickers and
+            "if (total > maxStickerBytes.toInt())" in stickers,
+            "Sticker gateway must stream signed TGS downloads under a strict 5 MB memory cap")
     require("public RLottieDrawable(File file, String json, int w, int h, BitmapsCache.CacheOptions options, boolean limitFps, int[] colorReplacement, int fitzModifier, boolean isSingleChannel)" in upstream_rlottie and
             "public void recycle(boolean uiThread)" in upstream_rlottie,
             "Pinned Telegram RLottieDrawable constructor/lifecycle API has changed")
