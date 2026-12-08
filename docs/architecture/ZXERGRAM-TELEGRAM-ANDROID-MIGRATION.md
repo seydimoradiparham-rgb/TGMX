@@ -203,3 +203,12 @@ Private attachment support is now wired end-to-end at the API boundary:
 - Both upload and download URLs are required to use HTTPS.
 
 The host and static contract verifier now cover these routes and UI entry points. This is not yet a full Telegram media experience: inline thumbnail rendering, playback, download manager integration, retries, upload progress, and media lifecycle cleanup remain. The full Telegram `ChatActivity` bubble rendering, native contextual menu/gesture parity, navigation and animations are also not migrated. A Telegram `ChatMessageCell` requires `MessageObject` and Telegram account/controller state, so it must not be instantiated with fabricated protocol objects before a presentation-only boundary is designed and verified.
+
+
+## Telegram-native inbox and chat chrome refinement
+
+The independent ZXERGRAM host now uses the pinned Telegram ActionBar with native action-menu items for conversation search, new chat, sticker management and logout. Search filters the already-loaded ZXERGRAM conversation DTOs without querying or initializing Telegram controllers. The chat header now uses Telegram's own back-arrow resource and ActionBar navigation rather than a separate imitation back button.
+
+Inbox rows show the last-message time, and text message bubbles now use a compact two-line Telegram-style layout with a timestamp footer. Attachment names render on a real new line. The contract checker now guards these UI behaviors.
+
+This is still not the full original DialogsActivity / ChatActivity: Telegram's upstream cells and controllers consume TLRPC.Dialog, MessageObject, and Telegram account state. The ZXERGRAM screens continue to use separate API models to avoid creating a fake Telegram session. A pixel-faithful migration still requires extracting/refactoring those upstream screen data sources and then validating the resulting build on a device.
