@@ -192,10 +192,13 @@ async function loadStarsPackages(){try{
  $("starsPackageList").replaceChildren();
  for(const p of d.packages||[]){
   const row=document.createElement("div");row.className="request";
-  const label=document.createElement("span");label.textContent=p.title+" · "+p.amount+" ⭐ · $"+(Number(p.price_minor)/100).toFixed(2)+" USD · "+(p.is_active?"فعال":"غیرفعال");
+  const title=document.createElement("input");title.value=p.title;title.style.width="160px";title.setAttribute("aria-label","عنوان بسته");
+  const amount=document.createElement("input");amount.type="number";amount.min="1";amount.value=p.amount;amount.style.width="100px";amount.setAttribute("aria-label","مقدار Stars");
+  const price=document.createElement("input");price.type="number";price.min="0";price.value=p.price_minor;price.style.width="110px";price.setAttribute("aria-label","قیمت به سنت USD");
+  const save=document.createElement("button");save.textContent="ذخیره";save.onclick=async()=>{try{await call("/v1/admin/stars/packages/"+p.id,{method:"PATCH",body:JSON.stringify({title:title.value.trim(),amount:Number(amount.value),priceMinor:Number(price.value)})});$("starsPackageStatus").textContent="بسته به‌روزرسانی شد.";loadStarsPackages()}catch(e){$("starsPackageStatus").textContent=e.message}};
   const toggle=document.createElement("button");toggle.className="secondary";toggle.textContent=p.is_active?"غیرفعال‌کردن":"فعال‌کردن";
   toggle.onclick=async()=>{try{await call("/v1/admin/stars/packages/"+p.id,{method:"PATCH",body:JSON.stringify({isActive:!p.is_active})});loadStarsPackages()}catch(e){$("starsPackageStatus").textContent=e.message}};
-  row.append(label,toggle);$("starsPackageList").append(row);
+  row.append(title,amount,price,save,toggle);$("starsPackageList").append(row);
  }
 }catch(e){$("starsPackageStatus").textContent=e.message}}
 async function loadAuditEvents(){try{
@@ -219,10 +222,13 @@ async function loadPremiumPlans(){try{
  $("premiumPlanList").replaceChildren();
  for(const p of d.plans||[]){
   const row=document.createElement("div");row.className="request";
-  const label=document.createElement("span");label.textContent=p.title+" · "+p.duration_days+" روز · $"+(Number(p.price_minor)/100).toFixed(2)+" USD · "+(p.is_active?"فعال":"غیرفعال");
+  const title=document.createElement("input");title.value=p.title;title.style.width="150px";title.setAttribute("aria-label","عنوان طرح");
+  const days=document.createElement("input");days.type="number";days.min="1";days.value=p.duration_days;days.style.width="90px";days.setAttribute("aria-label","مدت روز");
+  const price=document.createElement("input");price.type="number";price.min="0";price.value=p.price_minor;price.style.width="110px";price.setAttribute("aria-label","قیمت به سنت USD");
+  const save=document.createElement("button");save.textContent="ذخیره";save.onclick=async()=>{try{await call("/v1/admin/premium/plans/"+p.id,{method:"PATCH",body:JSON.stringify({title:title.value.trim(),durationDays:Number(days.value),priceMinor:Number(price.value)})});$("premiumPlanStatus").textContent="طرح به‌روزرسانی شد.";loadPremiumPlans()}catch(e){$("premiumPlanStatus").textContent=e.message}};
   const toggle=document.createElement("button");toggle.className="secondary";toggle.textContent=p.is_active?"غیرفعال‌کردن":"فعال‌کردن";
   toggle.onclick=async()=>{try{await call("/v1/admin/premium/plans/"+p.id,{method:"PATCH",body:JSON.stringify({isActive:!p.is_active})});loadPremiumPlans()}catch(e){$("premiumPlanStatus").textContent=e.message}};
-  row.append(label,toggle);$("premiumPlanList").append(row);
+  row.append(title,days,price,save,toggle);$("premiumPlanList").append(row);
  }
 }catch(e){$("premiumPlanStatus").textContent=e.message}}
 $("createPremiumPlanBtn").onclick=async()=>{try{
