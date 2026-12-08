@@ -486,12 +486,15 @@ class ZxergramNativeHostActivity : Activity() {
             private set
         var before: String? = null
             private set
+        var beforeId: String? = null
+            private set
         var loadingOlder: Boolean = false
 
         fun submitInitial(page: com.zxergram.adapter.messaging.ZxergramMessagePage) {
             items = page.messages.toList()
             hasMore = page.hasMore
             before = items.firstOrNull()?.createdAt
+            beforeId = items.firstOrNull()?.id
             loadingOlder = false
             notifyDataSetChanged()
         }
@@ -749,6 +752,7 @@ class ZxergramNativeHostActivity : Activity() {
         list: RecyclerListView
     ) {
         val cursor = adapter.before ?: return
+        val cursorId = adapter.beforeId ?: return
         val manager = list.layoutManager as? LinearLayoutManager ?: return
         val firstVisible = manager.findFirstVisibleItemPosition().coerceAtLeast(0)
         val firstView = manager.findViewByPosition(firstVisible)
@@ -761,7 +765,7 @@ class ZxergramNativeHostActivity : Activity() {
                     conversationId,
                     cursor,
                     50,
-                    adapter.items.firstOrNull()?.id
+                    cursorId
                 )
             }.onSuccess { page ->
                 main.post {
