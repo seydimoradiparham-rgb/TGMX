@@ -7,6 +7,8 @@ on:
       - "apps/android/**"
       - "apps/android-tgmx/**"
       - "apps/telegram-android-adapter/**"
+      - "apps/zxergram-telegram-app/**"
+      - "scripts/prepare-zxergram-telegram-build.py"
       - "scripts/verify-zxergram-android-contract.py"
       - ".github/workflows/android-ci.yml"
   pull_request:
