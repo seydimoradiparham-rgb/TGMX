@@ -275,6 +275,16 @@ for fragment in [
     if fragment not in wallet:
         fail(f"Privileged store authorization/idempotency missing: {fragment}")
 
+# Audit pagination uses a composite timestamp/UUID cursor so equal-time events are not skipped.
+for fragment in [
+    "beforeId?: string",
+    'beforeId: { type: "string", format: "uuid" }',
+    "(a.created_at, a.id) < ($1::timestamptz, $2::uuid)",
+    "nextBeforeId",
+]:
+    if fragment not in wallet:
+        fail(f"Stable audit-event pagination missing: {fragment}")
+
 for fragment in [
     "stars.package_created",
     "stars.package_updated",
