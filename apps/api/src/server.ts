@@ -19,7 +19,7 @@ import { walletRoutes } from "./routes/wallet.js";
 import { moderationRoutes } from "./routes/moderation.js";
 
 type Role = "user" | "admin" | "owner";
-type JwtUser = { sub: string; role: Role };
+type JwtUser = { sub: string; role: Role; sid: string };
 
 declare module "@fastify/jwt" {
   interface FastifyJWT {
@@ -57,13 +57,13 @@ const passwordSchema = { type: "string", minLength: 10, maxLength: 128 } as cons
 async function issueSession(userId: string, role: Role, request?: FastifyRequest) {
   const refreshToken = randomBytes(48).toString("base64url");
   const tokenHash = createHash("sha256").update(refreshToken).digest("hex");
-  await pool.query(
+  const session = await pool.query<{ id: string }>(
     `INSERT INTO refresh_sessions(user_id, token_hash, expires_at, user_agent, ip_address)
-     VALUES ($1, $2, now() + interval '30 days', $3, $4)`,
+     VALUES ($1, $2, now() + interval '30 days', $3, $4) RETURNING id`,
     [userId, tokenHash, request?.headers["user-agent"]?.slice(0, 512) ?? null, request?.ip ?? null]
   );
   return {
-    accessToken: app.jwt.sign({ sub: userId, role }),
+    accessToken: app.jwt.sign({ sub: userId, role, sid: session.rows[0]!.id }),
     refreshToken,
     tokenType: "Bearer",
     expiresIn: 900,
@@ -74,7 +74,10 @@ async function authenticate(request: FastifyRequest, reply: FastifyReply): Promi
   try {
     await request.jwtVerify();
     const account = await pool.query<{ status: string }>(
-      "SELECT status FROM users WHERE id = $1", [request.user.sub]
+      `SELECT u.status FROM users u
+       JOIN refresh_sessions s ON s.user_id = u.id
+       WHERE u.id = $1 AND s.id = $2 AND s.revoked_at IS NULL AND s.expires_at > now()`,
+      [request.user.sub, request.user.sid]
     );
     if (!account.rowCount || account.rows[0]!.status !== "active") {
       await reply.code(401).send({ error: "unauthorized" });
@@ -277,7 +280,7 @@ app.post<{ Body: { refreshToken: string } }>("/v1/auth/refresh", {
     await client.query("UPDATE refresh_sessions SET revoked_at = now(), replaced_by = $2 WHERE id = $1", [session.id, next.rows[0]!.id]);
     await client.query("COMMIT");
     return {
-      accessToken: app.jwt.sign({ sub: session.user_id, role: session.role }),
+      accessToken: app.jwt.sign({ sub: session.user_id, role: session.role, sid: next.rows[0]!.id }),
       refreshToken, tokenType: "Bearer", expiresIn: 900, refreshExpiresIn: 2592000
     };
   } catch (error) {
@@ -299,10 +302,11 @@ app.post<{ Body: { refreshToken: string } }>("/v1/auth/logout", {
 app.get("/v1/me/sessions", { preHandler: authenticate }, async (request) => {
   const result = await pool.query(
     `SELECT id, created_at AS "createdAt", expires_at AS "expiresAt",
-            revoked_at AS "revokedAt", user_agent AS "userAgent", host(ip_address) AS "ipAddress"
+            revoked_at AS "revokedAt", user_agent AS "userAgent", host(ip_address) AS "ipAddress",
+            (id = $2::uuid) AS "isCurrent"
      FROM refresh_sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
      ORDER BY created_at DESC LIMIT 50`,
-    [request.user.sub]
+    [request.user.sub, request.user.sid]
   );
   return { sessions: result.rows };
 });
