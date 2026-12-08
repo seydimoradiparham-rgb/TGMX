@@ -30,7 +30,9 @@ const migrations = [
   { id: "020_media_quotas_cleanup", file: new URL("../../db/migrations/020_media_quotas_cleanup.sql", import.meta.url) },
   { id: "021_sticker_packs", file: new URL("../../db/migrations/021_sticker_packs.sql", import.meta.url) },
   { id: "022_emoji_packs", file: new URL("../../db/migrations/022_emoji_packs.sql", import.meta.url) },
-  { id: "023_user_scoped_activation_codes", file: new URL("../../db/migrations/023_user_scoped_activation_codes.sql", import.meta.url) }
+  { id: "023_user_scoped_activation_codes", file: new URL("../../db/migrations/023_user_scoped_activation_codes.sql", import.meta.url) },
+  { id: "024_privileged_store_actions", file: new URL("../../db/migrations/024_privileged_store_actions.sql", import.meta.url) },
+  { id: "025_stars_store_catalog", file: new URL("../../db/migrations/025_stars_store_catalog.sql", import.meta.url) }
 ];
 
 try {
