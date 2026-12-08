@@ -269,8 +269,8 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
         [request.user.sub, amount, wallet.rows[0]!.balance, "Privileged in-app Stars package: " + selectedPackage.rows[0]!.title, request.body.idempotencyKey, request.body.packageId]
       );
       await client.query(
-        "INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'stars.privileged_purchase_granted', 'user', $1, jsonb_build_object('amount', $2, 'balanceAfter', $3))",
-        [request.user.sub, amount, wallet.rows[0]!.balance]
+        "INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'stars.privileged_purchase_granted', 'user', $1, jsonb_build_object('packageId', $2, 'packageTitle', $3, 'amount', $4, 'balanceAfter', $5))",
+        [request.user.sub, request.body.packageId, selectedPackage.rows[0]!.title, amount, wallet.rows[0]!.balance]
       );
       await client.query("COMMIT");
       return reply.code(201).send({ granted: amount, balance: wallet.rows[0]!.balance, replayed: false });
