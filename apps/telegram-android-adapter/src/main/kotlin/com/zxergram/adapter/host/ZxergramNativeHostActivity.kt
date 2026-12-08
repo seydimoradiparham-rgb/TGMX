@@ -1435,6 +1435,7 @@ class ZxergramNativeHostActivity : Activity() {
     }
 
     private fun showNewConversation() {
+        val screenGeneration = ++auxiliaryScreenGeneration
         root = baseRoot()
         root.addView(telegramActionBar("گفتگوی جدید"), matchWrap(height = dp(56), bottom = 8))
         root.addView(action("‹  بازگشت") { showInbox() }, matchWrap(bottom = 8, height = 44))
@@ -1456,6 +1457,7 @@ class ZxergramNativeHostActivity : Activity() {
             if (value.length >= 2) worker.execute {
                 runCatching { gateway.searchUsers(sessions.validAccessToken() ?: error("نشست معتبر نیست"), value) }
                     .onSuccess { users -> main.post {
+                        if (screenGeneration != auxiliaryScreenGeneration || isFinishing || isDestroyed) return@post
                         results.removeAllViews()
                         selectedIds.clear()
                         users.filter { it.id != accountId }.forEach { user ->
@@ -1472,7 +1474,7 @@ class ZxergramNativeHostActivity : Activity() {
                         }
                         if (users.isEmpty()) results.addView(label("کاربری پیدا نشد.", 13f, false, MUTED), matchWrap())
                     } }
-                    .onFailure { e -> main.post { results.addView(label(e.message ?: "جست‌وجو ناموفق بود", 13f, false, ERROR), matchWrap()) } }
+                    .onFailure { e -> main.post { if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) results.addView(label(e.message ?: "جست‌وجو ناموفق بود", 13f, false, ERROR), matchWrap()) } }
             }
         }, matchWrap(height = 48, bottom = 8))
         root.addView(action("شروع گفتگوی خصوصی با یک نفر") {
@@ -1489,9 +1491,9 @@ worker.execute {
                             "direct"
                         )
                     }.onSuccess { created ->
-                        main.post { openChat(created.id, selectedName) }
+                        main.post { if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) openChat(created.id, selectedName) }
                     }.onFailure { error ->
-                        main.post { results.addView(label(error.message ?: "ساخت گفتگو ناموفق بود", 12f, false, ERROR), matchWrap()) }
+                        main.post { if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) results.addView(label(error.message ?: "ساخت گفتگو ناموفق بود", 12f, false, ERROR), matchWrap()) }
                     }
                 }
             }
@@ -1511,9 +1513,9 @@ worker.execute {
                             title
                         )
                     }.onSuccess { created ->
-                        main.post { openChat(created.id, title ?: "گروه جدید") }
+                        main.post { if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) openChat(created.id, title ?: "گروه جدید") }
                     }.onFailure { error ->
-                        main.post { results.addView(label(error.message ?: "ساخت گروه ناموفق بود", 12f, false, ERROR), matchWrap()) }
+                        main.post { if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) results.addView(label(error.message ?: "ساخت گروه ناموفق بود", 12f, false, ERROR), matchWrap()) }
                     }
                 }
             }
