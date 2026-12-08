@@ -254,3 +254,10 @@ The conversation-list API now returns a per-account unread message count derived
 The notification inbox now supports marking all of the signed-in user's unread notifications as read in one authenticated request. The Android screen only offers this action when unread notifications exist and refreshes the list after success.
 
 The account screen also fetches the platform progression endpoint and displays the account's total XP, whether the level is manually locked, and XP remaining to the next level. These values come from the server rather than local client calculations.
+
+
+## Native wallet overview
+
+The Telegram-style inbox menu now opens a scrollable wallet overview backed by ZXERGRAM's own authenticated endpoints. It displays the current Stars balance and recent ledger entries, active Premium status and expiry, owned gifts, and published Premium plan descriptions. The gateway uses HTTPS, bearer authentication, no-store responses, and does not send account tokens to third-party services.
+
+This is an information/overview screen only. The server currently exposes no end-user purchase or Stars-transfer operation through this screen, so it deliberately does not show fake purchase buttons or claim that a transaction can be completed.
