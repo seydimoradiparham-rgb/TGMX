@@ -426,8 +426,12 @@ def main() -> int:
             "MediaRecorder.AudioSource.MIC" in host and
             "requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO)" in host and
             "VOICE_PERMISSION_REQUEST" in host and
-            "voiceRecordingFile?.delete()" in host,
-            "In-chat voice messages must record locally, request microphone permission, and upload via private HTTPS media intents")
+            "voiceRecordingFile?.delete()" in host and
+            "private fun playAudioAttachment(" in host and
+            "mediaGateway.downloadUrl(" in host and
+            "player.prepareAsync()" in host and
+            "audioPlayer?.release()" in host,
+            "In-chat voice messages must record, privately upload, play inline from signed HTTPS URLs, and release playback resources")
     sticker_routes = [
         "/v1/sticker-packs",
         "/v1/me/sticker-packs",
