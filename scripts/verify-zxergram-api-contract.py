@@ -413,9 +413,10 @@ if 'id: "026_user_safety_moderation"' not in migrator:
 if 'app.register(moderationRoutes, { pool, authenticate, requireAdmin });' not in server:
     fail("Moderation routes are not registered")
 for fragment in ["direct_messages_unavailable", "user_blocks", "c.kind = 'direct'"]:
-
     if fragment not in server:
         fail(f"Direct-message block enforcement missing: {fragment}")
+if server.count("const blockedDirect = await client.query(") < 5:
+    fail("Direct-message block checks must cover send, forward, sticker, edit and reaction paths")
 for fragment in [
     '"/v1/me/blocked-users"',
     '"/v1/users/$userId/block"',
