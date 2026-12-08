@@ -168,6 +168,14 @@ export const platformRoutes: FastifyPluginAsync<PlatformOptions> = async (app, o
     return { read: true };
   });
 
+  app.patch("/v1/me/notifications/read-all", { preHandler: authenticate }, async (request) => {
+    const result = await pool.query(
+      "UPDATE app_notifications SET read_at = COALESCE(read_at, now()) WHERE user_id = $1 AND read_at IS NULL RETURNING id",
+      [request.user.sub]
+    );
+    return { markedRead: result.rowCount ?? 0 };
+  });
+
   app.get("/v1/events", { preHandler: authenticate }, async (request) => {
     const result = await pool.query(
       `SELECT e.id, e.title, e.body, e.starts_at AS "startsAt", e.ends_at AS "endsAt",
