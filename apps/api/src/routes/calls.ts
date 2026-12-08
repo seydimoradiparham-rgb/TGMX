@@ -95,7 +95,10 @@ export const callRoutes: FastifyPluginAsync<CallOptions> = async (app, { pool, a
     }
   );
 
-  app.post<{ Params: { id: string } }>("/v1/calls/:id/accept", { preHandler: authenticate }, async (request, reply) => {
+  app.post<{ Params: { id: string } }>("/v1/calls/:id/accept", {
+    preHandler: authenticate,
+    schema: { params: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", format: "uuid" } } } }
+  }, async (request, reply) => {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -144,7 +147,10 @@ export const callRoutes: FastifyPluginAsync<CallOptions> = async (app, { pool, a
 
   app.post<{ Params: { id: string }; Body: { reason?: "rejected" | "ended" } }>("/v1/calls/:id/close", {
     preHandler: authenticate,
-    schema: { body: { type: "object", additionalProperties: false, properties: { reason: { type: "string", enum: ["rejected", "ended"] } } } }
+    schema: {
+      params: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", format: "uuid" } } },
+      body: { type: "object", additionalProperties: false, properties: { reason: { type: "string", enum: ["rejected", "ended"] } } }
+    }
   }, async (request, reply) => {
     const reason = request.body?.reason ?? "ended";
     const client = await pool.connect();
@@ -179,10 +185,13 @@ export const callRoutes: FastifyPluginAsync<CallOptions> = async (app, { pool, a
     {
       preHandler: authenticate,
       config: { rateLimit: { max: 120, timeWindow: "1 minute" } },
-      schema: { body: { type: "object", additionalProperties: false, required: ["signalType", "payload"], properties: {
-        signalType: { type: "string", enum: ["offer", "answer", "ice"] },
-        payload: { type: "object", maxProperties: 24 }
-      } } }
+      schema: {
+        params: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", format: "uuid" } } },
+        body: { type: "object", additionalProperties: false, required: ["signalType", "payload"], properties: {
+          signalType: { type: "string", enum: ["offer", "answer", "ice"] },
+          payload: { type: "object", maxProperties: 24 }
+        } }
+      }
     },
     async (request, reply) => {
       const call = await pool.query<{ state: string; blocked: boolean }>(
