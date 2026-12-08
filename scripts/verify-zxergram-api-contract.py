@@ -16,6 +16,7 @@ GATEWAY = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/ada
 STICKERS = ROOT / "apps/api/src/routes/stickers.ts"
 PROFILE = ROOT / "apps/api/src/routes/profile.ts"
 MODERATION = ROOT / "apps/api/src/routes/moderation.ts"
+CALLS = ROOT / "apps/api/src/routes/calls.ts"
 MODERATION_MIGRATION = ROOT / "apps/api/db/migrations/026_user_safety_moderation.sql"
 MODERATION_GATEWAY = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/moderation/ZxergramModerationGateway.kt"
 PLATFORM = ROOT / "apps/api/src/routes/platform.ts"
@@ -38,6 +39,7 @@ gateway = GATEWAY.read_text(encoding="utf-8")
 stickers = STICKERS.read_text(encoding="utf-8")
 profile = PROFILE.read_text(encoding="utf-8")
 moderation = MODERATION.read_text(encoding="utf-8")
+calls = CALLS.read_text(encoding="utf-8")
 moderation_migration = MODERATION_MIGRATION.read_text(encoding="utf-8")
 moderation_gateway = MODERATION_GATEWAY.read_text(encoding="utf-8")
 platform = PLATFORM.read_text(encoding="utf-8")
@@ -370,7 +372,10 @@ for fragment in ["CREATE TABLE IF NOT EXISTS user_blocks", "CREATE TABLE IF NOT 
         fail(f"Moderation migration missing: {fragment}")
 if 'id: "026_user_safety_moderation"' not in migrator:
     fail("User safety moderation migration is not registered")
+if 'app.register(moderationRoutes, { pool, authenticate, requireAdmin });' not in server:
+    fail("Moderation routes are not registered")
 for fragment in ["direct_messages_unavailable", "user_blocks", "c.kind = 'direct'"]:
+
     if fragment not in server:
         fail(f"Direct-message block enforcement missing: {fragment}")
 for fragment in [
@@ -381,6 +386,8 @@ for fragment in [
 ]:
     if fragment not in moderation_gateway:
         fail(f"Android moderation gateway missing: {fragment}")
+if "direct_calls_unavailable" not in calls or "user_blocks" not in calls:
+    fail("Direct-call block enforcement missing")
 for fragment in [
     "ZxergramModerationGateway",
     "showBlockedUsers()",
