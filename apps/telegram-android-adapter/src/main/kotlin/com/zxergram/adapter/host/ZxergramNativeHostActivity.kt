@@ -83,6 +83,19 @@ class ZxergramNativeHostActivity : Activity() {
     private var activeMessageList: RecyclerListView? = null
     private var activeReplyTarget: com.zxergram.adapter.messaging.ZxergramMessage? = null
     private var activeReplyPreview: TextView? = null
+    private var activeTypingIndicator: TextView? = null
+    private val typingUsers = mutableSetOf<String>()
+    private var typingConversationId: String? = null
+    private var typingActive = false
+    private val typingStopRunnable = Runnable {
+        val conversationId = typingConversationId
+        val socket = realtimeSocket
+        if (conversationId != null && socket != null && ::realtimeGateway.isInitialized) {
+            runCatching { realtimeGateway.sendTypingStop(socket, conversationId) }
+        }
+        typingConversationId = null
+        typingActive = false
+    }
     private var inboxLoadGeneration: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -104,6 +117,12 @@ class ZxergramNativeHostActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (::sessions.isInitialized && accountId.isNotBlank()) ensureRealtimeConnected()
+    }
+
+    override fun onDestroy() {
+        stopTyping()
+        main.removeCallbacks(typingStopRunnable)
+        super.onDestroy()
     }
 
     private fun initializeGateways(baseUrl: String) {
@@ -190,6 +209,9 @@ class ZxergramNativeHostActivity : Activity() {
 
     private fun showInbox() {
         val loadGeneration = ++inboxLoadGeneration
+        stopTyping()
+        typingUsers.clear()
+        activeTypingIndicator = null
         activeMessageAdapter = null
         activeMessageList = null
         activeReplyTarget = null
@@ -373,10 +395,20 @@ class ZxergramNativeHostActivity : Activity() {
     }
 
     private fun openChat(conversationId: String, title: String) {
+        stopTyping()
+        typingUsers.clear()
+        activeTypingIndicator = null
         activeConversationId = conversationId
         activeConversationTitle = title
         root = baseRoot().apply { setPadding(0, 0, 0, 0) }
         root.addView(telegramActionBar(title) { showInbox() }, matchWrap(height = dp(56)))
+        val typingIndicator = label("", 12f, false, MUTED).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            setPadding(dp(14), 0, dp(14), 0)
+        }
+        activeTypingIndicator = typingIndicator
+        root.addView(typingIndicator, matchWrap(height = dp(24)))
         val messages = RecyclerListView(this).apply {
             id = CHAT_LIST_ID
             layoutManager = LinearLayoutManager(this@ZxergramNativeHostActivity).apply {
@@ -434,6 +466,13 @@ class ZxergramNativeHostActivity : Activity() {
             setPadding(dp(12), 0, dp(12), 0)
             background = rounded(CARD, 18)
         }
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (!s.isNullOrBlank()) scheduleTyping(conversationId) else stopTyping(conversationId)
+            }
+            override fun afterTextChanged(s: Editable?) = Unit
+        })
         composer.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
         composer.addView(action("پیوست") {
             val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -448,6 +487,7 @@ class ZxergramNativeHostActivity : Activity() {
         composer.addView(action("ارسال") {
             val body = input.text.toString().trim()
             if (body.isNotEmpty()) {
+                stopTyping(conversationId)
                 val replyToId = activeReplyTarget?.id
                 worker.execute {
                     runCatching {
@@ -1390,6 +1430,15 @@ worker.execute {
         if (isFinishing || isDestroyed) return
         val type = event.optString("type")
         val message = event.optJSONObject("message")
+        if (type == "typing.start" || type == "typing.stop") {
+            val conversationId = event.optString("conversationId")
+            val userId = event.optString("userId")
+            if (conversationId == activeConversationId && userId.isNotBlank()) {
+                if (type == "typing.start") typingUsers.add(userId) else typingUsers.remove(userId)
+                updateTypingIndicator()
+            }
+            return
+        }
         val conversationId = event.optString("conversationId").takeIf { it.isNotBlank() }
             ?: message?.optString("conversation_id")?.takeIf { it.isNotBlank() }
         when (type) {
@@ -1430,7 +1479,35 @@ worker.execute {
         }
     }
 
+    private fun scheduleTyping(conversationId: String) {
+        val socket = realtimeSocket ?: return
+        if (typingConversationId != conversationId || !typingActive) {
+            if (typingActive) stopTyping()
+            if (runCatching { realtimeGateway.sendTypingStart(socket, conversationId) }.getOrDefault(false)) {
+                typingConversationId = conversationId
+                typingActive = true
+            }
+        }
+        main.removeCallbacks(typingStopRunnable)
+        if (typingActive) main.postDelayed(typingStopRunnable, 2_000L)
+    }
+
+    private fun stopTyping(conversationId: String? = null) {
+        if (conversationId != null && typingConversationId != conversationId) return
+        main.removeCallbacks(typingStopRunnable)
+        typingStopRunnable.run()
+    }
+
+    private fun updateTypingIndicator() {
+        val indicator = activeTypingIndicator ?: return
+        val visible = typingUsers.isNotEmpty()
+        indicator.text = if (typingUsers.size > 1) "چند نفر در حال نوشتن…" else "در حال نوشتن…"
+        indicator.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
     private fun logout() {
+        stopTyping()
+        typingUsers.clear()
         realtimeSocket?.close(1000, "logout")
         realtimeSocket = null
         realtimeConnecting = false
