@@ -119,12 +119,6 @@ class ZxergramNativeHostActivity : Activity() {
         if (::sessions.isInitialized && accountId.isNotBlank()) ensureRealtimeConnected()
     }
 
-    override fun onDestroy() {
-        stopTyping()
-        main.removeCallbacks(typingStopRunnable)
-        super.onDestroy()
-    }
-
     private fun initializeGateways(baseUrl: String) {
         val store = AndroidKeystoreSessionStore(applicationContext)
         sessions = ZxergramSessionCoordinator(ZxergramAuthGateway(baseUrl, store), store)
@@ -1569,6 +1563,8 @@ worker.execute {
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height).apply { topMargin = dp(top); bottomMargin = dp(bottom) }
 
     override fun onDestroy() {
+        stopTyping()
+        main.removeCallbacks(typingStopRunnable)
         main.removeCallbacks(realtimeReconnect)
         realtimeReconnectScheduled = false
         realtimeSocket?.close(1000, "host_destroyed")
