@@ -500,7 +500,11 @@ class ZxergramNativeHostActivity : Activity() {
         }
 
         fun prependOlder(page: com.zxergram.adapter.messaging.ZxergramMessagePage) {
-            items = page.messages + items
+            // A realtime delivery can race with the history request. Merge by
+            // server message ID so the same message is never rendered twice.
+            items = (page.messages + items)
+                .distinctBy { it.id }
+                .sortedWith(compareBy<com.zxergram.adapter.messaging.ZxergramMessage> { it.createdAt }.thenBy { it.id })
             hasMore = page.hasMore
             before = items.firstOrNull()?.createdAt
             beforeId = items.firstOrNull()?.id
