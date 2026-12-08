@@ -2264,7 +2264,7 @@ worker.execute {
                             setPadding(dp(12), dp(8), dp(12), dp(8))
                         }
                         val deviceName = device.userAgent.ifBlank { "دستگاه نامشخص" }.take(140)
-                        card.addView(label(deviceName, 13f, true), matchWrap())
+                        card.addView(label(if (device.isCurrent) "$deviceName · این دستگاه" else deviceName, 13f, true), matchWrap())
                         val details = listOf(device.ipAddress, device.createdAt, "انقضا: ${device.expiresAt}").filter { it.isNotBlank() }.joinToString("  •  ")
                         card.addView(label(details, 11f, false, MUTED), matchWrap(bottom = 6))
                         card.addView(action("باطل‌کردن این نشست") {
@@ -2275,7 +2275,9 @@ worker.execute {
                                     )
                                 }.onSuccess {
                                     main.post {
-                                        if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) showSessions()
+                                        if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) {
+                                            if (device.isCurrent) logout() else showSessions()
+                                        }
                                     }
                                 }.onFailure { error ->
                                     main.post { if (!isFinishing && !isDestroyed) showMessage("خطا", error.message ?: "باطل‌کردن نشست ناموفق بود") }
