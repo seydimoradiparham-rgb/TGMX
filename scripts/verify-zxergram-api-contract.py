@@ -236,6 +236,10 @@ for method, route in [
     ("POST", "/v1/me/stars/purchase"),
     ("POST", "/v1/me/premium/purchase"),
     ("POST", "/v1/admin/premium/plans"),
+    ("GET", "/v1/admin/stars/packages"),
+    ("PATCH", "/v1/admin/stars/packages/:id"),
+    ("GET", "/v1/admin/premium/plans"),
+    ("PATCH", "/v1/admin/premium/plans/:id"),
 ]:
     pattern = rf'app\.{method.lower()}(?:<.*?>)?\s*\(\s*["\']{re.escape(route)}["\']'
     if not re.search(pattern, wallet, re.DOTALL):
@@ -296,6 +300,11 @@ for fragment in [
     'id="premiumPlanPrice"',
     '"/v1/admin/stars/packages"',
     '"/v1/admin/premium/plans"',
+    '"/v1/admin/stars/packages"',
+    '"/v1/admin/premium/plans"',
+    '"/v1/admin/stars/packages/"+p.id',
+    '"/v1/admin/premium/plans/"+p.id',
+    "loadPremiumPlans()",
     '"/v1/me/stars/packages"',
 ]:
     if fragment not in admin_panel:
