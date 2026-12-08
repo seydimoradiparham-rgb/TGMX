@@ -929,6 +929,7 @@ class ZxergramNativeHostActivity : Activity() {
         val menu = android.widget.PopupMenu(this, anchor)
         menu.menu.add(0, 1, 0, "واکنش ❤️")
         menu.menu.add(0, 4, 1, "پاسخ")
+        menu.menu.add(0, 5, 2, "فوروارد")
         val mine = message.senderId == accountId
         if (mine) {
             menu.menu.add(0, 2, 1, "ویرایش پیام")
@@ -941,6 +942,52 @@ class ZxergramNativeHostActivity : Activity() {
                     activeReplyPreview?.apply {
                         text = "پاسخ به: ${message.body.take(90)}"
                         visibility = View.VISIBLE
+                    }
+                }
+                5 -> worker.execute {
+                    runCatching {
+                        gateway.conversations(sessions.validAccessToken() ?: error("نشست معتبر نیست"))
+                            .filter { it.id != conversationId }
+                    }.onSuccess { destinations ->
+                        main.post {
+                            if (isFinishing || isDestroyed) return@post
+                            if (destinations.isEmpty()) {
+                                android.widget.Toast.makeText(this, "برای فوروارد، ابتدا یک گفتگوی دیگر بسازید.", android.widget.Toast.LENGTH_LONG).show()
+                            } else {
+                                val labels = destinations.map { target ->
+                                    target.title ?: target.members.firstOrNull { it.id != accountId }?.displayName ?: "گفتگو"
+                                }.toTypedArray()
+                                android.app.AlertDialog.Builder(this)
+                                    .setTitle("فوروارد پیام به")
+                                    .setItems(labels) { _, index ->
+                                        val target = destinations[index]
+                                        worker.execute {
+                                            runCatching {
+                                                gateway.forwardMessage(
+                                                    sessions.validAccessToken() ?: error("نشست معتبر نیست"),
+                                                    conversationId,
+                                                    message.id,
+                                                    target.id
+                                                )
+                                            }.onSuccess {
+                                                main.post {
+                                                    android.widget.Toast.makeText(this, "پیام فوروارد شد", android.widget.Toast.LENGTH_SHORT).show()
+                                                }
+                                            }.onFailure { error ->
+                                                main.post {
+                                                    android.widget.Toast.makeText(this, error.message ?: "فوروارد ناموفق بود", android.widget.Toast.LENGTH_LONG).show()
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .setNegativeButton("لغو", null)
+                                    .show()
+                            }
+                        }
+                    }.onFailure { error ->
+                        main.post {
+                            android.widget.Toast.makeText(this, error.message ?: "دریافت گفتگوها ناموفق بود", android.widget.Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
                 1 -> worker.execute {
