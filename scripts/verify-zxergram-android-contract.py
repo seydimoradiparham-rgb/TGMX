@@ -233,7 +233,7 @@ def main() -> int:
             '"message.pinned", "message.unpinned"' in host,
             "Native chat must load, pin, unpin and live-refresh a conversation's pinned message")
     require("fun forwardMessage(" in messaging and
-            '"/v1/conversations/$sourceConversationId/forward"' in messaging and
+            '"/v1/conversations/$destinationConversationId/forward"' in messaging and
             'menu.menu.add(0, 5, 2, "فوروارد")' in host and
             "gateway.forwardMessage(" in host,
             "Native chat must forward a visible message into another ZXERGRAM conversation")
