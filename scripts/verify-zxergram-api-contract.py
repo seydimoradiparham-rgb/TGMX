@@ -268,6 +268,8 @@ for fragment in [
     'required: ["packageId", "idempotencyKey"]',
     "[request.user.sub, amount]",
     "stars_packages",
+    "package_id",
+    "idempotency_key_reused",
     "FOR UPDATE",
 ]:
     if fragment not in wallet:
@@ -283,9 +285,11 @@ for fragment in [
 ]:
     if fragment not in wallet:
         fail(f"Admin catalog audit/transaction contract missing: {fragment}")
-for migration_id in ["024_privileged_store_actions", "025_stars_store_catalog"]:
+for migration_id in ["024_privileged_store_actions", "025_stars_store_catalog", "027_stars_purchase_package_binding"]:
     if migration_id not in migrator:
         fail(f"Database migration is not registered: {migration_id}")
+if "package_id UUID REFERENCES stars_packages(id)" not in (ROOT / "apps/api/db/migrations/027_stars_purchase_package_binding.sql").read_text(encoding="utf-8"):
+    fail("Stars idempotency package-binding migration is missing")
 
 for fragment in [
     "CREATE TABLE IF NOT EXISTS stars_packages",
