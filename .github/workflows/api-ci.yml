@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - "apps/api/**"
+      - "scripts/verify-zxergram-api-contract.py"
       - ".github/workflows/api-ci.yml"
       - ".env.example"
 
