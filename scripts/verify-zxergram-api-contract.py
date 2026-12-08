@@ -248,6 +248,8 @@ for fragment in [
     "/v1/me/stars/packages",
     "/v1/admin/stars/packages",
     "request.body.packageId",
+    'required: ["packageId", "idempotencyKey"]',
+    "[request.user.sub, amount]",
     "stars_packages",
     "FOR UPDATE",
 ]:
