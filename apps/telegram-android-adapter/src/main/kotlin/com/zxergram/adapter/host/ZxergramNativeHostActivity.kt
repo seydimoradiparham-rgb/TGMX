@@ -42,6 +42,7 @@ import com.zxergram.adapter.messaging.ZxergramMessagingGateway
 import com.zxergram.adapter.messaging.ZxergramMediaGateway
 import com.zxergram.adapter.messaging.ZxergramAttachment
 import com.zxergram.adapter.messaging.ZxergramRealtimeGateway
+import com.zxergram.adapter.profile.ZxergramProfileGateway
 import okhttp3.WebSocket
 import org.json.JSONObject
 import org.telegram.ui.Components.RecyclerListView
@@ -65,6 +66,7 @@ class ZxergramNativeHostActivity : Activity() {
     private lateinit var mediaGateway: ZxergramMediaGateway
     private lateinit var realtimeGateway: ZxergramRealtimeGateway
     private lateinit var stickerGateway: com.zxergram.adapter.messaging.ZxergramStickerGateway
+    private lateinit var profileGateway: ZxergramProfileGateway
     private var stickerUploadPackId: String? = null
     private var realtimeSocket: WebSocket? = null
     private var realtimeConnecting = false
@@ -126,6 +128,7 @@ class ZxergramNativeHostActivity : Activity() {
         mediaGateway = ZxergramMediaGateway(baseUrl)
         realtimeGateway = ZxergramRealtimeGateway(baseUrl)
         stickerGateway = com.zxergram.adapter.messaging.ZxergramStickerGateway(baseUrl)
+        profileGateway = ZxergramProfileGateway(baseUrl)
         val account = sessions.currentAccount()
         if (account == null) openLogin() else {
             accountId = account.id
@@ -262,6 +265,7 @@ class ZxergramNativeHostActivity : Activity() {
         menu.addItem(2, "جدید")
         menu.addItem(3, "استیکر")
         menu.addItem(4, "خروج")
+        menu.addItem(5, "حساب کاربری")
         bar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 when (id) {
@@ -280,6 +284,7 @@ class ZxergramNativeHostActivity : Activity() {
                     2 -> showNewConversation()
                     3 -> showStickerPacks()
                     4 -> logout()
+                    5 -> showProfile()
                 }
             }
         })
@@ -1540,6 +1545,79 @@ worker.execute {
         val visible = typingUsers.isNotEmpty()
         indicator.text = if (typingUsers.size > 1) "چند نفر در حال نوشتن…" else "در حال نوشتن…"
         indicator.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    private fun showProfile() {
+        root = baseRoot()
+        root.addView(telegramActionBar("حساب کاربری", ::showInbox), matchWrap(height = dp(56), bottom = 10))
+        root.addView(label("در حال دریافت اطلاعات حساب…", 14f, false, MUTED), matchWrap())
+        setContentView(root)
+        worker.execute {
+            runCatching { profileGateway.get(sessions.validAccessToken() ?: error("نشست معتبر نیست")) }
+                .onSuccess { profile ->
+                    main.post {
+                        if (isFinishing || isDestroyed) return@post
+                        root = baseRoot()
+                        root.addView(telegramActionBar("حساب کاربری", ::showInbox), matchWrap(height = dp(56), bottom = 12))
+                        root.addView(label("سطح ${profile.level}  •  شناسه: ${profile.id.take(8)}", 13f, false, MUTED), matchWrap(bottom = 8))
+                        val badges = listOf(
+                            "تأییدشده" to profile.verified,
+                            "شاخص" to profile.major,
+                            "رسمی" to profile.official,
+                            "سازنده" to profile.creator
+                        ).filter { it.second }.joinToString("  •  ") { it.first }
+                        if (badges.isNotBlank()) root.addView(label(badges, 13f, true, BLUE), matchWrap(bottom = 12))
+                        root.addView(label("نام نمایشی", 13f, true, MUTED), matchWrap(bottom = 4))
+                        val displayName = EditText(this).apply {
+                            setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(MUTED)
+                            hint = "نام نمایشی"; setText(profile.displayName)
+                            background = rounded(CARD, 12); setPadding(dp(12), 0, dp(12), 0)
+                        }
+                        root.addView(displayName, matchWrap(height = 52, bottom = 12))
+                        root.addView(label("نام کاربری", 13f, true, MUTED), matchWrap(bottom = 4))
+                        val username = EditText(this).apply {
+                            setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(MUTED)
+                            hint = "username (۴ تا ۳۲ نویسه)"; setText(profile.username)
+                            background = rounded(CARD, 12); setPadding(dp(12), 0, dp(12), 0)
+                        }
+                        root.addView(username, matchWrap(height = 52, bottom = 8))
+                        root.addView(label("نام کاربری عمومی است و باید یکتا باشد.", 12f, false, MUTED), matchWrap(bottom = 16))
+                        root.addView(action("ذخیره تغییرات") {
+                            val newName = displayName.text.toString()
+                            val newUsername = username.text.toString()
+                            worker.execute {
+                                runCatching {
+                                    profileGateway.update(
+                                        sessions.validAccessToken() ?: error("نشست معتبر نیست"),
+                                        newName, newUsername
+                                    )
+                                }.onSuccess {
+                                    main.post {
+                                        if (!isFinishing && !isDestroyed) {
+                                            android.widget.Toast.makeText(this, "پروفایل ذخیره شد", android.widget.Toast.LENGTH_SHORT).show()
+                                            showProfile()
+                                        }
+                                    }
+                                }.onFailure { error ->
+                                    main.post {
+                                        if (!isFinishing && !isDestroyed) {
+                                            showMessage("خطا در ذخیره پروفایل", error.message ?: "امکان ذخیره تغییرات وجود ندارد")
+                                        }
+                                    }
+                                }
+                            }
+                        }, matchWrap(height = 50))
+                        setContentView(root)
+                    }
+                }
+                .onFailure { error ->
+                    main.post {
+                        if (!isFinishing && !isDestroyed) {
+                            showMessage("خطا در دریافت پروفایل", error.message ?: "امکان دریافت اطلاعات حساب وجود ندارد")
+                        }
+                    }
+                }
+        }
     }
 
     private fun logout() {
