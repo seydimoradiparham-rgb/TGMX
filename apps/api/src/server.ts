@@ -320,14 +320,22 @@ app.delete<{ Params: { id: string } }>("/v1/me/sessions/:id", {
     [request.params.id, request.user.sub]
   );
   if (!result.rowCount) return reply.code(404).send({ error: "session_not_found" });
+  for (const socket of liveSocketsBySession.get(request.params.id) ?? []) {
+    if (socket.readyState === 1) socket.close(1008, "session_revoked");
+  }
   return { revoked: true, sessionId: request.params.id };
 });
 
 app.post("/v1/me/sessions/revoke-all", { preHandler: authenticate }, async (request) => {
-  const result = await pool.query(
+  const result = await pool.query<{ id: string }>(
     "UPDATE refresh_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL RETURNING id",
     [request.user.sub]
   );
+  for (const row of result.rows) {
+    for (const socket of liveSocketsBySession.get(row.id) ?? []) {
+      if (socket.readyState === 1) socket.close(1008, "sessions_revoked");
+    }
+  }
   return { revokedCount: result.rowCount ?? 0 };
 });
 
@@ -403,7 +411,9 @@ app.post<{ Body: { phone: string; activationCode: string; displayName?: string; 
 
 
 type MessageRow = { id: string; conversation_id: string; sender_id: string; body: string; created_at: string; edited_at: string | null; attachments?: Array<{ id: string; filename: string; contentType: string; sizeBytes: string }> };
-const liveSockets = new Map<string, Set<{ send: (data: string) => void; readyState: number }>>();
+type LiveSocket = { send: (data: string) => void; close: (code?: number, reason?: string) => void; readyState: number };
+const liveSockets = new Map<string, Set<LiveSocket>>();
+const liveSocketsBySession = new Map<string, Set<LiveSocket>>();
 function publishToUser(userId: string, event: unknown): void {
   const sockets = liveSockets.get(userId);
   if (!sockets) return;
@@ -1183,8 +1193,11 @@ app.get<{ Params: { userId: string } }>("/v1/users/:userId/presence", { preHandl
 
 app.get("/v1/realtime", { preHandler: authenticate, websocket: true }, (socket, request) => {
   const userId = request.user.sub;
-  const sockets = liveSockets.get(userId) ?? new Set();
+  const sessionId = request.user.sid;
+  const sockets = liveSockets.get(userId) ?? new Set<LiveSocket>();
+  const sessionSockets = liveSocketsBySession.get(sessionId) ?? new Set<LiveSocket>();
   sockets.add(socket); liveSockets.set(userId, sockets);
+  sessionSockets.add(socket); liveSocketsBySession.set(sessionId, sessionSockets);
   socket.send(JSON.stringify({ type: "connection.ready" }));
   void pool.query(
     `INSERT INTO user_presence(user_id, last_seen_at, is_online, updated_at)
@@ -1220,6 +1233,8 @@ app.get("/v1/realtime", { preHandler: authenticate, websocket: true }, (socket, 
   });
   const cleanup = () => {
     sockets.delete(socket);
+    sessionSockets.delete(socket);
+    if (sessionSockets.size === 0) liveSocketsBySession.delete(sessionId);
     if (sockets.size === 0) {
       liveSockets.delete(userId);
       void pool.query(
