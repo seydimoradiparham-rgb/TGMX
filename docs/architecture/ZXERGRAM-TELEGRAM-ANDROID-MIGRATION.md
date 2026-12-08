@@ -261,3 +261,10 @@ The account screen also fetches the platform progression endpoint and displays t
 The Telegram-style inbox menu now opens a scrollable wallet overview backed by ZXERGRAM's own authenticated endpoints. It displays the current Stars balance and recent ledger entries, active Premium status and expiry, owned gifts, and published Premium plan descriptions. The gateway uses HTTPS, bearer authentication, no-store responses, and does not send account tokens to third-party services.
 
 This is an information/overview screen only. The server currently exposes no end-user purchase or Stars-transfer operation through this screen, so it deliberately does not show fake purchase buttons or claim that a transaction can be completed.
+
+
+## Native marketplace and manual-review requests
+
+The inbox menu also exposes a ZXERGRAM marketplace screen for available usernames, vanity-number assets and gifts. The Android gateway loads only assets marked available by the server. A user can submit a reservation/order request; the server atomically reserves the asset and returns a pending-review order ID. The UI explicitly states that no payment or asset transfer occurs at this stage and that an administrator must review the request.
+
+The wallet and marketplace are read/request surfaces only. No live payment gateway, user-to-user Stars transfer, or automatic asset delivery is claimed by this implementation.
