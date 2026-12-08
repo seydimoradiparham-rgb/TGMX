@@ -84,7 +84,7 @@ gateway_fields = [
     '"/v1/conversations"',
     '"/v1/conversations/$conversationId/messages',
     '"/v1/conversations/$conversationId/stickers',
-    '"/v1/conversations/$destinationConversationId/forward',
+    '"/v1/conversations/$sourceConversationId/forward',
     "fun forwardMessage(",
     '"/v1/messages/$messageId/reactions',
     'optString("conversation_id")',
