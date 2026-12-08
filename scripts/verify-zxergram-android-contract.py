@@ -194,6 +194,18 @@ def main() -> int:
 
     for route in ("/v1/me/stars", "/v1/me/premium", "/v1/me/gifts", "/v1/premium/plans"):
         require(route in api and route in wallet, f"Wallet API route missing or drifted: {route}")
+    require('"/v1/marketplace/assets"' in api and
+            '"/v1/marketplace/orders"' in api and
+            'get("/v1/marketplace/assets", accessToken)' in wallet and
+            '"/v1/marketplace/orders"' in wallet and
+            "fun requestMarketplaceOrder(" in wallet and
+            "walletGateway.marketplaceAssets(" in host and
+            "walletGateway.requestMarketplaceOrder(" in host and
+            'menu.addItem(9, "بازارچه")' in host and
+            "ثبت درخواست و بررسی توسط مدیر" in host and
+            "پرداخت در این مرحله انجام نمی‌شود" in host,
+            "Marketplace must browse available assets and submit clearly pending admin-reviewed orders")
+
     require("class ZxergramWalletGateway" in wallet and
             'get("/v1/me/stars", accessToken)' in wallet and
             'get("/v1/me/premium", accessToken)' in wallet and
