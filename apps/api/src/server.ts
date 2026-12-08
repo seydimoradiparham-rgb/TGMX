@@ -15,6 +15,7 @@ import { callRoutes } from "./routes/calls.js";
 import { stickerRoutes } from "./routes/stickers.js";
 import { emojiRoutes } from "./routes/emojis.js";
 import { profileRoutes } from "./routes/profile.js";
+import { walletRoutes } from "./routes/wallet.js";
 
 type Role = "user" | "admin" | "owner";
 type JwtUser = { sub: string; role: Role };
@@ -119,6 +120,7 @@ async function requireOwner(request: FastifyRequest, reply: FastifyReply): Promi
 await app.register(giftRoutes, { pool, authenticate, requireAdmin });
 await app.register(communityRoutes, { pool, authenticate });
 await app.register(platformRoutes, { pool, authenticate, requireAdmin, requireOwner });
+await app.register(walletRoutes, { pool, authenticate });
 await app.register(mediaRoutes, { pool, authenticate });
 await app.register(stickerRoutes, { pool, authenticate });
 await app.register(emojiRoutes, { pool, authenticate });
