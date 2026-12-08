@@ -219,6 +219,8 @@ class ZxergramNativeHostActivity : Activity() {
         activeTypingIndicator = null
         activeMessageAdapter = null
         activeMessageList = null
+        activePinnedBanner = null
+        activePinnedMessageId = null
         activeReplyTarget = null
         activeReplyPreview = null
         root = baseRoot().apply { setPadding(0, 0, 0, 0) }
@@ -1612,6 +1614,23 @@ worker.execute {
                     }
                 } else if (activeConversationId == null) {
                     showInbox()
+                }
+            }
+            "message.pinned", "message.unpinned" -> {
+                if (conversationId != null && conversationId == activeConversationId) {
+                    worker.execute {
+                        runCatching { gateway.pinnedMessage(sessions.validAccessToken() ?: error("نشست معتبر نیست"), conversationId) }
+                            .onSuccess { pin ->
+                                main.post {
+                                    if (activeConversationId != conversationId || isFinishing || isDestroyed) return@post
+                                    activePinnedMessageId = pin?.messageId
+                                    activePinnedBanner?.apply {
+                                        text = pin?.let { "📌 پیام سنجاق‌شده: ${it.body.take(110)}" }.orEmpty()
+                                        visibility = if (pin == null) View.GONE else View.VISIBLE
+                                    }
+                                }
+                            }
+                    }
                 }
             }
             "conversation.read" -> {
