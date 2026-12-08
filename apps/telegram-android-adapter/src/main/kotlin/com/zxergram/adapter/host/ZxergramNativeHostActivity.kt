@@ -105,6 +105,7 @@ class ZxergramNativeHostActivity : Activity() {
         typingActive = false
     }
     private var inboxLoadGeneration: Long = 0L
+    private var auxiliaryScreenGeneration: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -213,6 +214,7 @@ class ZxergramNativeHostActivity : Activity() {
     }
 
     private fun showInbox() {
+        auxiliaryScreenGeneration++
         val loadGeneration = ++inboxLoadGeneration
         stopTyping()
         typingUsers.clear()
@@ -408,6 +410,7 @@ class ZxergramNativeHostActivity : Activity() {
     }
 
     private fun openChat(conversationId: String, title: String) {
+        auxiliaryScreenGeneration++
         stopTyping()
         typingUsers.clear()
         activeTypingIndicator = null
@@ -1672,6 +1675,7 @@ worker.execute {
     }
 
     private fun showEvents() {
+        val screenGeneration = ++auxiliaryScreenGeneration
         root = baseRoot()
         root.addView(telegramActionBar("رویدادها", ::showInbox), matchWrap(height = dp(56), bottom = 8))
         root.addView(label("در حال دریافت رویدادها…", 14f, false, MUTED), matchWrap())
@@ -1680,7 +1684,7 @@ worker.execute {
             runCatching { eventGateway.list(sessions.validAccessToken() ?: error("نشست معتبر نیست")) }
                 .onSuccess { events ->
                     main.post {
-                        if (isFinishing || isDestroyed) return@post
+                        if (screenGeneration != auxiliaryScreenGeneration || isFinishing || isDestroyed) return@post
                         root = baseRoot()
                         root.addView(telegramActionBar("رویدادها", ::showInbox), matchWrap(height = dp(56), bottom = 8))
                         if (events.isEmpty()) {
@@ -1715,7 +1719,7 @@ worker.execute {
                                                     if (event.reminderSet) "یادآوری حذف شد" else "یادآوری ثبت شد",
                                                     android.widget.Toast.LENGTH_SHORT
                                                 ).show()
-                                                if (!isFinishing && !isDestroyed) showEvents()
+                                                if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) showEvents()
                                             }
                                         }.onFailure { error ->
                                             main.post {
@@ -1741,6 +1745,7 @@ worker.execute {
     }
 
     private fun showNotifications() {
+        val screenGeneration = ++auxiliaryScreenGeneration
         root = baseRoot()
         root.addView(telegramActionBar("اعلان‌ها", ::showInbox), matchWrap(height = dp(56), bottom = 8))
         root.addView(label("در حال دریافت اعلان‌ها…", 14f, false, MUTED), matchWrap())
@@ -1749,7 +1754,7 @@ worker.execute {
             runCatching { notificationGateway.list(sessions.validAccessToken() ?: error("نشست معتبر نیست")) }
                 .onSuccess { notifications ->
                     main.post {
-                        if (isFinishing || isDestroyed) return@post
+                        if (screenGeneration != auxiliaryScreenGeneration || isFinishing || isDestroyed) return@post
                         root = baseRoot()
                         root.addView(telegramActionBar("اعلان‌ها", ::showInbox), matchWrap(height = dp(56), bottom = 8))
                         val unread = notifications.count { it.readAt == null }
@@ -1800,7 +1805,7 @@ worker.execute {
                 }
                 .onFailure { error ->
                     main.post {
-                        if (!isFinishing && !isDestroyed) {
+                        if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) {
                             showMessage("خطا در اعلان‌ها", error.message ?: "دریافت اعلان‌ها ممکن نشد")
                         }
                     }
@@ -1809,6 +1814,7 @@ worker.execute {
     }
 
     private fun showProfile() {
+        val screenGeneration = ++auxiliaryScreenGeneration
         root = baseRoot()
         root.addView(telegramActionBar("حساب کاربری", ::showInbox), matchWrap(height = dp(56), bottom = 10))
         root.addView(label("در حال دریافت اطلاعات حساب…", 14f, false, MUTED), matchWrap())
@@ -1817,7 +1823,7 @@ worker.execute {
             runCatching { profileGateway.get(sessions.validAccessToken() ?: error("نشست معتبر نیست")) }
                 .onSuccess { profile ->
                     main.post {
-                        if (isFinishing || isDestroyed) return@post
+                        if (screenGeneration != auxiliaryScreenGeneration || isFinishing || isDestroyed) return@post
                         root = baseRoot()
                         root.addView(telegramActionBar("حساب کاربری", ::showInbox), matchWrap(height = dp(56), bottom = 12))
                         root.addView(label("سطح ${profile.level}  •  شناسه: ${profile.id.take(8)}", 13f, false, MUTED), matchWrap(bottom = 8))
@@ -1854,7 +1860,7 @@ worker.execute {
                                     )
                                 }.onSuccess {
                                     main.post {
-                                        if (!isFinishing && !isDestroyed) {
+                                        if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) {
                                             android.widget.Toast.makeText(this, "پروفایل ذخیره شد", android.widget.Toast.LENGTH_SHORT).show()
                                             showProfile()
                                         }
@@ -1882,6 +1888,7 @@ worker.execute {
     }
 
     private fun logout() {
+        auxiliaryScreenGeneration++
         stopTyping()
         typingUsers.clear()
         realtimeSocket?.close(1000, "logout")
