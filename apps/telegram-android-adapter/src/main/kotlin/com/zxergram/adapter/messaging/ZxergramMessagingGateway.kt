@@ -210,6 +210,31 @@ class ZxergramMessagingGateway(
         ).optInt("markedRead")
     }
 
+    fun pinnedMessage(accessToken: String, conversationId: String): ZxergramPinnedMessage? {
+        requireUuid(conversationId)
+        val pin = request("GET", "/v1/conversations/$conversationId/pin", accessToken)
+            .optJSONObject("pin") ?: return null
+        return ZxergramPinnedMessage(
+            messageId = pin.optString("messageId"),
+            senderId = pin.optString("senderId"),
+            body = pin.optString("body"),
+            pinnedAt = pin.optString("pinnedAt")
+        )
+    }
+
+    fun pinMessage(accessToken: String, conversationId: String, messageId: String): Boolean {
+        requireUuid(conversationId)
+        requireUuid(messageId)
+        return request("PUT", "/v1/conversations/$conversationId/pin/$messageId", accessToken)
+            .optBoolean("pinned")
+    }
+
+    fun unpinMessage(accessToken: String, conversationId: String): Boolean {
+        requireUuid(conversationId)
+        return request("DELETE", "/v1/conversations/$conversationId/pin", accessToken)
+            .optBoolean("unpinned")
+    }
+
     fun reactions(accessToken: String, messageId: String): List<ZxergramReaction> {
         requireUuid(messageId)
         val array = request(
@@ -422,6 +447,13 @@ data class ZxergramAttachment(
 data class ZxergramMessagePage(
     val messages: List<ZxergramMessage>,
     val hasMore: Boolean
+)
+
+data class ZxergramPinnedMessage(
+    val messageId: String,
+    val senderId: String,
+    val body: String,
+    val pinnedAt: String
 )
 
 data class ZxergramReaction(
