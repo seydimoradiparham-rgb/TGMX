@@ -513,6 +513,13 @@ app.post<{ Body: { kind?: "direct" | "group"; title?: string; memberIds: string[
     const active = await client.query("SELECT id FROM users WHERE id = ANY($1::uuid[]) AND status = 'active'", [memberIds]);
     if (active.rowCount !== memberIds.length) { await client.query("ROLLBACK"); return reply.code(400).send({ error: "one_or_more_members_unavailable" }); }
     if (kind === "direct") {
+      const blocked = await client.query(
+        "SELECT 1 FROM user_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1) LIMIT 1",
+        memberIds
+      );
+      if (blocked.rowCount) { await client.query("ROLLBACK"); return reply.code(403).send({ error: "direct_messages_unavailable" }); }
+    }
+    if (kind === "direct") {
       const existing = await client.query<{ conversation_id: string }>(
         "SELECT cm1.conversation_id FROM conversation_members cm1 JOIN conversation_members cm2 ON cm2.conversation_id = cm1.conversation_id JOIN conversations c ON c.id = cm1.conversation_id WHERE c.kind = 'direct' AND cm1.user_id = $1 AND cm2.user_id = $2 GROUP BY cm1.conversation_id HAVING count(*) = 2 LIMIT 1", memberIds
       );
@@ -590,6 +597,16 @@ app.post<{ Params: { id: string }; Body: { body: string; replyToMessageId?: stri
     await client.query("BEGIN");
     const membership = await client.query("SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2 FOR SHARE", [request.params.id, request.user.sub]);
     if (!membership.rowCount) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "conversation_not_found" }); }
+    const blockedDirect = await client.query(
+      `SELECT 1 FROM conversations c
+       JOIN conversation_members other_member ON other_member.conversation_id = c.id AND other_member.user_id <> $2
+       JOIN user_blocks b ON
+         (b.blocker_id = $2 AND b.blocked_id = other_member.user_id)
+         OR (b.blocker_id = other_member.user_id AND b.blocked_id = $2)
+       WHERE c.id = $1 AND c.kind = 'direct' LIMIT 1`,
+      [request.params.id, request.user.sub]
+    );
+    if (blockedDirect.rowCount) { await client.query("ROLLBACK"); return reply.code(403).send({ error: "direct_messages_unavailable" }); }
     const channelPermission = await client.query<{ role: string }>(
       "SELECT cm.role FROM channel_members cm JOIN channel_details cd ON cd.conversation_id = cm.conversation_id WHERE cm.conversation_id = $1 AND cm.user_id = $2",
       [request.params.id, request.user.sub]
