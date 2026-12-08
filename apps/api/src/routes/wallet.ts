@@ -4,11 +4,12 @@ import type { Pool } from "pg";
 type WalletOptions = { pool: Pool; authenticate: preHandlerHookHandler };
 
 export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { pool, authenticate }) => {
-  app.get<{ Querystring: { limit?: number; before?: string; action?: string } }>("/v1/admin/audit-events", {
+  app.get<{ Querystring: { limit?: number; before?: string; beforeId?: string; action?: string } }>("/v1/admin/audit-events", {
     preHandler: authenticate,
     schema: { querystring: { type: "object", additionalProperties: false, properties: {
       limit: { type: "integer", minimum: 1, maximum: 100 },
       before: { type: "string", format: "date-time" },
+      beforeId: { type: "string", format: "uuid" },
       action: { type: "string", minLength: 2, maxLength: 100 }
     } } }
   }, async (request, reply) => {
@@ -24,12 +25,13 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
               a.details, a.created_at AS "createdAt",
               u.display_name AS "actorName", u.username AS "actorUsername"
        FROM audit_events a LEFT JOIN users u ON u.id = a.actor_id
-       WHERE ($1::timestamptz IS NULL OR a.created_at < $1)
-         AND ($2::text IS NULL OR a.action = $2)
-       ORDER BY a.created_at DESC, a.id DESC LIMIT $3`,
-      [request.query.before ?? null, request.query.action ?? null, limit]
+       WHERE ($1::timestamptz IS NULL OR (a.created_at, a.id) < ($1::timestamptz, $2::uuid))
+         AND ($3::text IS NULL OR a.action = $3)
+       ORDER BY a.created_at DESC, a.id DESC LIMIT $4`,
+      [request.query.before ?? null, request.query.beforeId ?? null, request.query.action ?? null, limit]
     );
-    return { events: result.rows, nextBefore: result.rows.length ? result.rows[result.rows.length - 1]!.createdAt : null };
+    const last = result.rows[result.rows.length - 1] as { createdAt?: string; id?: string } | undefined;
+    return { events: result.rows, nextBefore: last?.createdAt ?? null, nextBeforeId: last?.id ?? null };
   });
 
   app.get("/v1/me/access", { preHandler: authenticate }, async (request, reply) => {
