@@ -439,7 +439,7 @@ def main() -> int:
     require("application/x-tgsticker" in stickers and
             "stickerGateway.publish(" in host and "stickerGateway.myPacks(" in host,
             "TGS sticker upload, listing and publishing must be wired")
-    require("uploadUrl.startsWith(\\"https://\\"") in stickers and
+    require("uploadUrl.startsWith(\"https://\"" in stickers and
             "stickerDownloadUrl(" in stickers,
             "Sticker object storage must use signed HTTPS URLs")
     require("DownloadManager.Request" in host and
