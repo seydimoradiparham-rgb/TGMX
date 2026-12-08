@@ -192,6 +192,8 @@ def main() -> int:
             "progress.totalXp" in host,
             "Native account profile must display server-backed XP and next-level progress")
 
+    for route in ("/v1/me/stars", "/v1/me/premium", "/v1/me/gifts", "/v1/premium/plans"):
+        require(route in api and route in wallet, f"Wallet API route missing or drifted: {route}")
     require("class ZxergramWalletGateway" in wallet and
             'get("/v1/me/stars", accessToken)' in wallet and
             'get("/v1/me/premium", accessToken)' in wallet and
