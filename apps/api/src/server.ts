@@ -481,7 +481,26 @@ app.post<{ Body: { kind?: "direct" | "group"; title?: string; memberIds: string[
     return reply.code(500).send({ error: "internal_error" });
   } finally { client.release(); }
 });
-app.get<{ Params: { id: string }; Querystring: { before?: string; beforeId?: string; limit?: string } }>("/v1/conversations/:id/messages", { preHandler: authenticate }, async (request, reply) => {
+app.get<{ Params: { id: string }; Querystring: { before?: string; beforeId?: string; limit?: string } }>(
+  "/v1/conversations/:id/messages",
+  {
+    preHandler: authenticate,
+    schema: {
+      params: {
+        type: "object", additionalProperties: false, required: ["id"],
+        properties: { id: { type: "string", format: "uuid" } }
+      },
+      querystring: {
+        type: "object", additionalProperties: false,
+        properties: {
+          before: { type: "string", format: "date-time", maxLength: 40 },
+          beforeId: { type: "string", format: "uuid" },
+          limit: { type: "string", pattern: "^[0-9]{1,3}$" }
+        }
+      }
+    }
+  },
+  async (request, reply) => {
   if (!await assertConversationMember(request.params.id, request.user.sub)) return reply.code(404).send({ error: "conversation_not_found" });
   const limit = Math.min(Math.max(Number(request.query.limit ?? 30), 1), 100);
   const before = request.query.before;
