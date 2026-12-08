@@ -665,6 +665,15 @@ app.post<{ Params: { id: string }; Body: { sourceConversationId: string; sourceM
         await client.query("ROLLBACK");
         return reply.code(404).send({ error: "destination_conversation_not_found" });
       }
+      const blockedDirect = await client.query(
+        `SELECT 1 FROM conversations c
+         JOIN conversation_members other_member ON other_member.conversation_id = c.id AND other_member.user_id <> $2
+         JOIN user_blocks b ON (b.blocker_id = $2 AND b.blocked_id = other_member.user_id)
+           OR (b.blocker_id = other_member.user_id AND b.blocked_id = $2)
+         WHERE c.id = $1 AND c.kind = 'direct' LIMIT 1`,
+        [request.params.id, request.user.sub]
+      );
+      if (blockedDirect.rowCount) { await client.query("ROLLBACK"); return reply.code(403).send({ error: "direct_messages_unavailable" }); }
       const source = await client.query<{ id: string; body: string }>(
         `SELECT m.id, m.body FROM messages m
          JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = $3
@@ -733,6 +742,15 @@ app.post<{ Params: { id: string }; Body: { stickerId: string } }>(
         await client.query("ROLLBACK");
         return reply.code(404).send({ error: "conversation_not_found" });
       }
+      const blockedDirect = await client.query(
+        `SELECT 1 FROM conversations c
+         JOIN conversation_members other_member ON other_member.conversation_id = c.id AND other_member.user_id <> $2
+         JOIN user_blocks b ON (b.blocker_id = $2 AND b.blocked_id = other_member.user_id)
+           OR (b.blocker_id = other_member.user_id AND b.blocked_id = $2)
+         WHERE c.id = $1 AND c.kind = 'direct' LIMIT 1`,
+        [request.params.id, request.user.sub]
+      );
+      if (blockedDirect.rowCount) { await client.query("ROLLBACK"); return reply.code(403).send({ error: "direct_messages_unavailable" }); }
       const sticker = await client.query<{ id: string; title: string; short_name: string }>(
         `SELECT s.id, p.title, p.short_name
          FROM stickers s
