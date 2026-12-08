@@ -63,7 +63,7 @@ export const moderationRoutes: FastifyPluginAsync<Options> = async (app, { pool,
   });
 
   app.get<{ Querystring: { status?: "pending" | "reviewed" | "actioned" | "dismissed"; limit?: number } }>("/v1/admin/user-reports", {
-    preHandler: [authenticate, requireAdmin],
+    preHandler: requireAdmin,
     schema: { querystring: { type: "object", additionalProperties: false, properties: {
       status: { type: "string", enum: ["pending", "reviewed", "actioned", "dismissed"] },
       limit: { type: "integer", minimum: 1, maximum: 100 }
