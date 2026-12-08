@@ -33,6 +33,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.zxergram.adapter.auth.AndroidKeystoreSessionStore
 import com.zxergram.adapter.host.ZxergramDialogRow
 import org.telegram.ui.ActionBar.ActionBar
+import org.telegram.messenger.R
 import org.telegram.ui.ActionBar.Theme
 import com.zxergram.adapter.auth.ZxergramAuthGateway
 import com.zxergram.adapter.auth.ZxergramLoginActivity
@@ -360,9 +361,8 @@ class ZxergramNativeHostActivity : Activity() {
     private fun openChat(conversationId: String, title: String) {
         activeConversationId = conversationId
         activeConversationTitle = title
-        root = baseRoot()
-        root.addView(telegramActionBar(title), matchWrap(height = dp(56), bottom = 8))
-        root.addView(action("‹  بازگشت به گفتگوها") { showInbox() }, matchWrap(bottom = 8, height = 44))
+        root = baseRoot().apply { setPadding(0, 0, 0, 0) }
+        root.addView(telegramActionBar(title) { showInbox() }, matchWrap(height = dp(56)))
         val messages = RecyclerListView(this).apply {
             id = CHAT_LIST_ID
             layoutManager = LinearLayoutManager(this@ZxergramNativeHostActivity).apply {
@@ -1332,12 +1332,17 @@ worker.execute {
      * This is the first shared native UI component in the ZXERGRAM screen host;
      * data and navigation remain owned by ZXERGRAM rather than Telegram.
      */
-    private fun telegramActionBar(title: String): ActionBar = ActionBar(this, null).apply {
+    private fun telegramActionBar(title: String, onBack: (() -> Unit)? = null): ActionBar = ActionBar(this, null).apply {
         setTitle(title)
         setTitleColor(Color.WHITE)
         setBackgroundColor(0xFF17202B.toInt())
         setItemsColor(Color.WHITE, false)
-        setBackButtonImage(0)
+        if (onBack == null) {
+            setBackButtonImage(0)
+        } else {
+            setBackButtonImage(R.drawable.ic_ab_back)
+            getBackButton()?.setOnClickListener { onBack() }
+        }
     }
 
     private fun label(text: String, size: Float, bold: Boolean, color: Int = Color.WHITE) = TextView(this).apply {
