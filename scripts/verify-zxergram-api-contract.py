@@ -426,6 +426,9 @@ for fragment in [
         fail(f"Android moderation gateway missing: {fragment}")
 if "direct_calls_unavailable" not in calls or "user_blocks" not in calls:
     fail("Direct-call block enforcement missing")
+for fragment in ["item.conversation_id", "call.rows[0]!.blocked", "c.kind = 'direct'"]:
+    if fragment not in calls:
+        fail(f"Call lifecycle does not re-check direct-message blocks: {fragment}")
 for fragment in ["blockedDirect", "event.conversationId, userId", "if (blockedDirect.rowCount) return;"]:
     if fragment not in server:
         fail(f"Realtime typing block enforcement missing: {fragment}")
