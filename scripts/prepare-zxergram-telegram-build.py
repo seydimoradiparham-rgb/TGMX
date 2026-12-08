@@ -23,9 +23,9 @@ if marker not in text:
 
 // ZXERGRAM native app integration
 include ':zxergram-adapter'
-project(':zxergram-adapter').projectDir = file('../apps/telegram-android-adapter')
+project(':zxergram-adapter').projectDir = file('../../apps/telegram-android-adapter')
 include ':zxergram-app'
-project(':zxergram-app').projectDir = file('../apps/zxergram-telegram-app')"""
+project(':zxergram-app').projectDir = file('../../apps/zxergram-telegram-app')"""
     text = text.replace(anchor, insertion, 1)
     settings.write_text(text, encoding="utf-8")
 
