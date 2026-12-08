@@ -4,6 +4,34 @@ import type { Pool } from "pg";
 type WalletOptions = { pool: Pool; authenticate: preHandlerHookHandler };
 
 export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { pool, authenticate }) => {
+  app.get<{ Querystring: { limit?: number; before?: string; action?: string } }>("/v1/admin/audit-events", {
+    preHandler: authenticate,
+    schema: { querystring: { type: "object", additionalProperties: false, properties: {
+      limit: { type: "integer", minimum: 1, maximum: 100 },
+      before: { type: "string", format: "date-time" },
+      action: { type: "string", minLength: 2, maxLength: 100 }
+    } } }
+  }, async (request, reply) => {
+    const actor = await pool.query<{ role: string; status: string }>(
+      "SELECT role, status FROM users WHERE id = $1", [request.user.sub]
+    );
+    if (!actor.rowCount || actor.rows[0]!.status !== "active" || !["owner", "admin"].includes(actor.rows[0]!.role)) {
+      return reply.code(403).send({ error: "forbidden" });
+    }
+    const limit = Math.min(100, Math.max(1, request.query.limit ?? 50));
+    const result = await pool.query(
+      `SELECT a.id, a.action, a.subject_type AS "subjectType", a.subject_id AS "subjectId",
+              a.details, a.created_at AS "createdAt",
+              u.display_name AS "actorName", u.username AS "actorUsername"
+       FROM audit_events a LEFT JOIN users u ON u.id = a.actor_id
+       WHERE ($1::timestamptz IS NULL OR a.created_at < $1)
+         AND ($2::text IS NULL OR a.action = $2)
+       ORDER BY a.created_at DESC, a.id DESC LIMIT $3`,
+      [request.query.before ?? null, request.query.action ?? null, limit]
+    );
+    return { events: result.rows, nextBefore: result.rows.length ? result.rows[result.rows.length - 1]!.createdAt : null };
+  });
+
   app.get("/v1/me/access", { preHandler: authenticate }, async (request, reply) => {
     const result = await pool.query<{ role: string; status: string }>(
       "SELECT role, status FROM users WHERE id = $1", [request.user.sub]
