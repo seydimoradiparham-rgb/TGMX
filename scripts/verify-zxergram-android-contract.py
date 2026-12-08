@@ -167,6 +167,13 @@ def main() -> int:
             "message.readByCount > 0" in host,
             "Conversation read events must refresh message receipt counts and render outgoing delivery ticks")
 
+    require('"/v1/me/notifications/read-all"' in api and
+            '"/v1/me/notifications/read-all"' in notifications and
+            "fun markAllRead(" in notifications and
+            "notificationGateway.markAllRead(" in host and
+            "خوانده‌شدن همه اعلان‌ها" in host,
+            "Notification inbox must support account-scoped mark-all-read")
+
     require("auxiliaryScreenGeneration" in host and
             "screenGeneration != auxiliaryScreenGeneration" in host and
             "auxiliaryScreenGeneration++" in host,
