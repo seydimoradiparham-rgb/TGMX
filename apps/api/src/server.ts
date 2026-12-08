@@ -857,6 +857,18 @@ app.patch<{ Params: { id: string; messageId: string }; Body: { body: string } }>
         await client.query("ROLLBACK");
         return reply.code(404).send({ error: "message_not_found" });
       }
+      const blockedDirect = await client.query(
+        `SELECT 1 FROM conversations c
+         JOIN conversation_members peer ON peer.conversation_id = c.id AND peer.user_id <> $2
+         JOIN user_blocks b ON (b.blocker_id = $2 AND b.blocked_id = peer.user_id)
+           OR (b.blocker_id = peer.user_id AND b.blocked_id = $2)
+         WHERE c.id = $1 AND c.kind = 'direct' LIMIT 1`,
+        [request.params.id, request.user.sub]
+      );
+      if (blockedDirect.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(403).send({ error: "direct_messages_unavailable" });
+      }
       const updated = await client.query<MessageRow>(
         `UPDATE messages
          SET body = $3, edited_at = now()
@@ -1027,6 +1039,18 @@ app.put<{ Params: { messageId: string }; Body: { emoji: string } }>(
       if (!message.rowCount) {
         await client.query("ROLLBACK");
         return reply.code(404).send({ error: "message_not_found" });
+      }
+      const blockedDirect = await client.query(
+        `SELECT 1 FROM conversations c
+         JOIN conversation_members peer ON peer.conversation_id = c.id AND peer.user_id <> $2
+         JOIN user_blocks b ON (b.blocker_id = $2 AND b.blocked_id = peer.user_id)
+           OR (b.blocker_id = peer.user_id AND b.blocked_id = $2)
+         WHERE c.id = $1 AND c.kind = 'direct' LIMIT 1`,
+        [message.rows[0]!.conversation_id, request.user.sub]
+      );
+      if (blockedDirect.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(403).send({ error: "direct_messages_unavailable" });
       }
       await client.query(
         `INSERT INTO message_reactions(message_id, user_id, emoji)
