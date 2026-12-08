@@ -201,7 +201,7 @@ Implementation status: the current wallet gateway is read-only and the existing 
 ### User safety and moderation
 
 - Users can block and unblock accounts, report spam/harassment/impersonation/scams, and review their blocked-user list in the Android client.
-- Direct-message creation and message, forward and sticker sends are rejected when either participant has blocked the other. Group conversations are not globally affected by a direct-message block.
+- Direct-message creation and message, forward and sticker sends are rejected when either participant has blocked the other. Group conversations are not globally affected by a direct-message block. New direct calls are also rejected when either participant has blocked the other.
 - Admins can review pending reports and mark them reviewed, actioned or dismissed. Review actions are recorded in the administrative audit log.
 - Added migration 026 for user blocks and reports, registered in the database migrator, plus static API contract coverage.
 - This is source-level functionality; moderation routes and UI still need CI compilation and live API/database tests. Call signaling and other interaction surfaces have not yet been wired to block state.
