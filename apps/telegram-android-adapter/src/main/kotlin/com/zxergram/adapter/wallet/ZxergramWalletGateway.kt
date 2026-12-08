@@ -29,6 +29,49 @@ class ZxergramWalletGateway(private val baseUrl: String) {
         )
     }
 
+    fun marketplaceAssets(accessToken: String): List<ZxergramMarketplaceAsset> {
+        val array = get("/v1/marketplace/assets", accessToken).optJSONArray("assets") ?: JSONArray()
+        return (0 until array.length()).mapNotNull { index ->
+            array.optJSONObject(index)?.let { asset ->
+                ZxergramMarketplaceAsset(
+                    id = asset.optString("id"),
+                    type = asset.optString("asset_type"),
+                    code = asset.optString("asset_code"),
+                    title = asset.optString("title"),
+                    description = asset.optString("description"),
+                    priceMinor = asset.optLong("price_minor"),
+                    currency = asset.optString("currency", "EUR")
+                )
+            }
+        }
+    }
+
+    fun requestMarketplaceOrder(accessToken: String, assetId: String): ZxergramMarketplaceOrder {
+        require(UUID_PATTERN.matches(assetId))
+        val request = Request.Builder()
+            .url(baseUrl.trimEnd('/') + "/v1/marketplace/orders")
+            .header("Accept", "application/json")
+            .header("Cache-Control", "no-store")
+            .header("Authorization", "Bearer $accessToken")
+            .post(JSONObject().put("assetId", assetId).toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val error = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
+                    .ifBlank { "ثبت درخواست ناموفق بود (${response.code})" }
+                throw IOException(error)
+            }
+            val result = JSONObject(raw)
+            return ZxergramMarketplaceOrder(
+                id = result.optString("orderId"),
+                status = result.optString("status"),
+                amountMinor = result.optLong("amountMinor"),
+                currency = result.optString("currency", "EUR")
+            )
+        }
+    }
+
     private fun get(path: String, token: String): JSONObject {
         val request = Request.Builder()
             .url(baseUrl.trimEnd('/') + path)
@@ -113,3 +156,22 @@ data class ZxergramWalletSnapshot(
     private fun stringArray(array: JSONArray): List<String> =
         (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
 }
+
+data class ZxergramMarketplaceAsset(
+    val id: String,
+    val type: String,
+    val code: String,
+    val title: String,
+    val description: String,
+    val priceMinor: Long,
+    val currency: String
+)
+
+data class ZxergramMarketplaceOrder(
+    val id: String,
+    val status: String,
+    val amountMinor: Long,
+    val currency: String
+)
+
+private val UUID_PATTERN = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
