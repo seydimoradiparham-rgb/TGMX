@@ -102,7 +102,7 @@ def main() -> int:
             "Message history must use a validated composite timestamp/UUID cursor")
     require('append("&beforeId=")' in messaging and
             'var beforeId: String? = null' in host and
-            host.count('beforeId = items.firstOrNull()?.id') == 2 and
+            host.count('beforeId = items.firstOrNull()?.id') == 4 and
             'val cursorId = adapter.beforeId ?: return' in host and
             '                    cursorId' in host and
             'adapter.items.firstOrNull()?.id' not in host and
