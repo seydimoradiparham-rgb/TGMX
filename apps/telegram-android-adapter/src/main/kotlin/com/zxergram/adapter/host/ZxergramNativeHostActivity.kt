@@ -738,6 +738,11 @@ class ZxergramNativeHostActivity : Activity() {
                 )
             }.onSuccess { page ->
                 main.post {
+                    if (activeConversationId != conversationId ||
+                        activeMessageAdapter !== adapter ||
+                        activeMessageList !== list ||
+                        isFinishing || isDestroyed
+                    ) return@post
                     adapter.submitInitial(page)
                     if (adapter.itemCount > 0) list.scrollToPosition(adapter.itemCount - 1)
                     worker.execute {
@@ -749,6 +754,11 @@ class ZxergramNativeHostActivity : Activity() {
                 }
             }.onFailure { error ->
                 main.post {
+                    if (activeConversationId != conversationId ||
+                        activeMessageAdapter !== adapter ||
+                        activeMessageList !== list ||
+                        isFinishing || isDestroyed
+                    ) return@post
                     android.widget.Toast.makeText(
                         this@ZxergramNativeHostActivity,
                         error.message ?: "خطا در دریافت پیام‌ها",
@@ -782,6 +792,11 @@ class ZxergramNativeHostActivity : Activity() {
                 )
             }.onSuccess { page ->
                 main.post {
+                    if (activeConversationId != conversationId ||
+                        activeMessageAdapter !== adapter ||
+                        activeMessageList !== list ||
+                        isFinishing || isDestroyed
+                    ) return@post
                     val added = page.messages.size
                     adapter.prependOlder(page)
                     if (added > 0) {
@@ -790,6 +805,11 @@ class ZxergramNativeHostActivity : Activity() {
                 }
             }.onFailure { error ->
                 main.post {
+                    if (activeConversationId != conversationId ||
+                        activeMessageAdapter !== adapter ||
+                        activeMessageList !== list ||
+                        isFinishing || isDestroyed
+                    ) return@post
                     adapter.loadingOlder = false
                     android.widget.Toast.makeText(
                         this@ZxergramNativeHostActivity,
