@@ -373,10 +373,21 @@ if 'id: "026_user_safety_moderation"' not in migrator:
 for fragment in ["direct_messages_unavailable", "user_blocks", "c.kind = 'direct'"]:
     if fragment not in server:
         fail(f"Direct-message block enforcement missing: {fragment}")
-for fragment in ['"/v1/me/blocked-users"', '"/v1/users/$userId/block"', '"/v1/users/$userId/report"', "fun unblock("]:
+for fragment in [
+    '"/v1/me/blocked-users"',
+    '"/v1/users/$userId/block"',
+    '"/v1/users/$userId/report"',
+    "fun unblock(",
+]:
     if fragment not in moderation_gateway:
         fail(f"Android moderation gateway missing: {fragment}")
+for fragment in [
+    "ZxergramModerationGateway",
+    "showBlockedUsers()",
     "کاربران مسدودشده",
+    "مسدودکردن کاربر",
+    "گزارش تخلف",
+]:
     if fragment not in native_host:
         fail(f"Native user safety UI missing: {fragment}")
 for fragment in ['"/v1/admin/user-reports?status=pending&limit=100"', 'id="reportsList"', 'id="loadReportsBtn"']:
