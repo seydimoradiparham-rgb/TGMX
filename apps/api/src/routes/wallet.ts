@@ -41,6 +41,30 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
     return reply.code(201).send({ package: result.rows[0] });
   });
 
+  app.post<{ Body: { code: string; title: string; description?: string; priceMinor: number; durationDays: number; features?: string[] } }>("/v1/admin/premium/plans", {
+    preHandler: authenticate,
+    schema: { body: { type: "object", additionalProperties: false, required: ["code", "title", "priceMinor", "durationDays"], properties: {
+      code: { type: "string", pattern: "^[a-z0-9_]{2,48}$" },
+      title: { type: "string", minLength: 1, maxLength: 80 },
+      description: { type: "string", maxLength: 1000 },
+      priceMinor: { type: "integer", minimum: 0, maximum: 1000000000 },
+      durationDays: { type: "integer", minimum: 1, maximum: 3650 },
+      features: { type: "array", maxItems: 30, items: { type: "string", maxLength: 160 } }
+    } } }
+  }, async (request, reply) => {
+    const actor = await pool.query<{ role: string; status: string }>(
+      "SELECT role, status FROM users WHERE id = $1", [request.user.sub]
+    );
+    if (!actor.rowCount || actor.rows[0]!.status !== "active" || !["owner", "admin"].includes(actor.rows[0]!.role)) {
+      return reply.code(403).send({ error: "forbidden" });
+    }
+    const result = await pool.query(
+      "INSERT INTO premium_plans(code, title, description, price_minor, currency, duration_days, features) VALUES ($1, $2, $3, $4, 'USD', $5, $6::jsonb) RETURNING id, code, title, description, price_minor, currency, duration_days, features, is_active",
+      [request.body.code, request.body.title, request.body.description ?? "", request.body.priceMinor, request.body.durationDays, JSON.stringify(request.body.features ?? [])]
+    );
+    return reply.code(201).send({ plan: result.rows[0] });
+  });
+
   app.post<{ Body: { packageId: string; idempotencyKey: string } }>("/v1/me/stars/purchase", {
     preHandler: authenticate,
     config: { rateLimit: { max: 20, timeWindow: "1 hour" } },
