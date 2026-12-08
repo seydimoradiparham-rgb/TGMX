@@ -1,6 +1,7 @@
 name: ZXERGRAM deployment checks
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - "compose.yaml"
