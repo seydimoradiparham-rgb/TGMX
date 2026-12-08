@@ -212,3 +212,17 @@ The independent ZXERGRAM host now uses the pinned Telegram ActionBar with native
 Inbox rows show the last-message time, and text message bubbles now use a compact two-line Telegram-style layout with a timestamp footer. Attachment names render on a real new line. The contract checker now guards these UI behaviors.
 
 This is still not the full original DialogsActivity / ChatActivity: Telegram's upstream cells and controllers consume TLRPC.Dialog, MessageObject, and Telegram account state. The ZXERGRAM screens continue to use separate API models to avoid creating a fake Telegram session. A pixel-faithful migration still requires extracting/refactoring those upstream screen data sources and then validating the resulting build on a device.
+
+
+## Account profile, notifications and message forwarding
+
+The ZXERGRAM native host now exposes an account screen backed by dedicated profile routes:
+- `GET /v1/me/profile` returns the signed-in user's public profile fields and ZXERGRAM badges.
+- `PATCH /v1/me/profile` allows the account owner to update their display name and unique username. Username collisions return HTTP 409; phone number, role and badges are not user-editable.
+- `GET /v1/users/:id` returns a limited public profile without exposing the phone number.
+
+The inbox menu also opens a notification center backed by the existing per-user `app_notifications` records. It shows read/unread state and marks a notification read through the authenticated owner-scoped endpoint.
+
+Message context actions now include forwarding to another conversation. The API verifies that the sender can view the source message, belongs to the destination conversation, and has permission to post in a destination channel before inserting a new message with `forwarded_from_message_id`. The current first pass forwards text content; media/sticker forwarding and original-sender attribution in the UI remain future work.
+
+These additions have source-level contract checks. They have not yet passed a complete Android Gradle build or device test, and the repository's latest GitHub Actions attempts returned failure without retrievable job logs. They must not be described as a verified release.
