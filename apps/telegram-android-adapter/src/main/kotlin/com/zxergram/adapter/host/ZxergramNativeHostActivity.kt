@@ -38,6 +38,7 @@ import org.telegram.ui.ActionBar.Theme
 import com.zxergram.adapter.auth.ZxergramAuthGateway
 import com.zxergram.adapter.auth.ZxergramLoginActivity
 import com.zxergram.adapter.auth.ZxergramSessionCoordinator
+import com.zxergram.adapter.auth.ZxergramSessionManagementGateway
 import com.zxergram.adapter.messaging.ZxergramMessagingGateway
 import com.zxergram.adapter.messaging.ZxergramMediaGateway
 import com.zxergram.adapter.messaging.ZxergramAttachment
@@ -65,6 +66,7 @@ class ZxergramNativeHostActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private lateinit var sessions: ZxergramSessionCoordinator
+    private lateinit var sessionManagementGateway: ZxergramSessionManagementGateway
     private lateinit var gateway: ZxergramMessagingGateway
     private lateinit var mediaGateway: ZxergramMediaGateway
     private lateinit var realtimeGateway: ZxergramRealtimeGateway
@@ -133,6 +135,7 @@ class ZxergramNativeHostActivity : Activity() {
     private fun initializeGateways(baseUrl: String) {
         val store = AndroidKeystoreSessionStore(applicationContext)
         sessions = ZxergramSessionCoordinator(ZxergramAuthGateway(baseUrl, store), store)
+        sessionManagementGateway = ZxergramSessionManagementGateway(baseUrl)
         gateway = ZxergramMessagingGateway(baseUrl)
         mediaGateway = ZxergramMediaGateway(baseUrl)
         realtimeGateway = ZxergramRealtimeGateway(baseUrl)
@@ -2161,6 +2164,7 @@ worker.execute {
                                 }
                             }
                         }, matchWrap(height = 50))
+                        root.addView(action("مدیریت نشست‌های فعال") { showSessions() }, matchWrap(height = dp(50), top = 8))
                         setContentView(root)
                     }
                 }
@@ -2171,6 +2175,82 @@ worker.execute {
                         }
                     }
                 }
+        }
+    }
+
+    private fun showSessions() {
+        val screenGeneration = ++auxiliaryScreenGeneration
+        root = baseRoot()
+        root.addView(telegramActionBar("نشست‌های فعال", ::showProfile), matchWrap(height = dp(56), bottom = 10))
+        root.addView(label("دستگاه‌هایی که با حساب تو وارد شده‌اند", 13f, false, MUTED), matchWrap(bottom = 8))
+        root.addView(label("در صورت مشاهدهٔ دستگاه ناشناس، می‌توانی همان نشست یا همهٔ نشست‌ها را باطل کنی.", 12f, false, MUTED), matchWrap(bottom = 12))
+        root.addView(action("خروج از همهٔ دستگاه‌ها") {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("باطل‌کردن همهٔ نشست‌ها")
+                .setMessage("همهٔ نشست‌های ورود این حساب باطل می‌شوند و این دستگاه نیز از حساب خارج خواهد شد.")
+                .setNegativeButton("انصراف", null)
+                .setPositiveButton("تأیید") { _, _ ->
+                    worker.execute {
+                        runCatching {
+                            val token = sessions.validAccessToken() ?: error("نشست معتبر نیست")
+                            sessionManagementGateway.revokeAll(token)
+                        }.onSuccess {
+                            main.post { if (!isFinishing && !isDestroyed) logout() }
+                        }.onFailure { error ->
+                            main.post {
+                                if (!isFinishing && !isDestroyed) showMessage("خطا", error.message ?: "باطل‌کردن نشست‌ها ناموفق بود")
+                            }
+                        }
+                    }
+                }.show()
+        }, matchWrap(height = dp(48), bottom = 14))
+        root.addView(label("در حال دریافت نشست‌ها…", 13f, false, MUTED), matchWrap())
+        setContentView(root)
+        worker.execute {
+            runCatching {
+                sessionManagementGateway.list(sessions.validAccessToken() ?: error("نشست معتبر نیست"))
+            }.onSuccess { devices ->
+                main.post {
+                    if (screenGeneration != auxiliaryScreenGeneration || isFinishing || isDestroyed) return@post
+                    root = baseRoot()
+                    root.addView(telegramActionBar("نشست‌های فعال", ::showProfile), matchWrap(height = dp(56), bottom = 10))
+                    root.addView(label("نشست‌های ثبت‌شده: ${devices.size}", 13f, true, MUTED), matchWrap(bottom = 10))
+                    devices.forEach { device ->
+                        val card = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            background = rounded(CARD, 14)
+                            setPadding(dp(12), dp(8), dp(12), dp(8))
+                        }
+                        val deviceName = device.userAgent.ifBlank { "دستگاه نامشخص" }.take(140)
+                        card.addView(label(deviceName, 13f, true), matchWrap())
+                        val details = listOf(device.ipAddress, device.createdAt, "انقضا: ${device.expiresAt}").filter { it.isNotBlank() }.joinToString("  •  ")
+                        card.addView(label(details, 11f, false, MUTED), matchWrap(bottom = 6))
+                        card.addView(action("باطل‌کردن این نشست") {
+                            worker.execute {
+                                runCatching {
+                                    sessionManagementGateway.revoke(
+                                        sessions.validAccessToken() ?: error("نشست معتبر نیست"), device.id
+                                    )
+                                }.onSuccess {
+                                    main.post {
+                                        if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) showSessions()
+                                    }
+                                }.onFailure { error ->
+                                    main.post { if (!isFinishing && !isDestroyed) showMessage("خطا", error.message ?: "باطل‌کردن نشست ناموفق بود") }
+                                }
+                            }
+                        }, matchWrap(height = dp(42), top = 6))
+                        root.addView(card, matchWrap(bottom = 10))
+                    }
+                    setContentView(root)
+                }
+            }.onFailure { error ->
+                main.post {
+                    if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) {
+                        showMessage("خطا در دریافت نشست‌ها", error.message ?: "امکان دریافت نشست‌ها وجود ندارد")
+                    }
+                }
+            }
         }
     }
 
