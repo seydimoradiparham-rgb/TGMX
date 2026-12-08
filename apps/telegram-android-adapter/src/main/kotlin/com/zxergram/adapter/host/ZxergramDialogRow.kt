@@ -20,7 +20,8 @@ internal class ZxergramDialogRow(
     title: String,
     preview: String,
     stableId: String,
-    lastMessageAt: String? = null
+    lastMessageAt: String? = null,
+    unreadCount: Int = 0
 ) : LinearLayout(context) {
 
     init {
@@ -68,6 +69,20 @@ internal class ZxergramDialogRow(
             setTextColor(0xFF8995A7.toInt())
             gravity = Gravity.CENTER_VERTICAL
             maxLines = 1
+        }
+        if (unreadCount > 0) {
+            val unread = TextView(context).apply {
+                text = if (unreadCount > 99) "99+" else unreadCount.toString()
+                textSize = 11f
+                setTextColor(0xFF2AABEE.toInt())
+                gravity = Gravity.CENTER
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                minWidth = dp(18)
+                setPadding(dp(4), 0, dp(4), 0)
+            }
+            heading.addView(unread, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(6)
+            })
         }
         heading.addView(name, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         heading.addView(time, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
