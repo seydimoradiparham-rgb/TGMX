@@ -760,7 +760,8 @@ class ZxergramNativeHostActivity : Activity() {
                     sessions.validAccessToken() ?: error("نشست معتبر نیست"),
                     conversationId,
                     cursor,
-                    50
+                    50,
+                    adapter.items.firstOrNull()?.id
                 )
             }.onSuccess { page ->
                 main.post {
