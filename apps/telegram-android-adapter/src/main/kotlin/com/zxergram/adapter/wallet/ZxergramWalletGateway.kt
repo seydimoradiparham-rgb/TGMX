@@ -26,7 +26,8 @@ class ZxergramWalletGateway(private val baseUrl: String) {
             stars = get("/v1/me/stars", accessToken),
             premium = get("/v1/me/premium", accessToken),
             gifts = get("/v1/me/gifts", accessToken),
-            plans = get("/v1/premium/plans", accessToken)
+            plans = get("/v1/premium/plans", accessToken),
+            access = get("/v1/me/access", accessToken).optJSONObject("access") ?: JSONObject()
         )
     }
 
@@ -132,8 +133,10 @@ data class ZxergramWalletSnapshot(
     val stars: JSONObject,
     val premium: JSONObject,
     val gifts: JSONObject,
-    val plans: JSONObject
+    val plans: JSONObject,
+    val access: JSONObject
 ) {
+    fun canPurchase(): Boolean = access.optString("role") in setOf("owner", "admin")
     fun starBalance(): String = if (stars.optBoolean("unlimited")) "نامحدود" else stars.optString("balance", "0")
 
     fun premiumTitle(): String {
