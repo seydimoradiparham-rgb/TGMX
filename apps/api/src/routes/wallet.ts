@@ -62,11 +62,24 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
     if (!actor.rowCount || actor.rows[0]!.status !== "active" || !["owner", "admin"].includes(actor.rows[0]!.role)) {
       return reply.code(403).send({ error: "forbidden" });
     }
-    const result = await pool.query(
-      "INSERT INTO stars_packages(code, title, amount, price_minor, currency, created_by) VALUES ($1, $2, $3, $4, 'USD', $5) RETURNING id, code, title, amount, price_minor, currency, is_active",
-      [request.body.code, request.body.title, request.body.amount, request.body.priceMinor, request.user.sub]
-    );
-    return reply.code(201).send({ package: result.rows[0] });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await client.query(
+        "INSERT INTO stars_packages(code, title, amount, price_minor, currency, created_by) VALUES ($1, $2, $3, $4, 'USD', $5) RETURNING id, code, title, amount, price_minor, currency, is_active",
+        [request.body.code, request.body.title, request.body.amount, request.body.priceMinor, request.user.sub]
+      );
+      await client.query(
+        "INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'stars.package_created', 'stars_package', $2, jsonb_build_object('code', $3, 'amount', $4, 'priceMinor', $5))",
+        [request.user.sub, result.rows[0]!.id, request.body.code, request.body.amount, request.body.priceMinor]
+      );
+      await client.query("COMMIT");
+      return reply.code(201).send({ package: result.rows[0] });
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "Stars package creation failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally { client.release(); }
   });
 
   app.post<{ Body: { code: string; title: string; description?: string; priceMinor: number; durationDays: number; features?: string[] } }>("/v1/admin/premium/plans", {
@@ -86,11 +99,24 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
     if (!actor.rowCount || actor.rows[0]!.status !== "active" || !["owner", "admin"].includes(actor.rows[0]!.role)) {
       return reply.code(403).send({ error: "forbidden" });
     }
-    const result = await pool.query(
-      "INSERT INTO premium_plans(code, title, description, price_minor, currency, duration_days, features) VALUES ($1, $2, $3, $4, 'USD', $5, $6::jsonb) RETURNING id, code, title, description, price_minor, currency, duration_days, features, is_active",
-      [request.body.code, request.body.title, request.body.description ?? "", request.body.priceMinor, request.body.durationDays, JSON.stringify(request.body.features ?? [])]
-    );
-    return reply.code(201).send({ plan: result.rows[0] });
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await client.query(
+        "INSERT INTO premium_plans(code, title, description, price_minor, currency, duration_days, features) VALUES ($1, $2, $3, $4, 'USD', $5, $6::jsonb) RETURNING id, code, title, description, price_minor, currency, duration_days, features, is_active",
+        [request.body.code, request.body.title, request.body.description ?? "", request.body.priceMinor, request.body.durationDays, JSON.stringify(request.body.features ?? [])]
+      );
+      await client.query(
+        "INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'premium.plan_created', 'premium_plan', $2, jsonb_build_object('code', $3, 'durationDays', $4, 'priceMinor', $5))",
+        [request.user.sub, result.rows[0]!.id, request.body.code, request.body.durationDays, request.body.priceMinor]
+      );
+      await client.query("COMMIT");
+      return reply.code(201).send({ plan: result.rows[0] });
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "Premium plan creation failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally { client.release(); }
   });
 
   app.get("/v1/admin/stars/packages", { preHandler: authenticate }, async (request, reply) => {
@@ -118,14 +144,30 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
   }, async (request, reply) => {
     const actor = await pool.query<{ role: string; status: string }>("SELECT role, status FROM users WHERE id = $1", [request.user.sub]);
     if (!actor.rowCount || actor.rows[0]!.status !== "active" || !["owner", "admin"].includes(actor.rows[0]!.role)) return reply.code(403).send({ error: "forbidden" });
-    const result = await pool.query(
-      `UPDATE stars_packages SET title = COALESCE($2, title), amount = COALESCE($3, amount),
-       price_minor = COALESCE($4, price_minor), is_active = COALESCE($5, is_active), updated_at = now()
-       WHERE id = $1 RETURNING id, code, title, amount, price_minor, currency, is_active`,
-      [request.params.id, request.body.title?.trim() ?? null, request.body.amount ?? null, request.body.priceMinor ?? null, request.body.isActive ?? null]
-    );
-    if (!result.rowCount) return reply.code(404).send({ error: "stars_package_not_found" });
-    return { package: result.rows[0] };
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await client.query(
+        `UPDATE stars_packages SET title = COALESCE($2, title), amount = COALESCE($3, amount),
+         price_minor = COALESCE($4, price_minor), is_active = COALESCE($5, is_active), updated_at = now()
+         WHERE id = $1 RETURNING id, code, title, amount, price_minor, currency, is_active`,
+        [request.params.id, request.body.title?.trim() ?? null, request.body.amount ?? null, request.body.priceMinor ?? null, request.body.isActive ?? null]
+      );
+      if (!result.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({ error: "stars_package_not_found" });
+      }
+      await client.query(
+        "INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'stars.package_updated', 'stars_package', $2, $3::jsonb)",
+        [request.user.sub, request.params.id, JSON.stringify(request.body)]
+      );
+      await client.query("COMMIT");
+      return { package: result.rows[0] };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "Stars package update failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally { client.release(); }
   });
 
   app.get("/v1/admin/premium/plans", { preHandler: authenticate }, async (request, reply) => {
@@ -149,16 +191,32 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
   }, async (request, reply) => {
     const actor = await pool.query<{ role: string; status: string }>("SELECT role, status FROM users WHERE id = $1", [request.user.sub]);
     if (!actor.rowCount || actor.rows[0]!.status !== "active" || !["owner", "admin"].includes(actor.rows[0]!.role)) return reply.code(403).send({ error: "forbidden" });
-    const result = await pool.query(
-      `UPDATE premium_plans SET title = COALESCE($2, title), description = COALESCE($3, description),
-       price_minor = COALESCE($4, price_minor), duration_days = COALESCE($5, duration_days),
-       features = COALESCE($6::jsonb, features), is_active = COALESCE($7, is_active)
-       WHERE id = $1 RETURNING id, code, title, description, price_minor, currency, duration_days, features, is_active`,
-      [request.params.id, request.body.title?.trim() ?? null, request.body.description ?? null, request.body.priceMinor ?? null,
-       request.body.durationDays ?? null, request.body.features ? JSON.stringify(request.body.features) : null, request.body.isActive ?? null]
-    );
-    if (!result.rowCount) return reply.code(404).send({ error: "premium_plan_not_found" });
-    return { plan: result.rows[0] };
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const result = await client.query(
+        `UPDATE premium_plans SET title = COALESCE($2, title), description = COALESCE($3, description),
+         price_minor = COALESCE($4, price_minor), duration_days = COALESCE($5, duration_days),
+         features = COALESCE($6::jsonb, features), is_active = COALESCE($7, is_active), updated_at = now()
+         WHERE id = $1 RETURNING id, code, title, description, price_minor, currency, duration_days, features, is_active`,
+        [request.params.id, request.body.title?.trim() ?? null, request.body.description ?? null, request.body.priceMinor ?? null,
+         request.body.durationDays ?? null, request.body.features ? JSON.stringify(request.body.features) : null, request.body.isActive ?? null]
+      );
+      if (!result.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({ error: "premium_plan_not_found" });
+      }
+      await client.query(
+        "INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'premium.plan_updated', 'premium_plan', $2, $3::jsonb)",
+        [request.user.sub, request.params.id, JSON.stringify(request.body)]
+      );
+      await client.query("COMMIT");
+      return { plan: result.rows[0] };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "Premium plan update failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally { client.release(); }
   });
 
   app.post<{ Body: { packageId: string; idempotencyKey: string } }>("/v1/me/stars/purchase", {
