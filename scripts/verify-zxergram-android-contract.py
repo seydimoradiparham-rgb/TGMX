@@ -189,6 +189,21 @@ def main() -> int:
             "progress.totalXp" in host,
             "Native account profile must display server-backed XP and next-level progress")
 
+    require("class ZxergramWalletGateway" in wallet and
+            'get("/v1/me/stars", accessToken)' in wallet and
+            'get("/v1/me/premium", accessToken)' in wallet and
+            'get("/v1/me/gifts", accessToken)' in wallet and
+            'get("/v1/premium/plans", accessToken)' in wallet and
+            "walletGateway.snapshot(" in host and
+            "private fun showWallet()" in host and
+            'menu.addItem(8, "کیف پول و پرمیوم")' in host and
+            "wallet.starBalance()" in host and
+            "wallet.premiumTitle()" in host and
+            "wallet.giftItems()" in host and
+            "wallet.planItems()" in host and
+            "ScrollView(this)" in host,
+            "Native wallet must display Stars, Premium, gifts and plans in a scrollable screen")
+
     require("private fun showNewConversation()" in host and
             "val screenGeneration = ++auxiliaryScreenGeneration" in host and
             "screenGeneration != auxiliaryScreenGeneration" in host and
