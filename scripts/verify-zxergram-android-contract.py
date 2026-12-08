@@ -90,7 +90,9 @@ def main() -> int:
             host.count('beforeId = items.firstOrNull()?.id') == 2 and
             'val cursorId = adapter.beforeId ?: return' in host and
             '                    cursorId' in host and
-            'adapter.items.firstOrNull()?.id' not in host,
+            'adapter.items.firstOrNull()?.id' not in host and
+            '.distinctBy { it.id }' in host and
+            'sortedWith(compareBy<com.zxergram.adapter.messaging.ZxergramMessage>' in host,
             "Android pagination must capture the timestamp/UUID cursor together before background I/O")
 
     gateway_routes = [
