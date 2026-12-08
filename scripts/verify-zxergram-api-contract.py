@@ -16,6 +16,9 @@ GATEWAY = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/ada
 STICKERS = ROOT / "apps/api/src/routes/stickers.ts"
 PROFILE = ROOT / "apps/api/src/routes/profile.ts"
 PLATFORM = ROOT / "apps/api/src/routes/platform.ts"
+WALLET = ROOT / "apps/api/src/routes/wallet.ts"
+WALLET_GATEWAY = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/wallet/ZxergramWalletGateway.kt"
+NATIVE_HOST = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/host/ZxergramNativeHostActivity.kt"
 ADMIN_PANEL = ROOT / "apps/admin-panel/index.html"
 
 
@@ -29,6 +32,9 @@ gateway = GATEWAY.read_text(encoding="utf-8")
 stickers = STICKERS.read_text(encoding="utf-8")
 profile = PROFILE.read_text(encoding="utf-8")
 platform = PLATFORM.read_text(encoding="utf-8")
+wallet = WALLET.read_text(encoding="utf-8")
+wallet_gateway = WALLET_GATEWAY.read_text(encoding="utf-8")
+native_host = NATIVE_HOST.read_text(encoding="utf-8")
 admin_panel = ADMIN_PANEL.read_text(encoding="utf-8")
 
 contracts = [
@@ -219,4 +225,41 @@ for fragment in [
     if fragment not in platform:
         fail(f"Notification API route missing: {fragment}")
 
-print(f"PASS: {len(contracts)} Android messaging HTTP contracts, JSON mappings, profile and notification routes")
+
+# Privileged-only Stars/Premium store: server role checks, idempotency and UI wiring.
+for method, route in [
+    ("GET", "/v1/me/access"),
+    ("POST", "/v1/me/stars/purchase"),
+    ("POST", "/v1/me/premium/purchase"),
+]:
+    pattern = rf'app\.{method.lower()}(?:<.*?>)?\s*\(\s*["\']{re.escape(route)}["\']'
+    if not re.search(pattern, wallet, re.DOTALL):
+        fail(f"Wallet API route missing: {method} {route}")
+for fragment in [
+    '["owner", "admin"].includes(actor.rows[0]!.role)',
+    "purchase_unavailable_for_members",
+    "idempotency_key",
+    "stars.privileged_purchase_granted",
+    "premium.privileged_purchase_granted",
+    "FOR UPDATE",
+]:
+    if fragment not in wallet:
+        fail(f"Privileged store authorization/idempotency missing: {fragment}")
+for fragment in [
+    '"/v1/me/access"',
+    '"/v1/me/stars/purchase"',
+    '"/v1/me/premium/purchase"',
+    "fun canPurchase(): Boolean = access.optString(",
+]:
+    if fragment not in wallet_gateway:
+        fail(f"Android wallet gateway contract missing: {fragment}")
+for fragment in [
+    "wallet.canPurchase()",
+    "walletGateway.purchaseStars(",
+    "walletGateway.purchasePremium(",
+    "USD",
+]:
+    if fragment not in native_host:
+        fail(f"Native privileged store UI wiring missing: {fragment}")
+
+print(f"PASS: {len(contracts)} Android messaging HTTP contracts, JSON mappings, profile, notification and privileged store routes")
