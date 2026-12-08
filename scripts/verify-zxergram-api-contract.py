@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SERVER = ROOT / "apps/api/src/server.ts"
 GATEWAY = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/messaging/ZxergramMessagingGateway.kt"
 STICKERS = ROOT / "apps/api/src/routes/stickers.ts"
+PROFILE = ROOT / "apps/api/src/routes/profile.ts"
 ADMIN_PANEL = ROOT / "apps/admin-panel/index.html"
 
 
@@ -25,6 +26,7 @@ def fail(message: str) -> None:
 server = SERVER.read_text(encoding="utf-8")
 gateway = GATEWAY.read_text(encoding="utf-8")
 stickers = STICKERS.read_text(encoding="utf-8")
+profile = PROFILE.read_text(encoding="utf-8")
 admin_panel = ADMIN_PANEL.read_text(encoding="utf-8")
 
 contracts = [
@@ -161,4 +163,23 @@ for fragment in [
     if fragment not in admin_panel:
         fail(f"Admin-managed phone/code flow missing: {fragment}")
 
-print(f"PASS: {len(contracts)} Android messaging HTTP contracts and JSON field mappings")
+for method, route in [
+    ("GET", "/v1/me/profile"),
+    ("PATCH", "/v1/me/profile"),
+    ("GET", "/v1/users/:id"),
+]:
+    pattern = rf'app\\.{method.lower()}(?:<.*?>)?\\s*\\(\\s*["\\']{re.escape(route)}["\\']'
+    if not re.search(pattern, profile, re.DOTALL):
+        fail(f"Profile API route missing: {method} {route}")
+for fragment in [
+    'usernamePattern',
+    'username_already_taken',
+    'displayName',
+    'badge_verified AS verified',
+]:
+    if fragment not in profile:
+        fail(f"Profile API validation/response field missing: {fragment}")
+if 'import { profileRoutes } from "./routes/profile.js";' not in server or 'app.register(profileRoutes, { pool, authenticate });' not in server:
+    fail("Profile routes are not registered in the Fastify server")
+
+print(f"PASS: {len(contracts)} Android messaging HTTP contracts, JSON mappings, and profile routes")
