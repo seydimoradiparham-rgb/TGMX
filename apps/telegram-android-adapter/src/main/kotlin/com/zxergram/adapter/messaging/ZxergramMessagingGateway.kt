@@ -345,7 +345,8 @@ class ZxergramMessagingGateway(
             title = nullableString("title"),
             members = members,
             lastMessage = last,
-            unreadCount = optInt("unread_count")
+            unreadCount = optInt("unread_count"),
+            isBlocked = optBoolean("is_blocked")
         )
     }
 
@@ -406,7 +407,8 @@ data class ZxergramConversation(
     val title: String?,
     val members: List<ZxergramMember>,
     val lastMessage: ZxergramMessagePreview?,
-    val unreadCount: Int
+    val unreadCount: Int,
+    val isBlocked: Boolean
 )
 
 data class ZxergramMember(
