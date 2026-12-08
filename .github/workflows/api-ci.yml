@@ -1,9 +1,11 @@
 name: API checks
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - "apps/api/**"
+      - "scripts/verify-zxergram-api-contract.py"
       - ".github/workflows/api-ci.yml"
       - ".env.example"
   pull_request:
