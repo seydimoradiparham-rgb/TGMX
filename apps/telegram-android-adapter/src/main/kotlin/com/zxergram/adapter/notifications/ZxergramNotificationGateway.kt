@@ -2,6 +2,8 @@ package com.zxergram.adapter.notifications
 
 import org.json.JSONArray
 import org.json.JSONObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -11,6 +13,7 @@ import java.util.concurrent.TimeUnit
 
 /** Private notification inbox backed by ZXERGRAM's own notification records. */
 class ZxergramNotificationGateway(private val baseUrl: String) {
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
@@ -43,7 +46,7 @@ class ZxergramNotificationGateway(private val baseUrl: String) {
             .header("Accept", "application/json")
             .header("Cache-Control", "no-store")
             .header("Authorization", "Bearer $token")
-            .method(method, null)
+            .method(method, if (method == "PATCH") "{}".toRequestBody(jsonType) else null)
             .build()
         client.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
