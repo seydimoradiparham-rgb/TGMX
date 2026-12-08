@@ -1811,7 +1811,29 @@ worker.execute {
                     }
                     starsCard.addView(label("⭐ موجودی استارز", 14f, true, MUTED), matchWrap(bottom = 4))
                     starsCard.addView(label(wallet.starBalance(), 26f, true, Color.WHITE), matchWrap(bottom = 4))
-                    starsCard.addView(label("واحد اختصاصی: TGMX_STARS", 11f, false, MUTED), matchWrap())
+                    starsCard.addView(label("واحد اختصاصی: ZXERGRAM STARS", 11f, false, MUTED), matchWrap(bottom = 8))
+                    val canPurchase = wallet.canPurchase()
+                    listOf(100L, 500L, 1000L, 5000L).forEach { amount ->
+                        starsCard.addView(action(
+                            if (canPurchase) "دریافت فوری $amount ⭐" else "$amount ⭐ · خرید فقط برای مالک و ادمین"
+                        ) {
+                            if (!canPurchase) return@action
+                            worker.execute {
+                                runCatching {
+                                    val token = sessions.validAccessToken() ?: error("نشست معتبر نیست")
+                                    walletGateway.purchaseStars(token, amount, java.util.UUID.randomUUID().toString())
+                                }.onSuccess {
+                                    main.post {
+                                        if (screenGeneration != auxiliaryScreenGeneration || isFinishing || isDestroyed) return@post
+                                        android.widget.Toast.makeText(this@ZxergramNativeHostActivity, "$amount استارز اضافه شد", android.widget.Toast.LENGTH_SHORT).show()
+                                        showWallet()
+                                    }
+                                }.onFailure { error ->
+                                    main.post { android.widget.Toast.makeText(this@ZxergramNativeHostActivity, error.message ?: "دریافت استارز ناموفق بود", android.widget.Toast.LENGTH_LONG).show() }
+                                }
+                            }
+                        }.also { it.isEnabled = canPurchase }, matchWrap(top = 5))
+                    }
                     content.addView(starsCard, matchWrap(bottom = 10))
 
                     val premiumCard = LinearLayout(this).apply {
@@ -1832,10 +1854,35 @@ worker.execute {
                     else gifts.forEach { content.addView(label(it, 13f, false), matchWrap(bottom = 4)) }
 
                     content.addView(label("💎 طرح‌های پرمیوم", 16f, true), matchWrap(top = 8, bottom = 5))
-                    val plans = wallet.planItems()
-                    if (plans.isEmpty()) content.addView(label("در حال حاضر طرح فعالی منتشر نشده است.", 12f, false, MUTED), matchWrap(bottom = 8))
-                    else plans.forEach { plan ->
-                        content.addView(label(plan, 13f, false, MUTED), matchWrap(bottom = 8))
+                    val planArray = wallet.plans.optJSONArray("plans")
+                    if (planArray == null || planArray.length() == 0) content.addView(label("در حال حاضر طرح فعالی منتشر نشده است.", 12f, false, MUTED), matchWrap(bottom = 8))
+                    else for (index in 0 until planArray.length()) {
+                        val plan = planArray.optJSONObject(index) ?: continue
+                        val planId = plan.optString("id")
+                        val title = plan.optString("title")
+                        val days = plan.optInt("duration_days")
+                        val price = plan.optLong("price_minor")
+                        val currency = plan.optString("currency", "USD")
+                        content.addView(label("$title · $days روز · $price $currency", 13f, false, MUTED), matchWrap(bottom = 4))
+                        content.addView(action(
+                            if (canPurchase) "فعال‌سازی فوری برای حساب مدیریتی" else "خرید برای اعضا غیرفعال است"
+                        ) {
+                            if (!canPurchase || planId.isBlank()) return@action
+                            worker.execute {
+                                runCatching {
+                                    val token = sessions.validAccessToken() ?: error("نشست معتبر نیست")
+                                    walletGateway.purchasePremium(token, planId, java.util.UUID.randomUUID().toString())
+                                }.onSuccess {
+                                    main.post {
+                                        if (screenGeneration != auxiliaryScreenGeneration || isFinishing || isDestroyed) return@post
+                                        android.widget.Toast.makeText(this@ZxergramNativeHostActivity, "پرمیوم فعال شد", android.widget.Toast.LENGTH_SHORT).show()
+                                        showWallet()
+                                    }
+                                }.onFailure { error ->
+                                    main.post { android.widget.Toast.makeText(this@ZxergramNativeHostActivity, error.message ?: "فعال‌سازی پرمیوم ناموفق بود", android.widget.Toast.LENGTH_LONG).show() }
+                                }
+                            }
+                        }.also { it.isEnabled = canPurchase }, matchWrap(bottom = 8))
                     }
 
                     content.addView(label("تراکنش‌های اخیر استارز", 16f, true), matchWrap(top = 8, bottom = 5))
@@ -1844,7 +1891,7 @@ worker.execute {
                     else transactions.forEach { transaction ->
                         content.addView(label(transaction, 12f, false, MUTED), matchWrap(bottom = 5))
                     }
-                    content.addView(label("خرید و انتقال وجه هنوز از این صفحه فعال نیست؛ این بخش فقط اطلاعات ثبت‌شدهٔ حساب را نمایش می‌دهد.", 11f, false, MUTED), matchWrap(top = 12))
+                    content.addView(label(if (canPurchase) "خرید استارز و فعال‌سازی پرمیوم برای حساب مالک/ادمین، بدون پرداخت خارجی انجام می‌شود." else "اعضای عادی فقط کاتالوگ و قیمت‌ها را می‌بینند؛ خرید برای این حساب غیرفعال است.", 11f, false, MUTED), matchWrap(top = 12))
                     setContentView(root)
                 }
             }.onFailure { error ->
