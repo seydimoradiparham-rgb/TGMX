@@ -259,12 +259,10 @@ class ZxergramNativeHostActivity : Activity() {
             }
         })
         root.addView(bar, matchWrap(height = dp(56)))
-        val searchContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            addView(searchField, LinearLayout.LayoutParams(-1, dp(46)))
-        }
-        root.addView(searchContainer, matchWrap())
+        root.addView(searchField, matchWrap(top = 8, bottom = 8, height = dp(46)).apply {
+            marginStart = dp(12)
+            marginEnd = dp(12)
+        })
         list.setOnItemClickListener(object : RecyclerListView.OnItemClickListener {
             override fun onItemClick(view: View, position: Int) {
                 adapter.items.getOrNull(position)?.let { conversation ->
@@ -279,7 +277,6 @@ class ZxergramNativeHostActivity : Activity() {
         setContentView(root)
         activeConversationId = null
         ensureRealtimeConnected()
-        list.addView(label("در حال دریافت گفتگوها…", 14f, false, MUTED), matchWrap(top = 24))
         worker.execute {
             runCatching { gateway.conversations(sessions.validAccessToken() ?: error("نشست معتبر نیست")) }
                 .onSuccess { conversations ->
@@ -291,11 +288,11 @@ class ZxergramNativeHostActivity : Activity() {
                 .onFailure { error ->
                     main.post {
                         adapter.submit(emptyList())
-                        list.removeAllViews()
-                        list.addView(
-                            label(error.message ?: "خطا در دریافت گفتگوها", 14f, false, ERROR),
-                            matchWrap(top = 24)
-                        )
+                        android.widget.Toast.makeText(
+                            this@ZxergramNativeHostActivity,
+                            error.message ?: "خطا در دریافت گفتگوها",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
                     }
                 }
         }
