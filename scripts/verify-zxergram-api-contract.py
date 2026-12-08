@@ -15,6 +15,9 @@ SERVER = ROOT / "apps/api/src/server.ts"
 GATEWAY = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/messaging/ZxergramMessagingGateway.kt"
 STICKERS = ROOT / "apps/api/src/routes/stickers.ts"
 PROFILE = ROOT / "apps/api/src/routes/profile.ts"
+MODERATION = ROOT / "apps/api/src/routes/moderation.ts"
+MODERATION_MIGRATION = ROOT / "apps/api/db/migrations/026_user_safety_moderation.sql"
+MODERATION_GATEWAY = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/moderation/ZxergramModerationGateway.kt"
 PLATFORM = ROOT / "apps/api/src/routes/platform.ts"
 WALLET = ROOT / "apps/api/src/routes/wallet.ts"
 WALLET_MIGRATION = ROOT / "apps/api/db/migrations/025_stars_store_catalog.sql"
@@ -34,6 +37,9 @@ server = SERVER.read_text(encoding="utf-8")
 gateway = GATEWAY.read_text(encoding="utf-8")
 stickers = STICKERS.read_text(encoding="utf-8")
 profile = PROFILE.read_text(encoding="utf-8")
+moderation = MODERATION.read_text(encoding="utf-8")
+moderation_migration = MODERATION_MIGRATION.read_text(encoding="utf-8")
+moderation_gateway = MODERATION_GATEWAY.read_text(encoding="utf-8")
 platform = PLATFORM.read_text(encoding="utf-8")
 wallet = WALLET.read_text(encoding="utf-8")
 wallet_migration = WALLET_MIGRATION.read_text(encoding="utf-8")
@@ -347,4 +353,34 @@ for fragment in [
         fail(f"Admin Stars package management UI missing: {fragment}")
 
 
-print(f"PASS: {len(contracts)} Android messaging HTTP contracts, profile, notifications, privileged store, admin audit and device sessions")
+# User safety: blocking and reports must be enforced server-side and surfaced in both clients.
+for method, route in [
+    ("GET", "/v1/me/blocked-users"),
+    ("POST", "/v1/users/:id/block"),
+    ("DELETE", "/v1/users/:id/block"),
+    ("POST", "/v1/users/:id/report"),
+    ("GET", "/v1/admin/user-reports"),
+    ("PATCH", "/v1/admin/user-reports/:id"),
+]:
+    pattern = rf'app\\.{method.lower()}(?:<.*?>)?\\s*\\(\\s*["\\']{re.escape(route)}["\\']'
+    if not re.search(pattern, moderation, re.DOTALL):
+        fail(f"Moderation route missing: {method} {route}")
+for fragment in ["CREATE TABLE IF NOT EXISTS user_blocks", "CREATE TABLE IF NOT EXISTS user_reports", "status TEXT NOT NULL DEFAULT 'pending'"]:
+    if fragment not in moderation_migration:
+        fail(f"Moderation migration missing: {fragment}")
+if 'id: "026_user_safety_moderation"' not in migrator:
+    fail("User safety moderation migration is not registered")
+for fragment in ["direct_messages_unavailable", "user_blocks", "c.kind = 'direct'"]:
+    if fragment not in server:
+        fail(f"Direct-message block enforcement missing: {fragment}")
+for fragment in ['"/v1/me/blocked-users"', '"/v1/users/$userId/block"', '"/v1/users/$userId/report"', "fun unblock("]:
+    if fragment not in moderation_gateway:
+        fail(f"Android moderation gateway missing: {fragment}")
+for fragment in ["ZxergramModerationGateway", "showBlockedUsers()", "action(\\"کاربران مسدودشده\\" )".replace(" )", ")"), "مسدودکردن کاربر", "گزارش تخلف"]:
+    if fragment not in native_host:
+        fail(f"Native user safety UI missing: {fragment}")
+for fragment in ['"/v1/admin/user-reports?status=pending&limit=100"', 'id="reportsList"', 'id="loadReportsBtn"']:
+    if fragment not in admin_panel:
+        fail(f"Admin moderation queue UI missing: {fragment}")
+
+print(f"PASS: {len(contracts)} Android messaging HTTP contracts, profile, notifications, privileged store, admin audit, device sessions and user safety")
