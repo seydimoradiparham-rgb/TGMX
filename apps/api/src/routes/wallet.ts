@@ -61,14 +61,6 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
       if (!["owner", "admin"].includes(actor.rows[0]!.role)) {
         await client.query("ROLLBACK"); return reply.code(403).send({ error: "purchase_unavailable_for_members" });
       }
-      const selectedPackage = await client.query<{ amount: string; title: string }>(
-        "SELECT amount, title FROM stars_packages WHERE id = $1 AND is_active = true FOR SHARE",
-        [request.body.packageId]
-      );
-      if (!selectedPackage.rowCount) {
-        await client.query("ROLLBACK"); return reply.code(404).send({ error: "stars_package_not_found" });
-      }
-      const amount = Number(selectedPackage.rows[0]!.amount);
       const prior = await client.query(
         "SELECT delta, balance_after FROM stars_ledger WHERE user_id = $1 AND idempotency_key = $2",
         [request.user.sub, request.body.idempotencyKey]
@@ -77,6 +69,14 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
         await client.query("COMMIT");
         return { granted: prior.rows[0]!.delta, balance: prior.rows[0]!.balance_after, replayed: true };
       }
+      const selectedPackage = await client.query<{ amount: string; title: string }>(
+        "SELECT amount, title FROM stars_packages WHERE id = $1 AND is_active = true FOR SHARE",
+        [request.body.packageId]
+      );
+      if (!selectedPackage.rowCount) {
+        await client.query("ROLLBACK"); return reply.code(404).send({ error: "stars_package_not_found" });
+      }
+      const amount = Number(selectedPackage.rows[0]!.amount);
       await client.query("INSERT INTO stars_wallets(user_id) VALUES ($1) ON CONFLICT DO NOTHING", [request.user.sub]);
       const wallet = await client.query<{ balance: string }>(
         "UPDATE stars_wallets SET balance = balance + $2, updated_at = now() WHERE user_id = $1 RETURNING balance",
