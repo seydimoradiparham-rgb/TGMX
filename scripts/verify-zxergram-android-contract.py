@@ -109,6 +109,11 @@ def main() -> int:
             "Realtime updates must refresh the existing native chat list without rebuilding the composer")
 
     require('"/v1/realtime"' in realtime, "Realtime gateway endpoint is missing")
+    require("scheduleRealtimeReconnect()" in host and
+            "main.postDelayed(realtimeReconnect, delayMs)" in host and
+            "realtimeReconnectAttempt" in host and
+            "main.removeCallbacks(realtimeReconnect)" in host,
+            "Native realtime session must reconnect with bounded backoff and cancel on logout/destroy")
     require("ZxergramLoginActivity" in manifest and "ZxergramNativeHostActivity" in manifest,
             "Login and native host Activities must be registered")
     require('android:exported="true"' in manifest and
