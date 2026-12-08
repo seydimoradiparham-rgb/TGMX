@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 API = ROOT / "apps/api/src/server.ts"
+PROFILE_API = ROOT / "apps/api/src/routes/profile.ts"
 ADAPTER = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter"
 HOST = ADAPTER / "host/ZxergramNativeHostActivity.kt"
 DIALOG_ROW = ADAPTER / "host/ZxergramDialogRow.kt"
@@ -35,6 +36,7 @@ def require(condition: bool, message: str) -> None:
 def main() -> int:
     sources = {
         "Fastify API": API,
+        "profile API": PROFILE_API,
         "native host": HOST,
         "ZXERGRAM dialog row": DIALOG_ROW,
         "auth gateway": AUTH,
@@ -52,6 +54,7 @@ def main() -> int:
     require(not missing, "Missing source files:\n" + "\n".join(missing))
 
     api = API.read_text(encoding="utf-8")
+    profile_api = PROFILE_API.read_text(encoding="utf-8")
     host = HOST.read_text(encoding="utf-8")
     dialog_row = DIALOG_ROW.read_text(encoding="utf-8")
     auth = AUTH.read_text(encoding="utf-8")
@@ -187,6 +190,11 @@ def main() -> int:
             "Configured ZXERGRAM API base URL must persist across launches")
     require("initializeGateways(candidate)" in host and "EXTRA_API_BASE_URL, serverBaseUrl" in host,
             "Login and messaging gateways must use the configured ZXERGRAM API URL")
+    require('"/v1/me/profile"' in profile_api and
+            '"/v1/users/:id"' in profile_api and
+            'username_already_taken' in profile_api and
+            'app.register(profileRoutes, { pool, authenticate });' in api,
+            "Profile API must be registered with self-edit and public profile routes")
     require('menu.addItem(5, "حساب کاربری")' in host and "showProfile()" in host and
             "profileGateway.get(" in host and "profileGateway.update(" in host,
             "Native inbox must expose a working ZXERGRAM account profile screen")
