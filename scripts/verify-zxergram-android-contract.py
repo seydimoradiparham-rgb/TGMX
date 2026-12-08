@@ -22,6 +22,7 @@ REALTIME = ADAPTER / "messaging/ZxergramRealtimeGateway.kt"
 PROFILE = ADAPTER / "profile/ZxergramProfileGateway.kt"
 NOTIFICATIONS = ADAPTER / "notifications/ZxergramNotificationGateway.kt"
 EVENTS = ADAPTER / "events/ZxergramEventGateway.kt"
+WALLET = ADAPTER / "wallet/ZxergramWalletGateway.kt"
 STICKERS = ADAPTER / "messaging/ZxergramStickerGateway.kt"
 MEDIA = ADAPTER / "messaging/ZxergramMediaGateway.kt"
 MANIFEST = ROOT / "apps/telegram-android-adapter/src/main/AndroidManifest.xml"
@@ -47,6 +48,7 @@ def main() -> int:
         "profile gateway": PROFILE,
         "notification gateway": NOTIFICATIONS,
         "events gateway": EVENTS,
+        "wallet gateway": WALLET,
         "sticker gateway": STICKERS,
         "private media gateway": MEDIA,
         "adapter manifest": MANIFEST,
@@ -67,6 +69,7 @@ def main() -> int:
     profile = PROFILE.read_text(encoding="utf-8")
     notifications = NOTIFICATIONS.read_text(encoding="utf-8")
     events = EVENTS.read_text(encoding="utf-8")
+    wallet = WALLET.read_text(encoding="utf-8")
     stickers = STICKERS.read_text(encoding="utf-8")
     media = MEDIA.read_text(encoding="utf-8")
     manifest = MANIFEST.read_text(encoding="utf-8")
