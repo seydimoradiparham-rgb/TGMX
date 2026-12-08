@@ -121,16 +121,25 @@ def main() -> int:
             "renderMessages(conversationId, adapter, list)" in host,
             "Realtime updates must refresh the existing native chat list without rebuilding the composer")
 
-require("inboxLoadGeneration" in host and
-        "val loadGeneration = ++inboxLoadGeneration" in host and
-        "loadGeneration != inboxLoadGeneration" in host and
-        "activeConversationId != null || isFinishing || isDestroyed" in host,
-        "Stale inbox responses must not overwrite a newer navigation or inbox refresh")
+    require("fun parseRealtimeMessage(payload: JSONObject)" in messaging and
+            "adapter.upsertRealtime(parsed)" in host and
+            "adapter.removeRealtime(messageId)" in host,
+            "Realtime message events must update or remove native rows without reloading the full history")
+    require("adapter.upsertRealtime(sentMessage)" in host and
+            "adapter.upsertRealtime(updatedMessage)" in host and
+            "adapter.removeRealtime(message.id)" in host,
+            "Successful send, edit and delete actions must update the visible message adapter directly")
 
-require(host.count("activeMessageAdapter !== adapter") >= 4 and
-        host.count("activeMessageList !== list") >= 4 and
-        "Stale chat history responses must not update a screen after navigation" not in host,
-        "Chat history responses must be scoped to the currently displayed adapter and list")
+    require("inboxLoadGeneration" in host and
+            "val loadGeneration = ++inboxLoadGeneration" in host and
+            "loadGeneration != inboxLoadGeneration" in host and
+            "activeConversationId != null || isFinishing || isDestroyed" in host,
+            "Stale inbox responses must not overwrite a newer navigation or inbox refresh")
+
+    require(host.count("activeMessageAdapter !== adapter") >= 4 and
+            host.count("activeMessageList !== list") >= 4 and
+            "Stale chat history responses must not update a screen after navigation" not in host,
+            "Chat history responses must be scoped to the currently displayed adapter and list")
 
     require('"/v1/realtime"' in realtime, "Realtime gateway endpoint is missing")
     require("scheduleRealtimeReconnect()" in host and
