@@ -399,7 +399,8 @@ class ZxergramNativeHostActivity : Activity() {
                     title,
                     preview,
                     conversation.id,
-                    conversation.lastMessage?.createdAt
+                    conversation.lastMessage?.createdAt,
+                    conversation.unreadCount
                 ),
                 FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
