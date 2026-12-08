@@ -157,6 +157,11 @@ def main() -> int:
             "main.removeCallbacks(typingStopRunnable)" in host,
             "Typing and realtime callbacks must share one correctly merged Activity lifecycle cleanup")
 
+    require("markConversationReadAsync(conversationId)" in host and
+            "private fun markConversationReadAsync(" in host and
+            "if (type == \"message.new\") markConversationReadAsync(conversationId)" in host,
+            "Incoming messages must be marked read when their conversation is already open")
+
     require("refreshReadReceipts(conversationId, adapter, list)" in host and
             "adapter.updateReadCounts(page.messages)" in host and
             "message.readByCount > 0" in host,
