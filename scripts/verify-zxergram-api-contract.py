@@ -50,6 +50,18 @@ contracts = [
     ("DELETE", "/v1/messages/:messageId/reactions"),
 ]
 
+if server.count('"/v1/conversations/:id/forward"') != 1:
+    fail("Forward endpoint must be registered exactly once")
+forward_route = server[server.find('"/v1/conversations/:id/forward"') - 300:server.find('app.post<{ Params: { id: string }; Body: { stickerId: string } }>', server.find('"/v1/conversations/:id/forward"'))]
+for fragment in [
+    "sourceConversationId",
+    "sourceMessageId",
+    "channel_post_permission_required",
+    "forwarded_from_message_id",
+]:
+    if fragment not in forward_route:
+        fail(f"Forward authorization/field contract missing: {fragment}")
+
 for method, route in contracts:
     # Fastify route declarations can span lines and contain generic type arguments.
     pattern = rf'app\.{method.lower()}(?:<.*?>)?\s*\(\s*["\']{re.escape(route)}["\']'
