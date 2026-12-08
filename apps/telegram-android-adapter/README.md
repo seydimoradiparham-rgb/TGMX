@@ -28,6 +28,7 @@ The host must declare Internet permission. On first launch, the native host asks
 - Searches users and creates direct conversations.
 - Opens message history, sends messages, and marks conversations read.
 - Selects private images, videos, and audio files through Android's document picker, uploads them to object storage using short-lived signed URLs, attaches them to a message, and opens authorized short-lived download URLs.
+- Records in-chat AAC voice messages after runtime microphone permission, uploads the M4A file through the same short-lived private-media flow, attaches it to a ZXERGRAM message, and removes the temporary recording after upload.
 - Loads older message pages using the API's timestamp cursor while preserving the visible scroll position.
 - Applies incoming realtime message changes to the current list without rebuilding the chat screen or discarding the composer.
 - Long-presses messages to add a heart reaction, edit your own message, or confirm deletion of your own message.
