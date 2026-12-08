@@ -4,6 +4,14 @@ import type { Pool } from "pg";
 type WalletOptions = { pool: Pool; authenticate: preHandlerHookHandler };
 
 export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { pool, authenticate }) => {
+  app.get("/v1/me/access", { preHandler: authenticate }, async (request, reply) => {
+    const result = await pool.query<{ role: string; status: string }>(
+      "SELECT role, status FROM users WHERE id = $1", [request.user.sub]
+    );
+    if (!result.rowCount || result.rows[0]!.status !== "active") return reply.code(404).send({ error: "account_unavailable" });
+    return { access: { role: result.rows[0]!.role, canPurchase: ["owner", "admin"].includes(result.rows[0]!.role) } };
+  });
+
   app.post<{ Body: { amount: number; idempotencyKey: string } }>("/v1/me/stars/purchase", {
     preHandler: authenticate,
     config: { rateLimit: { max: 20, timeWindow: "1 hour" } },
