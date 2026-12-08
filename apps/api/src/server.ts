@@ -576,6 +576,72 @@ app.post<{ Params: { id: string }; Body: { body: string; replyToMessageId?: stri
     return reply.code(500).send({ error: "internal_error" });
   } finally { client.release(); }
 });
+app.post<{ Params: { id: string }; Body: { sourceConversationId: string; sourceMessageId: string } }>(
+  "/v1/conversations/:id/forward",
+  {
+    preHandler: authenticate,
+    config: { rateLimit: { max: 30, timeWindow: "1 minute" } },
+    schema: {
+      params: { type: "object", required: ["id"], properties: { id: { type: "string", format: "uuid" } } },
+      body: { type: "object", additionalProperties: false, required: ["sourceConversationId", "sourceMessageId"],
+        properties: {
+          sourceConversationId: { type: "string", format: "uuid" },
+          sourceMessageId: { type: "string", format: "uuid" }
+        } }
+    }
+  },
+  async (request, reply) => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const destination = await client.query(
+        "SELECT 1 FROM conversation_members WHERE conversation_id = $1 AND user_id = $2 FOR SHARE",
+        [request.params.id, request.user.sub]
+      );
+      if (!destination.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({ error: "destination_conversation_not_found" });
+      }
+      const source = await client.query<{ id: string; body: string }>(
+        `SELECT m.id, m.body FROM messages m
+         JOIN conversation_members cm ON cm.conversation_id = m.conversation_id AND cm.user_id = $3
+         WHERE m.id = $1 AND m.conversation_id = $2 AND m.deleted_at IS NULL`,
+        [request.body.sourceMessageId, request.body.sourceConversationId, request.user.sub]
+      );
+      if (!source.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(404).send({ error: "source_message_not_found" });
+      }
+      const channelPermission = await client.query<{ role: string }>(
+        "SELECT cm.role FROM channel_members cm JOIN channel_details cd ON cd.conversation_id = cm.conversation_id WHERE cm.conversation_id = $1 AND cm.user_id = $2",
+        [request.params.id, request.user.sub]
+      );
+      if (channelPermission.rowCount && !["owner", "moderator"].includes(channelPermission.rows[0]!.role)) {
+        await client.query("ROLLBACK");
+        return reply.code(403).send({ error: "channel_post_permission_required" });
+      }
+      const inserted = await client.query<MessageRow>(
+        `INSERT INTO messages (conversation_id, sender_id, body, forwarded_from_message_id)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id, conversation_id, sender_id, body, created_at, edited_at, forwarded_from_message_id`,
+        [request.params.id, request.user.sub, source.rows[0]!.body, source.rows[0]!.id]
+      );
+      const recipients = await client.query<{ user_id: string }>(
+        "SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2",
+        [request.params.id, request.user.sub]
+      );
+      await client.query("COMMIT");
+      const message = inserted.rows[0]!;
+      for (const recipient of recipients.rows) publishToUser(recipient.user_id, { type: "message.new", message });
+      return reply.code(201).send({ message });
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      request.log.error({ err: error }, "Message forward failed");
+      return reply.code(500).send({ error: "internal_error" });
+    } finally { client.release(); }
+  }
+);
+
 app.post<{ Params: { id: string }; Body: { stickerId: string } }>(
   "/v1/conversations/:id/stickers",
   {
