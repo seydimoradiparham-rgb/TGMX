@@ -12,3 +12,7 @@ CREATE TABLE IF NOT EXISTS premium_grant_requests (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE(user_id, idempotency_key)
 );
+
+-- Store prices are display-only USD labels; no external checkout is configured.
+ALTER TABLE premium_plans ALTER COLUMN currency SET DEFAULT 'USD';
+UPDATE premium_plans SET currency = 'USD' WHERE currency = 'EUR';
