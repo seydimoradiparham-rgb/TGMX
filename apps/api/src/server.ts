@@ -480,7 +480,14 @@ app.get("/v1/conversations", { preHandler: authenticate }, async (request) => {
              SELECT 1 FROM message_read_receipts rr
              WHERE rr.message_id = unread.id AND rr.user_id = $1
            )
-       ) AS unread_count
+       ) AS unread_count,
+       EXISTS (
+         SELECT 1 FROM conversation_members blocked_member
+         JOIN user_blocks block_edge ON
+           (block_edge.blocker_id = $1 AND block_edge.blocked_id = blocked_member.user_id)
+           OR (block_edge.blocker_id = blocked_member.user_id AND block_edge.blocked_id = $1)
+         WHERE blocked_member.conversation_id = c.id AND blocked_member.user_id <> $1
+       ) AS is_blocked
      FROM conversations c
      JOIN conversation_members mine
        ON mine.conversation_id = c.id AND mine.user_id = $1
