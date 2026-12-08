@@ -7,6 +7,9 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Build
+import android.content.pm.PackageManager
+import android.media.MediaRecorder
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -78,6 +81,10 @@ class ZxergramNativeHostActivity : Activity() {
     private lateinit var walletGateway: ZxergramWalletGateway
     private lateinit var moderationGateway: ZxergramModerationGateway
     private var stickerUploadPackId: String? = null
+    private var voiceRecorder: MediaRecorder? = null
+    private var voiceRecordingFile: File? = null
+    private var voiceRecordingConversationId: String? = null
+    private var pendingVoiceConversationId: String? = null
     private var realtimeSocket: WebSocket? = null
     private var realtimeConnecting = false
     private var realtimeReconnectAttempt = 0
@@ -524,6 +531,7 @@ class ZxergramNativeHostActivity : Activity() {
             override fun afterTextChanged(s: Editable?) = Unit
         })
         composer.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
+        composer.addView(action("🎙 ضبط") { toggleVoiceRecording(conversationId) }, LinearLayout.LayoutParams(dp(76), dp(48)))
         composer.addView(action("پیوست") {
             val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
@@ -749,6 +757,94 @@ class ZxergramNativeHostActivity : Activity() {
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
             )
+        }
+    }
+
+    private fun toggleVoiceRecording(conversationId: String) {
+        if (voiceRecorder != null) {
+            if (voiceRecordingConversationId == conversationId) stopVoiceRecording()
+            else showMessage("ضبط فعال است", "ابتدا ضبط پیام صوتی فعلی را تمام کن.")
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 23 && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingVoiceConversationId = conversationId
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), VOICE_PERMISSION_REQUEST)
+            return
+        }
+        startVoiceRecording(conversationId)
+    }
+
+    private fun startVoiceRecording(conversationId: String) {
+        val file = File(cacheDir, "zxergram-voice-${java.util.UUID.randomUUID()}.m4a")
+        val recorder = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else MediaRecorder()
+        try {
+            recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            recorder.setAudioEncodingBitRate(96000)
+            recorder.setAudioSamplingRate(44100)
+            recorder.setOutputFile(file.absolutePath)
+            recorder.prepare()
+            recorder.start()
+            voiceRecorder = recorder
+            voiceRecordingFile = file
+            voiceRecordingConversationId = conversationId
+            android.widget.Toast.makeText(this, "در حال ضبط… برای پایان دوباره «🎙 ضبط» را بزن", android.widget.Toast.LENGTH_LONG).show()
+        } catch (error: Exception) {
+            runCatching { recorder.release() }
+            file.delete()
+            showMessage("شروع ضبط ناموفق بود", error.message ?: "دسترسی میکروفون در دسترس نیست")
+        }
+    }
+
+    private fun stopVoiceRecording() {
+        val recorder = voiceRecorder ?: return
+        val file = voiceRecordingFile
+        val conversationId = voiceRecordingConversationId
+        voiceRecorder = null
+        voiceRecordingFile = null
+        voiceRecordingConversationId = null
+        val stopped = runCatching { recorder.stop() }.isSuccess
+        runCatching { recorder.reset() }
+        runCatching { recorder.release() }
+        if (!stopped || file == null || conversationId.isNullOrBlank() || !file.isFile || file.length() < 512L) {
+            file?.delete()
+            showMessage("ضبط ذخیره نشد", "صدای ضبط‌شده معتبر نبود؛ دوباره امتحان کن.")
+            return
+        }
+        worker.execute {
+            runCatching {
+                val token = sessions.validAccessToken() ?: error("نشست معتبر نیست")
+                val uploaded = mediaGateway.uploadFile(token, conversationId, file, "voice-message.m4a", "audio/mp4")
+                val message = gateway.sendMessage(token, conversationId, "🎙 پیام صوتی")
+                mediaGateway.attachToMessage(token, conversationId, message.id, uploaded.id)
+            }.onSuccess {
+                main.post {
+                    if (activeConversationId == conversationId) {
+                        val adapter = activeMessageAdapter
+                        val list = activeMessageList
+                        if (adapter != null && list != null) renderMessages(conversationId, adapter, list)
+                    }
+                    android.widget.Toast.makeText(this@ZxergramNativeHostActivity, "پیام صوتی ارسال شد", android.widget.Toast.LENGTH_SHORT).show()
+                    file.delete()
+                }
+            }.onFailure { error ->
+                main.post {
+                    showMessage("ارسال پیام صوتی ناموفق بود", error.message ?: "خطای ناشناخته")
+                    file.delete()
+                }
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == VOICE_PERMISSION_REQUEST) {
+            val conversationId = pendingVoiceConversationId
+            pendingVoiceConversationId = null
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && !conversationId.isNullOrBlank()) {
+                startVoiceRecording(conversationId)
+            } else showMessage("مجوز میکروفون لازم است", "برای ضبط پیام صوتی، دسترسی میکروفون را فعال کن.")
         }
     }
 
@@ -2347,6 +2443,11 @@ worker.execute {
         realtimeSocket = null
         realtimeConnecting = false
         main.removeCallbacks(realtimeReconnect)
+        runCatching { voiceRecorder?.stop() }
+        runCatching { voiceRecorder?.release() }
+        voiceRecorder = null
+        voiceRecordingFile?.delete()
+        voiceRecordingFile = null
         realtimeReconnectScheduled = false
         val previousAccountId = accountId
         accountId = ""
@@ -2419,6 +2520,7 @@ worker.execute {
         private const val LOGIN_REQUEST = 701
         private const val MEDIA_REQUEST = 702
         private const val STICKER_REQUEST = 703
+        private const val VOICE_PERMISSION_REQUEST = 704
         private const val MAX_TGS_JSON_BYTES = 2 * 1024 * 1024
         private const val MAX_STICKER_CACHE_BYTES = 64L * 1024 * 1024
         private const val CONFIG_PREFS = "zxergram_connection"
