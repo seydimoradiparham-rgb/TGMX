@@ -89,12 +89,20 @@ class ZxergramMessagingGateway(
         accessToken: String,
         conversationId: String,
         before: String? = null,
-        limit: Int = 30
+        limit: Int = 30,
+        beforeId: String? = null
     ): ZxergramMessagePage {
         requireUuid(conversationId)
         val query = buildString {
             append("?limit=").append(limit.coerceIn(1, 100))
-            if (!before.isNullOrBlank()) append("&before=").append(encode(before))
+            if (!before.isNullOrBlank()) {
+                append("&before=").append(encode(before))
+                require(!beforeId.isNullOrBlank()) { "A message ID is required for a stable pagination cursor" }
+                requireUuid(beforeId)
+                append("&beforeId=").append(encode(beforeId))
+            } else {
+                require(beforeId.isNullOrBlank()) { "A message timestamp is required with the cursor ID" }
+            }
         }
         val result = request(
             "GET",
