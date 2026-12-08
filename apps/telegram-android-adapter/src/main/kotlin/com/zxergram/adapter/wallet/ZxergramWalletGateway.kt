@@ -1,0 +1,115 @@
+package com.zxergram.adapter.wallet
+
+import org.json.JSONArray
+import org.json.JSONObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** Read-only view of the ZXERGRAM-owned Stars, Premium and gift economy. */
+class ZxergramWalletGateway(private val baseUrl: String) {
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .callTimeout(45, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .build()
+
+    init { require(baseUrl.startsWith("https://", true)) }
+
+    fun snapshot(accessToken: String): ZxergramWalletSnapshot {
+        require(accessToken.isNotBlank())
+        return ZxergramWalletSnapshot(
+            stars = get("/v1/me/stars", accessToken),
+            premium = get("/v1/me/premium", accessToken),
+            gifts = get("/v1/me/gifts", accessToken),
+            plans = get("/v1/premium/plans", accessToken)
+        )
+    }
+
+    private fun get(path: String, token: String): JSONObject {
+        val request = Request.Builder()
+            .url(baseUrl.trimEnd('/') + path)
+            .header("Accept", "application/json")
+            .header("Cache-Control", "no-store")
+            .header("Authorization", "Bearer $token")
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val error = runCatching { JSONObject(raw).optString("error") }.getOrDefault("")
+                    .ifBlank { "درخواست کیف پول ناموفق بود (${response.code})" }
+                throw IOException(error)
+            }
+            return try { JSONObject(raw) }
+            catch (_: Exception) { throw IOException("پاسخ کیف پول ZXERGRAM نامعتبر است") }
+        }
+    }
+}
+
+data class ZxergramWalletSnapshot(
+    val stars: JSONObject,
+    val premium: JSONObject,
+    val gifts: JSONObject,
+    val plans: JSONObject
+) {
+    fun starBalance(): String = if (stars.optBoolean("unlimited")) "نامحدود" else stars.optString("balance", "0")
+
+    fun premiumTitle(): String {
+        val subscription = premium.optJSONObject("subscription") ?: return "فعال نیست"
+        return subscription.optString("title").ifBlank { "فعال" }
+    }
+
+    fun premiumExpiry(): String {
+        val subscription = premium.optJSONObject("subscription") ?: return ""
+        val expiry = subscription.optString("ends_at").takeUnless { it.isBlank() || it == "null" }
+            ?: return "بدون تاریخ انقضا"
+        return expiry.replace("T", " ").take(16)
+    }
+
+    fun giftItems(): List<String> {
+        val array = gifts.optJSONArray("gifts") ?: JSONArray()
+        return (0 until array.length()).mapNotNull { index ->
+            array.optJSONObject(index)?.let { gift ->
+                val title = gift.optString("title").ifBlank { gift.optString("code") }
+                val expiry = gift.optString("expires_at").takeUnless { it.isBlank() || it == "null" }
+                if (expiry == null) "🎁 $title · دائمی" else "🎁 $title · تا ${expiry.replace("T", " ").take(10)}"
+            }
+        }
+    }
+
+    fun planItems(): List<String> {
+        val array = plans.optJSONArray("plans") ?: JSONArray()
+        return (0 until array.length()).mapNotNull { index ->
+            array.optJSONObject(index)?.let { plan ->
+                val title = plan.optString("title")
+                val days = plan.optInt("duration_days")
+                val price = plan.optLong("price_minor")
+                val currency = plan.optString("currency", "EUR")
+                val features = plan.optJSONArray("features")?.let(::stringArray).orEmpty()
+                buildString {
+                    append(title).append(" · ").append(days).append(" روز · ")
+                    append(price).append(" ").append(currency)
+                    if (features.isNotEmpty()) append("\\n").append(features.joinToString("، "))
+                }
+            }
+        }
+    }
+
+    fun recentTransactions(): List<String> {
+        val array = stars.optJSONArray("transactions") ?: JSONArray()
+        return (0 until array.length()).mapNotNull { index ->
+            array.optJSONObject(index)?.let { tx ->
+                val delta = tx.optLong("delta")
+                val sign = if (delta > 0) "+" else ""
+                "$sign$delta ستاره · ${tx.optString("reason")} · ${tx.optString("created_at").replace("T", " ").take(16)}"
+            }
+        }
+    }
+
+    private fun stringArray(array: JSONArray): List<String> =
+        (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+}
