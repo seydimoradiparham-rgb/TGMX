@@ -1064,42 +1064,6 @@ app.delete<{ Params: { id: string } }>("/v1/conversations/:id/pin", { preHandler
   return { unpinned: true };
 });
 
-app.post<{ Params: { id: string }; Body: { messageId: string; destinationConversationId: string } }>("/v1/conversations/:id/forward", {
-  preHandler: authenticate,
-  schema: { body: { type: "object", additionalProperties: false, required: ["messageId", "destinationConversationId"], properties: {
-    messageId: { type: "string", format: "uuid" }, destinationConversationId: { type: "string", format: "uuid" }
-  } } }
-}, async (request, reply) => {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const access = await client.query(
-      `SELECT m.body, m.sender_id, m.id
-       FROM messages m
-       JOIN conversation_members src ON src.conversation_id = m.conversation_id AND src.user_id = $3
-       JOIN conversation_members dst ON dst.conversation_id = $2 AND dst.user_id = $3
-       WHERE m.id = $1 AND m.conversation_id = $4 AND m.deleted_at IS NULL`,
-      [request.body.messageId, request.body.destinationConversationId, request.user.sub, request.params.id]
-    );
-    const source = access.rows[0];
-    if (!source) { await client.query("ROLLBACK"); return reply.code(404).send({ error: "message_not_found_or_destination_unavailable" }); }
-    const inserted = await client.query<MessageRow>(
-      `INSERT INTO messages(conversation_id, sender_id, body, forwarded_from_message_id)
-       VALUES ($1, $2, $3, $4)
-       RETURNING id, conversation_id, sender_id, body, created_at, edited_at`,
-      [request.body.destinationConversationId, request.user.sub, source.body, source.id]
-    );
-    const recipients = await client.query<{ user_id: string }>("SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2", [request.body.destinationConversationId, request.user.sub]);
-    await client.query("COMMIT");
-    for (const row of recipients.rows) publishToUser(row.user_id, { type: "message.new", message: inserted.rows[0] });
-    return reply.code(201).send({ message: inserted.rows[0] });
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    request.log.error({ err: error }, "Forward message failed");
-    return reply.code(500).send({ error: "internal_error" });
-  } finally { client.release(); }
-});
-
 app.post("/v1/presence/heartbeat", { preHandler: authenticate }, async (request) => {
   await pool.query(
     `INSERT INTO user_presence(user_id, last_seen_at, is_online, updated_at)
