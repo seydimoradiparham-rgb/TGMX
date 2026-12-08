@@ -881,8 +881,8 @@ class ZxergramNativeHostActivity : Activity() {
     private fun markConversationReadAsync(conversationId: String) {
         worker.execute {
             runCatching {
-                val token = sessions.validAccessToken() ?: return@execute
-                gateway.markConversationRead(token, conversationId)
+                val token = sessions.validAccessToken()
+                if (token != null) gateway.markConversationRead(token, conversationId)
             }
         }
     }
