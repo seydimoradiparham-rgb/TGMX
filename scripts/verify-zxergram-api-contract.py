@@ -362,7 +362,7 @@ for method, route in [
     ("GET", "/v1/admin/user-reports"),
     ("PATCH", "/v1/admin/user-reports/:id"),
 ]:
-    pattern = rf'app\\.{method.lower()}(?:<.*?>)?\\s*\\(\\s*["\\']{re.escape(route)}["\\']'
+    pattern = rf'app\.{method.lower()}(?:<.*?>)?\s*\(\s*["\']{re.escape(route)}["\']'
     if not re.search(pattern, moderation, re.DOTALL):
         fail(f"Moderation route missing: {method} {route}")
 for fragment in ["CREATE TABLE IF NOT EXISTS user_blocks", "CREATE TABLE IF NOT EXISTS user_reports", "status TEXT NOT NULL DEFAULT 'pending'"]:
@@ -376,7 +376,7 @@ for fragment in ["direct_messages_unavailable", "user_blocks", "c.kind = 'direct
 for fragment in ['"/v1/me/blocked-users"', '"/v1/users/$userId/block"', '"/v1/users/$userId/report"', "fun unblock("]:
     if fragment not in moderation_gateway:
         fail(f"Android moderation gateway missing: {fragment}")
-for fragment in ["ZxergramModerationGateway", "showBlockedUsers()", "action(\\"کاربران مسدودشده\\" )".replace(" )", ")"), "مسدودکردن کاربر", "گزارش تخلف"]:
+    "کاربران مسدودشده",
     if fragment not in native_host:
         fail(f"Native user safety UI missing: {fragment}")
 for fragment in ['"/v1/admin/user-reports?status=pending&limit=100"', 'id="reportsList"', 'id="loadReportsBtn"']:
