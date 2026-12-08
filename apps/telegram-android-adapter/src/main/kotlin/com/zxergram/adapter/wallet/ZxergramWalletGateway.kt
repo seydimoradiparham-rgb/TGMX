@@ -23,7 +23,8 @@ class ZxergramWalletGateway(private val baseUrl: String) {
     fun snapshot(accessToken: String): ZxergramWalletSnapshot {
         require(accessToken.isNotBlank())
         return ZxergramWalletSnapshot(
-            stars = get("/v1/me/stars", accessToken),\n            starPackages = get("/v1/me/stars/packages", accessToken),
+            stars = get("/v1/me/stars", accessToken),
+            starPackages = get("/v1/me/stars/packages", accessToken),
             premium = get("/v1/me/premium", accessToken),
             gifts = get("/v1/me/gifts", accessToken),
             plans = get("/v1/premium/plans", accessToken),
@@ -75,10 +76,10 @@ class ZxergramWalletGateway(private val baseUrl: String) {
     }
 
     /** Server grants internal Stars immediately, but only for server-verified owner/admin roles. */
-    fun purchaseStars(accessToken: String, amount: Long, idempotencyKey: String): JSONObject {
-        require(amount in 1..1_000_000_000L && UUID_PATTERN.matches(idempotencyKey))
+    fun purchaseStars(accessToken: String, packageId: String, idempotencyKey: String): JSONObject {
+        require(UUID_PATTERN.matches(packageId) && UUID_PATTERN.matches(idempotencyKey))
         return post("/v1/me/stars/purchase", accessToken,
-            JSONObject().put("amount", amount).put("idempotencyKey", idempotencyKey))
+            JSONObject().put("packageId", packageId).put("idempotencyKey", idempotencyKey))
     }
 
     /** Activates a configured Premium plan immediately for server-verified owner/admin roles. */
@@ -131,6 +132,7 @@ class ZxergramWalletGateway(private val baseUrl: String) {
 
 data class ZxergramWalletSnapshot(
     val stars: JSONObject,
+    val starPackages: JSONObject,
     val premium: JSONObject,
     val gifts: JSONObject,
     val plans: JSONObject,
@@ -174,7 +176,7 @@ data class ZxergramWalletSnapshot(
                 buildString {
                     append(title).append(" · ").append(days).append(" روز · ")
                     append(price).append(" ").append(currency)
-                    if (features.isNotEmpty()) append("\\n").append(features.joinToString("، "))
+                    if (features.isNotEmpty()) append("\n").append(features.joinToString("، "))
                 }
             }
         }
