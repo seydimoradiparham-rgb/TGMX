@@ -9,7 +9,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** Read-only view of the ZXERGRAM-owned Stars, Premium and gift economy. */
+/** ZXERGRAM Stars, Premium and gift economy API, including privileged instant-grant actions. */
 class ZxergramWalletGateway(private val baseUrl: String) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -42,7 +42,7 @@ class ZxergramWalletGateway(private val baseUrl: String) {
                     title = asset.optString("title"),
                     description = asset.optString("description"),
                     priceMinor = asset.optLong("price_minor"),
-                    currency = asset.optString("currency", "EUR")
+                    currency = asset.optString("currency", "USD")
                 )
             }
         }
@@ -69,7 +69,7 @@ class ZxergramWalletGateway(private val baseUrl: String) {
                 id = result.optString("orderId"),
                 status = result.optString("status"),
                 amountMinor = result.optLong("amountMinor"),
-                currency = result.optString("currency", "EUR")
+                currency = result.optString("currency", "USD")
             )
         }
     }
@@ -169,7 +169,7 @@ data class ZxergramWalletSnapshot(
                 val title = plan.optString("title")
                 val days = plan.optInt("duration_days")
                 val price = plan.optLong("price_minor")
-                val currency = plan.optString("currency", "EUR")
+                val currency = plan.optString("currency", "USD")
                 val features = plan.optJSONArray("features")?.let(::stringArray).orEmpty()
                 buildString {
                     append(title).append(" · ").append(days).append(" روز · ")
