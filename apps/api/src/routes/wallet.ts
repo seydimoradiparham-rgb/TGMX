@@ -12,7 +12,36 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
     return { access: { role: result.rows[0]!.role, canPurchase: ["owner", "admin"].includes(result.rows[0]!.role) } };
   });
 
-  app.post<{ Body: { amount: number; idempotencyKey: string } }>("/v1/me/stars/purchase", {
+  app.get("/v1/me/stars/packages", { preHandler: authenticate }, async () => {
+    const result = await pool.query(
+      "SELECT id, code, title, amount, price_minor, currency FROM stars_packages WHERE is_active = true ORDER BY amount ASC"
+    );
+    return { packages: result.rows };
+  });
+
+  app.post<{ Body: { code: string; title: string; amount: number; priceMinor: number } }>("/v1/admin/stars/packages", {
+    preHandler: authenticate,
+    schema: { body: { type: "object", additionalProperties: false, required: ["code", "title", "amount", "priceMinor"], properties: {
+      code: { type: "string", pattern: "^[a-z0-9_]{2,48}$" },
+      title: { type: "string", minLength: 1, maxLength: 80 },
+      amount: { type: "integer", minimum: 1, maximum: 1000000000 },
+      priceMinor: { type: "integer", minimum: 0, maximum: 1000000000 }
+    } } }
+  }, async (request, reply) => {
+    const actor = await pool.query<{ role: string; status: string }>(
+      "SELECT role, status FROM users WHERE id = $1", [request.user.sub]
+    );
+    if (!actor.rowCount || actor.rows[0]!.status !== "active" || !["owner", "admin"].includes(actor.rows[0]!.role)) {
+      return reply.code(403).send({ error: "forbidden" });
+    }
+    const result = await pool.query(
+      "INSERT INTO stars_packages(code, title, amount, price_minor, currency, created_by) VALUES ($1, $2, $3, $4, 'USD', $5) RETURNING id, code, title, amount, price_minor, currency, is_active",
+      [request.body.code, request.body.title, request.body.amount, request.body.priceMinor, request.user.sub]
+    );
+    return reply.code(201).send({ package: result.rows[0] });
+  });
+
+  app.post<{ Body: { packageId: string; idempotencyKey: string } }>("/v1/me/stars/purchase", {
     preHandler: authenticate,
     config: { rateLimit: { max: 20, timeWindow: "1 hour" } },
     schema: { body: { type: "object", additionalProperties: false, required: ["amount", "idempotencyKey"], properties: {
@@ -32,6 +61,14 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
       if (!["owner", "admin"].includes(actor.rows[0]!.role)) {
         await client.query("ROLLBACK"); return reply.code(403).send({ error: "purchase_unavailable_for_members" });
       }
+      const selectedPackage = await client.query<{ amount: string; title: string }>(
+        "SELECT amount, title FROM stars_packages WHERE id = $1 AND is_active = true FOR SHARE",
+        [request.body.packageId]
+      );
+      if (!selectedPackage.rowCount) {
+        await client.query("ROLLBACK"); return reply.code(404).send({ error: "stars_package_not_found" });
+      }
+      const amount = Number(selectedPackage.rows[0]!.amount);
       const prior = await client.query(
         "SELECT delta, balance_after FROM stars_ledger WHERE user_id = $1 AND idempotency_key = $2",
         [request.user.sub, request.body.idempotencyKey]
@@ -47,14 +84,14 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
       );
       await client.query(
         "INSERT INTO stars_ledger(user_id, actor_id, delta, balance_after, reason, idempotency_key) VALUES ($1, $1, $2, $3, $4, $5)",
-        [request.user.sub, request.body.amount, wallet.rows[0]!.balance, "Privileged in-app Stars grant", request.body.idempotencyKey]
+        [request.user.sub, amount, wallet.rows[0]!.balance, "Privileged in-app Stars package: " + selectedPackage.rows[0]!.title, request.body.idempotencyKey]
       );
       await client.query(
         "INSERT INTO audit_events(actor_id, action, subject_type, subject_id, details) VALUES ($1, 'stars.privileged_purchase_granted', 'user', $1, jsonb_build_object('amount', $2, 'balanceAfter', $3))",
-        [request.user.sub, request.body.amount, wallet.rows[0]!.balance]
+        [request.user.sub, amount, wallet.rows[0]!.balance]
       );
       await client.query("COMMIT");
-      return reply.code(201).send({ granted: request.body.amount, balance: wallet.rows[0]!.balance, replayed: false });
+      return reply.code(201).send({ granted: amount, balance: wallet.rows[0]!.balance, replayed: false });
     } catch (error) {
       await client.query("ROLLBACK").catch(() => undefined);
       request.log.error({ err: error }, "Privileged Stars grant failed");
