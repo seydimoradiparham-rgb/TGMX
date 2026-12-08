@@ -20,6 +20,7 @@ AUTH = ADAPTER / "auth/ZxergramAuthGateway.kt"
 MESSAGING = ADAPTER / "messaging/ZxergramMessagingGateway.kt"
 REALTIME = ADAPTER / "messaging/ZxergramRealtimeGateway.kt"
 PROFILE = ADAPTER / "profile/ZxergramProfileGateway.kt"
+NOTIFICATIONS = ADAPTER / "notifications/ZxergramNotificationGateway.kt"
 STICKERS = ADAPTER / "messaging/ZxergramStickerGateway.kt"
 MEDIA = ADAPTER / "messaging/ZxergramMediaGateway.kt"
 MANIFEST = ROOT / "apps/telegram-android-adapter/src/main/AndroidManifest.xml"
@@ -43,6 +44,7 @@ def main() -> int:
         "messaging gateway": MESSAGING,
         "realtime gateway": REALTIME,
         "profile gateway": PROFILE,
+        "notification gateway": NOTIFICATIONS,
         "sticker gateway": STICKERS,
         "private media gateway": MEDIA,
         "adapter manifest": MANIFEST,
@@ -61,6 +63,7 @@ def main() -> int:
     messaging = MESSAGING.read_text(encoding="utf-8")
     realtime = REALTIME.read_text(encoding="utf-8")
     profile = PROFILE.read_text(encoding="utf-8")
+    notifications = NOTIFICATIONS.read_text(encoding="utf-8")
     stickers = STICKERS.read_text(encoding="utf-8")
     media = MEDIA.read_text(encoding="utf-8")
     manifest = MANIFEST.read_text(encoding="utf-8")
@@ -195,6 +198,14 @@ def main() -> int:
             'username_already_taken' in profile_api and
             'app.register(profileRoutes, { pool, authenticate });' in api,
             "Profile API must be registered with self-edit and public profile routes")
+    require('menu.addItem(6, "اعلان‌ها")' in host and
+            "showNotifications()" in host and
+            "notificationGateway.list(" in host and
+            "notificationGateway.markRead(" in host,
+            "Native host must display ZXERGRAM notifications and mark them read")
+    require('"/v1/me/notifications?limit=' in notifications and
+            '"/v1/me/notifications/$notificationId/read"' in notifications,
+            "Notification gateway routes must match the ZXERGRAM notification API")
     require("fun forwardMessage(" in messaging and
             '"/v1/conversations/$destinationConversationId/forward"' in messaging and
             'menu.menu.add(0, 5, 2, "فوروارد")' in host and
