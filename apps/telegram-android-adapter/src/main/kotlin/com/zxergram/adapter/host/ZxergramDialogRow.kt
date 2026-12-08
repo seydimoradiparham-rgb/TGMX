@@ -90,7 +90,7 @@ internal class ZxergramDialogRow(
 
         addView(View(context).apply {
             setBackgroundColor(0x1FFFFFFF)
-        }, LayoutParams(LayoutParams.MATCH_PARENT, dp(0.5f)))
+        }, LayoutParams(LayoutParams.MATCH_PARENT, dp(1)))
     }
 
     private fun clockText(value: String): String {
