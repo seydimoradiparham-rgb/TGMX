@@ -83,6 +83,7 @@ class ZxergramNativeHostActivity : Activity() {
     private var activeMessageList: RecyclerListView? = null
     private var activeReplyTarget: com.zxergram.adapter.messaging.ZxergramMessage? = null
     private var activeReplyPreview: TextView? = null
+    private var inboxLoadGeneration: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -188,6 +189,7 @@ class ZxergramNativeHostActivity : Activity() {
     }
 
     private fun showInbox() {
+        val loadGeneration = ++inboxLoadGeneration
         activeMessageAdapter = null
         activeMessageList = null
         activeReplyTarget = null
@@ -288,12 +290,18 @@ class ZxergramNativeHostActivity : Activity() {
             runCatching { gateway.conversations(sessions.validAccessToken() ?: error("نشست معتبر نیست")) }
                 .onSuccess { conversations ->
                     main.post {
+                        if (loadGeneration != inboxLoadGeneration || activeConversationId != null || isFinishing || isDestroyed) {
+                            return@post
+                        }
                         allConversations = conversations
                         applyConversationFilter(searchField.text.toString())
                     }
                 }
                 .onFailure { error ->
                     main.post {
+                        if (loadGeneration != inboxLoadGeneration || activeConversationId != null || isFinishing || isDestroyed) {
+                            return@post
+                        }
                         adapter.submit(emptyList())
                         android.widget.Toast.makeText(
                             this@ZxergramNativeHostActivity,
