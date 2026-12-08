@@ -451,7 +451,7 @@ def main() -> int:
             "conversation.isBlocked" in host and "blocked: Boolean = false" in dialog_row and
             "گفتگوی مستقیم مسدود شده" in dialog_row,
             "Blocked direct conversation state must flow from API DTO to the inbox row")
-    require(re.search(r'android:name="com\\.zxergram\\.adapter\\.host\\.ZxergramNativeHostActivity"[\\s\\S]*?android:exported="false"', manifest) is not None,
+    require(re.search(r'android:name="com\.zxergram\.adapter\.host\.ZxergramNativeHostActivity"[\s\S]*?android:exported="false"', manifest) is not None,
             "ZXERGRAM host must not be directly exported to other apps")
     require("private fun openSticker(" not in host and "Intent.ACTION_VIEW" not in host,
             "Sticker messages must render inline instead of opening an external TGS viewer")
