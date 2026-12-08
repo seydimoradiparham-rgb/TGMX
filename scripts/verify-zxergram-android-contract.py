@@ -221,8 +221,19 @@ def main() -> int:
     require('"/v1/events"' in events and
             '"/v1/events/$eventId/reminder"' in events,
             "Events gateway must call ZXERGRAM event and reminder APIs")
+    require("fun pinnedMessage(" in messaging and
+            "fun pinMessage(" in messaging and
+            "fun unpinMessage(" in messaging and
+            '"/v1/conversations/$conversationId/pin"' in messaging and
+            '"/v1/conversations/$conversationId/pin/$messageId"' in messaging and
+            "gateway.pinnedMessage(" in host and
+            "gateway.pinMessage(" in host and
+            "gateway.unpinMessage(" in host and
+            'menu.menu.add(0, 6, 3, if (activePinnedMessageId == message.id)' in host and
+            '"message.pinned", "message.unpinned"' in host,
+            "Native chat must load, pin, unpin and live-refresh a conversation's pinned message")
     require("fun forwardMessage(" in messaging and
-            '"/v1/conversations/$destinationConversationId/forward"' in messaging and
+            '"/v1/conversations/$sourceConversationId/forward"' in messaging and
             'menu.menu.add(0, 5, 2, "فوروارد")' in host and
             "gateway.forwardMessage(" in host,
             "Native chat must forward a visible message into another ZXERGRAM conversation")
