@@ -342,8 +342,8 @@ def main() -> int:
     require("extends Application" in app_application and
             "include ':zxergram-adapter'" in build_wiring and
             "include ':zxergram-app'" in build_wiring and
-            "project(':zxergram-adapter').projectDir" in build_wiring and
-            "project(':zxergram-app').projectDir" in build_wiring,
+            "project(':zxergram-adapter').projectDir = file('../../apps/telegram-android-adapter')" in build_wiring and
+            "project(':zxergram-app').projectDir = file('../../apps/zxergram-telegram-app')" in build_wiring,
             "Pinned upstream Gradle build must include the ZXERGRAM app and adapter modules")
     require("org.telegram.ui.ActionBar.ActionBar" in host and "telegramActionBar(" in host,
             "Native host must reuse Telegram Android ActionBar")
