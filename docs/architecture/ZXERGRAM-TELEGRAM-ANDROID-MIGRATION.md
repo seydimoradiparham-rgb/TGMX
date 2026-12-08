@@ -268,3 +268,12 @@ This is an information/overview screen only. The server currently exposes no end
 The inbox menu also exposes a ZXERGRAM marketplace screen for available usernames, vanity-number assets and gifts. The Android gateway loads only assets marked available by the server. A user can submit a reservation/order request; the server atomically reserves the asset and returns a pending-review order ID. The UI explicitly states that no payment or asset transfer occurs at this stage and that an administrator must review the request.
 
 The wallet and marketplace are read/request surfaces only. No live payment gateway, user-to-user Stars transfer, or automatic asset delivery is claimed by this implementation.
+
+
+## Launcher routing and exported-component hardening
+
+- The CI branding overlay redirects the upstream launcher aliases from Telegram's `LaunchActivity` to `ZxergramNativeHostActivity`, so the installed app's launcher entry opens the independent ZXERGRAM login/session flow rather than Telegram sign-in.
+- The ZXERGRAM host Activity itself is now non-exported. It is reachable through the app's own launcher alias, reducing exposure to arbitrary external Activity launches.
+- This is a startup integration into the Telegram-derived app shell, not yet a replacement of Telegram's original `DialogsActivity` and `ChatActivity` with ZXERGRAM-backed data. The current native host remains a separate UI surface using Telegram UI primitives.
+- The overlay still must be exercised by the upstream submodule build before this routing is considered validated. No successful Android build or APK is claimed.
+
