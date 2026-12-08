@@ -82,6 +82,13 @@ def main() -> int:
     for route in api_routes:
         require(route in api, f"Fastify API route missing: {route}")
 
+    require("beforeId?: string" in api and "m.created_at, m.id" in api and
+            "Boolean(before) !== Boolean(beforeId)" in api,
+            "Message history must use a validated composite timestamp/UUID cursor")
+    require('append("&beforeId=")' in messaging and
+            'adapter.items.firstOrNull()?.id' in host,
+            "Android pagination must send the ID paired with the oldest message timestamp")
+
     gateway_routes = [
         "/v1/users/search",
         "/v1/conversations",
