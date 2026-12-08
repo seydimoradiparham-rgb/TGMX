@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 API = ROOT / "apps/api/src/server.ts"
 PROFILE_API = ROOT / "apps/api/src/routes/profile.ts"
+PLATFORM_API = ROOT / "apps/api/src/routes/platform.ts"
 ADAPTER = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter"
 HOST = ADAPTER / "host/ZxergramNativeHostActivity.kt"
 DIALOG_ROW = ADAPTER / "host/ZxergramDialogRow.kt"
@@ -40,6 +41,7 @@ def main() -> int:
     sources = {
         "Fastify API": API,
         "profile API": PROFILE_API,
+        "platform API": PLATFORM_API,
         "native host": HOST,
         "ZXERGRAM dialog row": DIALOG_ROW,
         "auth gateway": AUTH,
@@ -61,6 +63,7 @@ def main() -> int:
 
     api = API.read_text(encoding="utf-8")
     profile_api = PROFILE_API.read_text(encoding="utf-8")
+    platform_api = PLATFORM_API.read_text(encoding="utf-8")
     host = HOST.read_text(encoding="utf-8")
     dialog_row = DIALOG_ROW.read_text(encoding="utf-8")
     auth = AUTH.read_text(encoding="utf-8")
@@ -170,7 +173,7 @@ def main() -> int:
             "message.readByCount > 0" in host,
             "Conversation read events must refresh message receipt counts and render outgoing delivery ticks")
 
-    require('"/v1/me/notifications/read-all"' in api and
+    require('"/v1/me/notifications/read-all"' in platform_api and
             '"/v1/me/notifications/read-all"' in notifications and
             "fun markAllRead(" in notifications and
             "notificationGateway.markAllRead(" in host and
