@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Build
 import android.content.pm.PackageManager
 import android.media.MediaRecorder
+import android.media.MediaPlayer
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -82,6 +83,7 @@ class ZxergramNativeHostActivity : Activity() {
     private lateinit var moderationGateway: ZxergramModerationGateway
     private var stickerUploadPackId: String? = null
     private var voiceRecorder: MediaRecorder? = null
+    private var audioPlayer: MediaPlayer? = null
     private var voiceRecordingFile: File? = null
     private var voiceRecordingConversationId: String? = null
     private var pendingVoiceConversationId: String? = null
@@ -735,7 +737,12 @@ class ZxergramNativeHostActivity : Activity() {
                         setPadding(dp(18), dp(2), 0, 0)
                     }
                     addView(footer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-                    if (message.attachments.isNotEmpty()) {
+                    val audioAttachment = message.attachments.firstOrNull { it.contentType.startsWith("audio/") }
+                    if (audioAttachment != null) {
+                        addView(action("▶  پخش پیام صوتی") {
+                            playAudioAttachment(message.conversationId, audioAttachment)
+                        }, LayoutParams(LayoutParams.WRAP_CONTENT, dp(42)))
+                    } else if (message.attachments.isNotEmpty()) {
                         isClickable = true
                         setOnClickListener {
                             openAttachment(message.conversationId, message.attachments.first())
@@ -886,6 +893,51 @@ class ZxergramNativeHostActivity : Activity() {
                         android.widget.Toast.LENGTH_LONG
                     ).show()
                 }
+            }
+        }
+    }
+
+    private fun playAudioAttachment(conversationId: String, attachment: ZxergramAttachment) {
+        audioPlayer?.let { previous ->
+            runCatching { previous.stop() }
+            runCatching { previous.release() }
+            audioPlayer = null
+        }
+        worker.execute {
+            runCatching {
+                mediaGateway.downloadUrl(sessions.validAccessToken() ?: error("نشست معتبر نیست"), conversationId, attachment.id)
+            }.onSuccess { download ->
+                main.post {
+                    if (isFinishing || isDestroyed) return@post
+                    runCatching {
+                        val player = MediaPlayer()
+                        audioPlayer = player
+                        player.setOnPreparedListener {
+                            if (audioPlayer === it && !isFinishing && !isDestroyed) {
+                                it.start()
+                                android.widget.Toast.makeText(this@ZxergramNativeHostActivity, "در حال پخش پیام صوتی", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        player.setOnCompletionListener {
+                            it.release()
+                            if (audioPlayer === it) audioPlayer = null
+                        }
+                        player.setOnErrorListener { failed, _, _ ->
+                            failed.release()
+                            if (audioPlayer === failed) audioPlayer = null
+                            android.widget.Toast.makeText(this@ZxergramNativeHostActivity, "پخش پیام صوتی ناموفق بود", android.widget.Toast.LENGTH_LONG).show()
+                            true
+                        }
+                        player.setDataSource(download.url)
+                        player.prepareAsync()
+                    }.onFailure { error ->
+                        audioPlayer?.release()
+                        audioPlayer = null
+                        showMessage("پخش پیام صوتی ناموفق بود", error.message ?: "خطای ناشناخته")
+                    }
+                }
+            }.onFailure { error ->
+                main.post { showMessage("دریافت پیام صوتی ناموفق بود", error.message ?: "خطای ناشناخته") }
             }
         }
     }
@@ -2446,6 +2498,9 @@ worker.execute {
         runCatching { voiceRecorder?.stop() }
         runCatching { voiceRecorder?.release() }
         voiceRecorder = null
+        runCatching { audioPlayer?.stop() }
+        runCatching { audioPlayer?.release() }
+        audioPlayer = null
         voiceRecordingFile?.delete()
         voiceRecordingFile = null
         realtimeReconnectScheduled = false
