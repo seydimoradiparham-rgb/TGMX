@@ -245,3 +245,12 @@ Profile, event and notification screens now carry a navigation generation token.
 ## Live read receipts and native chat pinning
 
 When a new message arrives over the ZXERGRAM realtime socket while its conversation is already open, the Android host now submits a read receipt immediately. This complements the existing initial-history read marking and read-count refresh, so messages received during an active chat are not left unread merely because the user did not reopen the screen.
+
+
+## Unread inbox, notification bulk actions and progression
+
+The conversation-list API now returns a per-account unread message count derived from read receipts. The native Telegram-style conversation rows render that count (capped visually at 99+), while opening a conversation continues to submit read receipts.
+
+The notification inbox now supports marking all of the signed-in user's unread notifications as read in one authenticated request. The Android screen only offers this action when unread notifications exist and refreshes the list after success.
+
+The account screen also fetches the platform progression endpoint and displays the account's total XP, whether the level is manually locked, and XP remaining to the next level. These values come from the server rather than local client calculations.
