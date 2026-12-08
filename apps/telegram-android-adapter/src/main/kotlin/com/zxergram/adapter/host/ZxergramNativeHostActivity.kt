@@ -1865,13 +1865,28 @@ worker.execute {
         root.addView(label("در حال دریافت اطلاعات حساب…", 14f, false, MUTED), matchWrap())
         setContentView(root)
         worker.execute {
-            runCatching { profileGateway.get(sessions.validAccessToken() ?: error("نشست معتبر نیست")) }
-                .onSuccess { profile ->
+            runCatching {
+                val token = sessions.validAccessToken() ?: error("نشست معتبر نیست")
+                profileGateway.get(token) to profileGateway.progression(token)
+            }
+                .onSuccess { result ->
+                    val profile = result.first
+                    val progression = result.second
                     main.post {
                         if (screenGeneration != auxiliaryScreenGeneration || isFinishing || isDestroyed) return@post
                         root = baseRoot()
                         root.addView(telegramActionBar("حساب کاربری", ::showInbox), matchWrap(height = dp(56), bottom = 12))
                         root.addView(label("سطح ${profile.level}  •  شناسه: ${profile.id.take(8)}", 13f, false, MUTED), matchWrap(bottom = 8))
+                        progression?.let { progress ->
+                            val mode = if (progress.levelLocked) "سطح دستی" else "سطح خودکار"
+                            root.addView(
+                                label(
+                                    "XP کل: ${progress.totalXp}  •  ${mode}  •  تا سطح بعد: ${progress.xpRemaining}",
+                                    12f, false, MUTED
+                                ),
+                                matchWrap(bottom = 10)
+                            )
+                        }
                         val badges = listOf(
                             "تأییدشده" to profile.verified,
                             "شاخص" to profile.major,
