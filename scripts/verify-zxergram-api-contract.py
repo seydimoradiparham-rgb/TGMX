@@ -291,7 +291,7 @@ for method, route in [
     ("DELETE", "/v1/me/sessions/:id"),
     ("POST", "/v1/me/sessions/revoke-all"),
 ]:
-    pattern = rf'app\\.{method.lower()}(?:<.*?>)?\\s*\\(\\s*["\\']{re.escape(route)}["\\']'
+    pattern = rf'app\.{method.lower()}(?:<.*?>)?\s*\(\s*["\']{re.escape(route)}["\']'
     if not re.search(pattern, server, re.DOTALL):
         fail(f"Session management API route missing: {method} {route}")
 for fragment in [
