@@ -82,6 +82,7 @@ server_fields = [
     r"reply_to_message_id",
     r"forwarded_from_message_id",
     r"read_by_count",
+    r"unread_count",
     r"contentType",
     r"sizeBytes",
     r"markedRead",
