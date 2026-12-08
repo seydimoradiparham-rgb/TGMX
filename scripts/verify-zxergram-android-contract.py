@@ -220,7 +220,9 @@ def main() -> int:
             "wallet.starBalance()" in host and
             "wallet.premiumTitle()" in host and
             "wallet.giftItems()" in host and
-            "wallet.planItems()" in host and
+            'wallet.plans.optJSONArray("plans")' in host and
+            'wallet.starPackages.optJSONArray("packages")' in host and
+            "wallet.recentTransactions()" in host and
             "ScrollView(this)" in host,
             "Native wallet must display Stars, Premium, gifts and plans in a scrollable screen")
 
