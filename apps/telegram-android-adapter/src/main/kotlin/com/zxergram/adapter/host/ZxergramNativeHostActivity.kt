@@ -1813,9 +1813,10 @@ worker.execute {
                     starsCard.addView(label(wallet.starBalance(), 26f, true, Color.WHITE), matchWrap(bottom = 4))
                     starsCard.addView(label("واحد اختصاصی: ZXERGRAM STARS", 11f, false, MUTED), matchWrap(bottom = 8))
                     val canPurchase = wallet.canPurchase()
-                    listOf(100L, 500L, 1000L, 5000L).forEach { amount ->
+                    listOf(100L to 99L, 500L to 499L, 1000L to 899L, 5000L to 3999L).forEach { (amount, priceCents) ->
+                        val priceLabel = "$" + (priceCents / 100) + "." + (priceCents % 100).toString().padStart(2, '0') + " USD"
                         starsCard.addView(action(
-                            if (canPurchase) "دریافت فوری $amount ⭐" else "$amount ⭐ · خرید فقط برای مالک و ادمین"
+                            if (canPurchase) "$amount ⭐ · $priceLabel · دریافت فوری" else "$amount ⭐ · $priceLabel · خرید غیرفعال"
                         ) {
                             if (!canPurchase) return@action
                             worker.execute {
@@ -1861,9 +1862,10 @@ worker.execute {
                         val planId = plan.optString("id")
                         val title = plan.optString("title")
                         val days = plan.optInt("duration_days")
-                        val price = plan.optLong("price_minor")
+                        val priceMinor = plan.optLong("price_minor")
                         val currency = plan.optString("currency", "USD")
-                        content.addView(label("$title · $days روز · $price $currency", 13f, false, MUTED), matchWrap(bottom = 4))
+                        val priceLabel = if (currency == "USD") "$" + (priceMinor / 100) + "." + (priceMinor % 100).toString().padStart(2, '0') + " USD" else "$priceMinor $currency"
+                        content.addView(label("$title · $days روز · $priceLabel", 13f, false, MUTED), matchWrap(bottom = 4))
                         content.addView(action(
                             if (canPurchase) "فعال‌سازی فوری برای حساب مدیریتی" else "خرید برای اعضا غیرفعال است"
                         ) {
