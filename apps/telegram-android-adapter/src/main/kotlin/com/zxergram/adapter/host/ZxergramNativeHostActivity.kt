@@ -43,6 +43,7 @@ import com.zxergram.adapter.messaging.ZxergramMediaGateway
 import com.zxergram.adapter.messaging.ZxergramAttachment
 import com.zxergram.adapter.messaging.ZxergramRealtimeGateway
 import com.zxergram.adapter.profile.ZxergramProfileGateway
+import com.zxergram.adapter.notifications.ZxergramNotificationGateway
 import okhttp3.WebSocket
 import org.json.JSONObject
 import org.telegram.ui.Components.RecyclerListView
@@ -67,6 +68,7 @@ class ZxergramNativeHostActivity : Activity() {
     private lateinit var realtimeGateway: ZxergramRealtimeGateway
     private lateinit var stickerGateway: com.zxergram.adapter.messaging.ZxergramStickerGateway
     private lateinit var profileGateway: ZxergramProfileGateway
+    private lateinit var notificationGateway: ZxergramNotificationGateway
     private var stickerUploadPackId: String? = null
     private var realtimeSocket: WebSocket? = null
     private var realtimeConnecting = false
@@ -129,6 +131,7 @@ class ZxergramNativeHostActivity : Activity() {
         realtimeGateway = ZxergramRealtimeGateway(baseUrl)
         stickerGateway = com.zxergram.adapter.messaging.ZxergramStickerGateway(baseUrl)
         profileGateway = ZxergramProfileGateway(baseUrl)
+        notificationGateway = ZxergramNotificationGateway(baseUrl)
         val account = sessions.currentAccount()
         if (account == null) openLogin() else {
             accountId = account.id
@@ -266,6 +269,7 @@ class ZxergramNativeHostActivity : Activity() {
         menu.addItem(3, "استیکر")
         menu.addItem(4, "خروج")
         menu.addItem(5, "حساب کاربری")
+        menu.addItem(6, "اعلان‌ها")
         bar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 when (id) {
@@ -285,6 +289,7 @@ class ZxergramNativeHostActivity : Activity() {
                     3 -> showStickerPacks()
                     4 -> logout()
                     5 -> showProfile()
+                    6 -> showNotifications()
                 }
             }
         })
@@ -1592,6 +1597,74 @@ worker.execute {
         val visible = typingUsers.isNotEmpty()
         indicator.text = if (typingUsers.size > 1) "چند نفر در حال نوشتن…" else "در حال نوشتن…"
         indicator.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    private fun showNotifications() {
+        root = baseRoot()
+        root.addView(telegramActionBar("اعلان‌ها", ::showInbox), matchWrap(height = dp(56), bottom = 8))
+        root.addView(label("در حال دریافت اعلان‌ها…", 14f, false, MUTED), matchWrap())
+        setContentView(root)
+        worker.execute {
+            runCatching { notificationGateway.list(sessions.validAccessToken() ?: error("نشست معتبر نیست")) }
+                .onSuccess { notifications ->
+                    main.post {
+                        if (isFinishing || isDestroyed) return@post
+                        root = baseRoot()
+                        root.addView(telegramActionBar("اعلان‌ها", ::showInbox), matchWrap(height = dp(56), bottom = 8))
+                        val unread = notifications.count { it.readAt == null }
+                        root.addView(label("همه: ${notifications.size}   •   خوانده‌نشده: $unread", 13f, false, MUTED), matchWrap(bottom = 10))
+                        if (notifications.isEmpty()) {
+                            root.addView(label("هنوز اعلانی ندارید.", 14f, false, MUTED), matchWrap())
+                        } else {
+                            val scroll = ScrollView(this)
+                            val column = LinearLayout(this).apply {
+                                orientation = LinearLayout.VERTICAL
+                                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                            }
+                            notifications.forEach { item ->
+                                val row = LinearLayout(this).apply {
+                                    orientation = LinearLayout.VERTICAL
+                                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                                    background = rounded(if (item.readAt == null) 0xFF202B3A.toInt() else CARD, 14)
+                                    isClickable = item.readAt == null
+                                    if (item.readAt == null) setOnClickListener {
+                                        worker.execute {
+                                            runCatching {
+                                                notificationGateway.markRead(
+                                                    sessions.validAccessToken() ?: error("نشست معتبر نیست"),
+                                                    item.id
+                                                )
+                                            }.onSuccess { main.post { if (!isFinishing && !isDestroyed) showNotifications() } }
+                                                .onFailure { error ->
+                                                    main.post {
+                                                        android.widget.Toast.makeText(this@ZxergramNativeHostActivity, error.message ?: "علامت‌گذاری اعلان ناموفق بود", android.widget.Toast.LENGTH_LONG).show()
+                                                    }
+                                                }
+                                        }
+                                    }
+                                }
+                                row.addView(label(
+                                    (if (item.readAt == null) "●  " else "") + item.title,
+                                    15f, item.readAt == null
+                                ), matchWrap(bottom = 5))
+                                if (item.body.isNotBlank()) row.addView(label(item.body, 13f, false, MUTED), matchWrap(bottom = 4))
+                                row.addView(label(item.createdAt.replace("T", " ").take(16), 11f, false, MUTED), matchWrap())
+                                column.addView(row, matchWrap(bottom = 8))
+                            }
+                            scroll.addView(column)
+                            root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+                        }
+                        setContentView(root)
+                    }
+                }
+                .onFailure { error ->
+                    main.post {
+                        if (!isFinishing && !isDestroyed) {
+                            showMessage("خطا در اعلان‌ها", error.message ?: "دریافت اعلان‌ها ممکن نشد")
+                        }
+                    }
+                }
+        }
     }
 
     private fun showProfile() {
