@@ -240,3 +240,8 @@ The native conversation screen now loads the conversation's pinned message, disp
 A follow-up contract review also found and removed a duplicate Fastify registration for the message-forward endpoint. The remaining endpoint is the destination-scoped implementation: the caller must be a member of both the source and destination conversations, and destination channel posting permission is checked before insertion. The Android gateway now matches that exact request shape. A static contract guard requires the forward endpoint to be registered exactly once.
 
 Profile, event and notification screens now carry a navigation generation token. An API response that returns after the user has navigated elsewhere is ignored instead of replacing the newer screen.
+
+
+## Live read receipts and native chat pinning
+
+When a new message arrives over the ZXERGRAM realtime socket while its conversation is already open, the Android host now submits a read receipt immediately. This complements the existing initial-history read marking and read-count refresh, so messages received during an active chat are not left unread merely because the user did not reopen the screen.
