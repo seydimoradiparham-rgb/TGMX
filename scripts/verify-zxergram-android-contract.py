@@ -412,6 +412,12 @@ def main() -> int:
             "image.playAnimation()" in host and "GZIPInputStream" in host and
             "MAX_TGS_JSON_BYTES = 2 * 1024 * 1024" in host,
             "Native chat must render bounded TGS animations inline using Telegram RLottie")
+    require("val isBlocked: Boolean" in messaging and 'isBlocked = optBoolean("is_blocked")' in messaging and
+            "conversation.isBlocked" in host and "blocked: Boolean = false" in dialog_row and
+            "گفتگوی مستقیم مسدود شده" in dialog_row,
+            "Blocked direct conversation state must flow from API DTO to the inbox row")
+    require('android:name="com.zxergram.adapter.host.ZxergramNativeHostActivity"\\n            android:exported="false"' in manifest,
+            "ZXERGRAM host must not be directly exported to other apps")
     require("private fun openSticker(" not in host and "Intent.ACTION_VIEW" not in host,
             "Sticker messages must render inline instead of opening an external TGS viewer")
     require("stickerCacheDirectory(accountId)" in host and
