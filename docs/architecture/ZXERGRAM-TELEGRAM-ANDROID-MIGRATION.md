@@ -256,11 +256,13 @@ The notification inbox now supports marking all of the signed-in user's unread n
 The account screen also fetches the platform progression endpoint and displays the account's total XP, whether the level is manually locked, and XP remaining to the next level. These values come from the server rather than local client calculations.
 
 
-## Native wallet overview
+## Native wallet and privileged store
 
-The Telegram-style inbox menu now opens a scrollable wallet overview backed by ZXERGRAM's own authenticated endpoints. It displays the current Stars balance and recent ledger entries, active Premium status and expiry, owned gifts, and published Premium plan descriptions. The gateway uses HTTPS, bearer authentication, no-store responses, and does not send account tokens to third-party services.
+The Telegram-style inbox menu opens a scrollable wallet and store backed by ZXERGRAM's authenticated API. It displays Stars balance and ledger entries, active Premium status, gifts, and the server-configured Stars/Premium catalogs. USD prices are display metadata only.
 
-This is an information/overview screen only. The server currently exposes no end-user purchase or Stars-transfer operation through this screen, so it deliberately does not show fake purchase buttons or claim that a transaction can be completed.
+Ordinary members can inspect the catalogs but cannot purchase. The Android controls are disabled for members, and the API independently checks the current database role and returns 403 for member purchase requests. Only owner/admin accounts can activate the privileged actions: selecting a Stars package grants its configured internal Stars amount immediately; selecting a Premium plan activates that entitlement immediately. No payment gateway, card checkout, app-store billing, or external payment is involved.
+
+Stars grants and Premium activation use idempotency keys and database transactions. Admin catalog creation/edits and privileged grants write audit events in the same transaction as the underlying mutation. These source-level contracts still require live database and runtime validation.
 
 
 ## Native marketplace and manual-review requests
@@ -277,3 +279,16 @@ The wallet and marketplace are read/request surfaces only. No live payment gatew
 - This is a startup integration into the Telegram-derived app shell, not yet a replacement of Telegram's original `DialogsActivity` and `ChatActivity` with ZXERGRAM-backed data. The current native host remains a separate UI surface using Telegram UI primitives.
 - The overlay still must be exercised by the upstream submodule build before this routing is considered validated. No successful Android build or APK is claimed.
 
+
+
+## Device-session revocation hardening
+
+- Access JWTs now carry the database refresh-session ID (sid). Every authenticated HTTP request verifies that the referenced session still exists, belongs to the account, is unrevoked, and has not expired.
+- Refresh-token rotation creates the replacement session first and issues the new access token against that new session ID; the previous access token becomes invalid after rotation.
+- The active-session list identifies the current device. Revoking the current device exits the local app; revoking another device invalidates its access token as well as its refresh token.
+- Realtime sockets are tracked by session ID and closed when that session is revoked, including revoke-all. This prevents a revoked device from continuing to use an already-open WebSocket.
+- The Android session screen shows the current device and handles its revocation explicitly.
+- The Stars gateway/API contract was aligned to select a catalog packageId; its snapshot now carries the Stars package catalog model. This also fixes the malformed source separator and string newline in the Kotlin gateway.
+- Static API contract checks now assert session-bound JWTs, current-device metadata, realtime socket closure and atomic catalog audit events.
+
+These are committed source changes. The latest GitHub Actions runner issue still prevents compile/runtime verification; no passing build or release APK is claimed.
