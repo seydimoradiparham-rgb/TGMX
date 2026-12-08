@@ -15,6 +15,7 @@ SERVER = ROOT / "apps/api/src/server.ts"
 GATEWAY = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/messaging/ZxergramMessagingGateway.kt"
 STICKERS = ROOT / "apps/api/src/routes/stickers.ts"
 PROFILE = ROOT / "apps/api/src/routes/profile.ts"
+PLATFORM = ROOT / "apps/api/src/routes/platform.ts"
 ADMIN_PANEL = ROOT / "apps/admin-panel/index.html"
 
 
@@ -27,6 +28,7 @@ server = SERVER.read_text(encoding="utf-8")
 gateway = GATEWAY.read_text(encoding="utf-8")
 stickers = STICKERS.read_text(encoding="utf-8")
 profile = PROFILE.read_text(encoding="utf-8")
+platform = PLATFORM.read_text(encoding="utf-8")
 admin_panel = ADMIN_PANEL.read_text(encoding="utf-8")
 
 contracts = [
@@ -185,4 +187,11 @@ for fragment in [
 if 'import { profileRoutes } from "./routes/profile.js";' not in server or 'app.register(profileRoutes, { pool, authenticate });' not in server:
     fail("Profile routes are not registered in the Fastify server")
 
-print(f"PASS: {len(contracts)} Android messaging HTTP contracts, JSON mappings, and profile routes")
+for fragment in [
+    '"/v1/me/notifications"',
+    '"/v1/me/notifications/:id/read"',
+]:
+    if fragment not in platform:
+        fail(f"Notification API route missing: {fragment}")
+
+print(f"PASS: {len(contracts)} Android messaging HTTP contracts, JSON mappings, profile and notification routes")
