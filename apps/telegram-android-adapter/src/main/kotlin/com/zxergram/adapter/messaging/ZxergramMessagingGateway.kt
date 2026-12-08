@@ -344,7 +344,8 @@ class ZxergramMessagingGateway(
             kind = optString("kind"),
             title = nullableString("title"),
             members = members,
-            lastMessage = last
+            lastMessage = last,
+            unreadCount = optInt("unread_count")
         )
     }
 
@@ -404,7 +405,8 @@ data class ZxergramConversation(
     val kind: String,
     val title: String?,
     val members: List<ZxergramMember>,
-    val lastMessage: ZxergramMessagePreview?
+    val lastMessage: ZxergramMessagePreview?,
+    val unreadCount: Int
 )
 
 data class ZxergramMember(
