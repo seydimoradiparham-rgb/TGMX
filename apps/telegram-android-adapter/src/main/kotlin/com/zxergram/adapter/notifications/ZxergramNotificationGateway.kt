@@ -39,6 +39,9 @@ class ZxergramNotificationGateway(private val baseUrl: String) {
             .optBoolean("read")
     }
 
+    fun markAllRead(accessToken: String): Int =
+        request("PATCH", "/v1/me/notifications/read-all", accessToken).optInt("markedRead")
+
     private fun request(method: String, path: String, token: String): JSONObject {
         require(token.isNotBlank())
         val request = Request.Builder()
