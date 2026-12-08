@@ -286,4 +286,15 @@ for fragment in [
     if fragment not in native_host:
         fail(f"Native privileged store UI wiring missing: {fragment}")
 
+for fragment in [
+    'id="starsPackageCode"',
+    'id="starsPackageAmount"',
+    'id="starsPackagePrice"',
+    '"/v1/admin/stars/packages"',
+    '"/v1/me/stars/packages"',
+]:
+    if fragment not in admin_panel:
+        fail(f"Admin Stars package management UI missing: {fragment}")
+
+
 print(f"PASS: {len(contracts)} Android messaging HTTP contracts, JSON mappings, profile, notification and privileged store routes")
