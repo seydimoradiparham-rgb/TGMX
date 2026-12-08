@@ -340,9 +340,10 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
 
     val context = LocalContext.current
     fun startVoiceRecording() {
+        val file = File(context.cacheDir, "zxergram-voice-${System.currentTimeMillis()}.m4a")
+        var recorder: MediaRecorder? = null
         try {
-            val file = File(context.cacheDir, "zxergram-voice-${System.currentTimeMillis()}.m4a")
-            val recorder = MediaRecorder().apply {
+            recorder = MediaRecorder().apply {
                 setAudioSource(MediaRecorder.AudioSource.MIC)
                 setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
                 setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
@@ -359,7 +360,9 @@ private fun InboxScreen(api: TgmApi, token: String, me: TgmUser, onSignOut: () -
             isRecordingVoice = true
             error = "در حال ضبط پیام صوتی… برای پایان، دکمهٔ توقف را بزن."
         } catch (e: Exception) {
-            voiceRecorder?.release()
+            runCatching { recorder?.release() }
+            file.delete()
+            voiceFile = null
             voiceRecorder = null
             isRecordingVoice = false
             error = e.message ?: "شروع ضبط صدا ناموفق بود."
