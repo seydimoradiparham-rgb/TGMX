@@ -878,6 +878,15 @@ class ZxergramNativeHostActivity : Activity() {
         }
     }
 
+    private fun markConversationReadAsync(conversationId: String) {
+        worker.execute {
+            runCatching {
+                val token = sessions.validAccessToken() ?: return@execute
+                gateway.markConversationRead(token, conversationId)
+            }
+        }
+    }
+
     private fun refreshReadReceipts(
         conversationId: String,
         adapter: MessageAdapter,
@@ -1601,6 +1610,7 @@ worker.execute {
                                     val wasNearBottom = layout == null ||
                                         layout.findLastVisibleItemPosition() >= adapter.itemCount - 3
                                     adapter.upsertRealtime(parsed)
+                                    if (type == "message.new") markConversationReadAsync(conversationId)
                                     if (type == "message.new" && wasNearBottom) {
                                         list.scrollToPosition(adapter.itemCount - 1)
                                     }
