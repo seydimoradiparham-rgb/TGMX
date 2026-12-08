@@ -284,6 +284,7 @@ class ZxergramNativeHostActivity : Activity() {
         menu.addItem(6, "اعلان‌ها")
         menu.addItem(7, "رویدادها")
         menu.addItem(8, "کیف پول و پرمیوم")
+        menu.addItem(9, "بازارچه")
         bar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 when (id) {
@@ -306,6 +307,7 @@ class ZxergramNativeHostActivity : Activity() {
                     6 -> showNotifications()
                     7 -> showEvents()
                     8 -> showWallet()
+                    9 -> showMarketplace()
                 }
             }
         })
@@ -1690,6 +1692,94 @@ worker.execute {
         val visible = typingUsers.isNotEmpty()
         indicator.text = if (typingUsers.size > 1) "چند نفر در حال نوشتن…" else "در حال نوشتن…"
         indicator.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    private fun showMarketplace() {
+        val screenGeneration = ++auxiliaryScreenGeneration
+        root = baseRoot()
+        root.addView(telegramActionBar("بازارچه ZXERGRAM", ::showInbox), matchWrap(height = dp(56), bottom = 8))
+        root.addView(label("در حال دریافت شناسه‌ها و هدایا…", 14f, false, MUTED), matchWrap())
+        setContentView(root)
+        worker.execute {
+            runCatching {
+                walletGateway.marketplaceAssets(sessions.validAccessToken() ?: error("نشست معتبر نیست"))
+            }.onSuccess { assets ->
+                main.post {
+                    if (screenGeneration != auxiliaryScreenGeneration || isFinishing || isDestroyed) return@post
+                    root = baseRoot()
+                    root.addView(telegramActionBar("بازارچه ZXERGRAM", ::showInbox), matchWrap(height = dp(56), bottom = 8))
+                    val scroll = ScrollView(this).apply { isFillViewport = true }
+                    val content = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutDirection = View.LAYOUT_DIRECTION_RTL
+                    }
+                    scroll.addView(content)
+                    root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+                    content.addView(label("شناسه‌های ویژه، نام‌های کاربری و هدایا", 13f, false, MUTED), matchWrap(bottom = 10))
+                    if (assets.isEmpty()) {
+                        content.addView(label("در حال حاضر مورد قابل‌عرضه‌ای وجود ندارد.", 14f, false, MUTED), matchWrap())
+                    }
+                    assets.forEach { asset ->
+                        val card = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(14), dp(12), dp(14), dp(12))
+                            background = rounded(CARD, 14)
+                        }
+                        val type = when (asset.type) {
+                            "username" -> "نام کاربری"
+                            "vanity_number" -> "شناسه عددی ویژه"
+                            "gift" -> "هدیه"
+                            else -> "دارایی"
+                        }
+                        card.addView(label(type, 11f, true, BLUE), matchWrap(bottom = 3))
+                        card.addView(label(asset.title, 16f, true), matchWrap(bottom = 4))
+                        if (asset.code.isNotBlank()) card.addView(label(asset.code, 13f, false, MUTED), matchWrap(bottom = 4))
+                        if (asset.description.isNotBlank()) card.addView(label(asset.description, 12f, false, MUTED), matchWrap(bottom = 6))
+                        val amount = String.format(java.util.Locale.US, "%.2f", asset.priceMinor / 100.0)
+                        card.addView(label("$amount ${asset.currency}", 14f, true), matchWrap(bottom = 8))
+                        card.addView(action("ثبت درخواست و بررسی توسط مدیر") {
+                            android.app.AlertDialog.Builder(this)
+                                .setTitle("درخواست رزرو")
+                                .setMessage("برای «${asset.title}» درخواست ثبت شود؟ پرداخت در این مرحله انجام نمی‌شود و سفارش باید توسط مدیر بررسی شود.")
+                                .setNegativeButton("انصراف", null)
+                                .setPositiveButton("ثبت درخواست") { _, _ ->
+                                    worker.execute {
+                                        runCatching {
+                                            walletGateway.requestMarketplaceOrder(
+                                                sessions.validAccessToken() ?: error("نشست معتبر نیست"),
+                                                asset.id
+                                            )
+                                        }.onSuccess { order ->
+                                            main.post {
+                                                if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) {
+                                                    showMessage(
+                                                        "درخواست ثبت شد",
+                                                        "کد سفارش: ${order.id}\nوضعیت: ${order.status}\nمبلغ: ${String.format(java.util.Locale.US, "%.2f", order.amountMinor / 100.0)} ${order.currency}\nدر انتظار بررسی مدیر است؛ هنوز پرداخت یا واگذاری انجام نشده است."
+                                                    )
+                                                }
+                                            }
+                                        }.onFailure { error ->
+                                            main.post {
+                                                if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) {
+                                                    android.widget.Toast.makeText(this, error.message ?: "ثبت درخواست ناموفق بود", android.widget.Toast.LENGTH_LONG).show()
+                                                }
+                                            }
+                                        }
+                                    }
+                                }.show()
+                        }, matchWrap(height = 44))
+                        content.addView(card, matchWrap(bottom = 10))
+                    }
+                    setContentView(root)
+                }
+            }.onFailure { error ->
+                main.post {
+                    if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) {
+                        showMessage("خطا در بازارچه", error.message ?: "دریافت فهرست بازارچه ناموفق بود")
+                    }
+                }
+            }
+        }
     }
 
     private fun showWallet() {
