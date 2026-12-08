@@ -347,4 +347,4 @@ for fragment in [
         fail(f"Admin Stars package management UI missing: {fragment}")
 
 
-print(f"PASS: {len(contracts)} Android messaging HTTP contracts, JSON mappings, profile, notification and privileged store routes")
+print(f"PASS: {len(contracts)} Android messaging HTTP contracts, profile, notifications, privileged store, admin audit and device sessions")
