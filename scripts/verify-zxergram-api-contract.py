@@ -109,6 +109,20 @@ for label, fragment in pagination_contract:
     if fragment not in server and fragment not in gateway:
         fail(f"Stable message pagination missing: {label}")
 
+# Reject malformed history query values at the Fastify boundary instead of
+# letting NaN limits or malformed UUIDs reach PostgreSQL.
+history_route_start = server.find('"/v1/conversations/:id/messages"')
+history_route_end = server.find('app.post<{ Params: { id: string }; Body: { body: string; replyToMessageId?', history_route_start)
+history_route = server[history_route_start:history_route_end]
+for fragment in [
+    'querystring:',
+    'before: { type: "string", format: "date-time", maxLength: 40 }',
+    'beforeId: { type: "string", format: "uuid" }',
+    'limit: { type: "string", pattern: "^[0-9]{1,3}$" }',
+]:
+    if fragment not in history_route:
+        fail(f"Message history query validation missing: {fragment}")
+
 host = (ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/host/ZxergramNativeHostActivity.kt").read_text(encoding="utf-8")
 for label, fragment in [
     ("host timestamp cursor", "before = items.firstOrNull()?.createdAt"),
