@@ -130,6 +130,17 @@ def main() -> int:
             "adapter.removeRealtime(message.id)" in host,
             "Successful send, edit and delete actions must update the visible message adapter directly")
 
+    require("scheduleTyping(conversationId)" in host and
+            "stopTyping(conversationId)" in host and
+            "sendTypingStart(socket, conversationId)" in host and
+            "sendTypingStop(socket, conversationId)" in host,
+            "Native composer must send bounded typing start/stop events over the ZXERGRAM realtime socket")
+    require('type == "typing.start" || type == "typing.stop"' in host and
+            "updateTypingIndicator()" in host and
+            "در حال نوشتن" in host and
+            '["typing.start", "typing.stop"]' in api,
+            "Incoming typing events must display and clear the native typing indicator")
+
     require("inboxLoadGeneration" in host and
             "val loadGeneration = ++inboxLoadGeneration" in host and
             "loadGeneration != inboxLoadGeneration" in host and
