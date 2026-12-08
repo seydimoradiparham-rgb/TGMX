@@ -53,7 +53,7 @@ button{border:0;border-radius:11px;background:var(--teal);color:#06201d;font-wei
 <button id="createPremiumPlanBtn">ایجاد طرح Premium</button><div id="premiumPlanStatus" class="status"></div><div id="premiumPlanList"></div>
 </article>
 <article class="card wide"><h2>گزارش‌های کاربران</h2><p class="hint">گزارش‌های هرزنامه، مزاحمت، جعل هویت و کلاهبرداری را بررسی و تعیین‌تکلیف کن.</p><div class="row"><button id="loadReportsBtn" class="secondary">بارگذاری گزارش‌ها</button><span id="reportsStatus" class="status"></span></div><div id="reportsList"></div></article>
-<article class="card wide"><h2>گزارش فعالیت‌های مدیریتی</h2><p class="hint">آخرین تغییرات حساس مانند اعطای Stars، فعال‌سازی Premium و تغییرات مدیریتی.</p><div class="row"><button id="loadAuditBtn" class="secondary">به‌روزرسانی گزارش</button><span id="auditStatus" class="status"></span></div><div id="auditList"></div></article>
+<article class="card wide"><h2>گزارش فعالیت‌های مدیریتی</h2><p class="hint">آخرین تغییرات حساس مانند اعطای Stars، فعال‌سازی Premium و تغییرات مدیریتی.</p><div class="row"><button id="loadAuditBtn" class="secondary">به‌روزرسانی گزارش</button><button id="loadMoreAuditBtn" class="secondary" disabled>رویدادهای قدیمی‌تر</button><span id="auditStatus" class="status"></span></div><div id="auditList"></div></article>
 <article class="card"><h2>ساخت رویداد و یادآور</h2><p class="hint">رویداد در اپ نمایش داده می‌شود و برای کاربران اعلان داخل برنامه ثبت می‌شود.</p>
 <label>عنوان رویداد</label><input id="eventTitle" maxlength="100">
 <label>توضیحات</label><input id="eventBody" maxlength="2000">
@@ -223,9 +223,12 @@ async function loadUserReports(){try{
  $("reportsStatus").textContent=(d.reports||[]).length+" گزارش در انتظار";
 }catch(e){$("reportsStatus").textContent=e.message}}
 $("loadReportsBtn").onclick=loadUserReports;
-async function loadAuditEvents(){try{
- const d=await call("/v1/admin/audit-events?limit=50");
- $("auditList").replaceChildren();
+let auditCursor=null,auditLoading=false;
+async function loadAuditEvents(append=false){if(auditLoading)return;auditLoading=true;try{
+ const params=new URLSearchParams({limit:"50"});
+ if(append&&auditCursor){params.set("before",auditCursor.before);params.set("beforeId",auditCursor.id)}
+ const d=await call("/v1/admin/audit-events?"+params.toString());
+ if(!append)$("auditList").replaceChildren();
  for(const event of d.events||[]){
   const row=document.createElement("div");row.className="request";
   const info=document.createElement("div");
@@ -236,9 +239,12 @@ async function loadAuditEvents(){try{
   const detail=document.createElement("div");detail.className="tag";detail.textContent=JSON.stringify(event.details||{});
   info.append(title,meta,detail);row.append(info);$("auditList").append(row);
  }
- $("auditStatus").textContent=(d.events||[]).length+" رویداد اخیر";
-}catch(e){$("auditStatus").textContent=e.message}}
-$("loadAuditBtn").onclick=loadAuditEvents;
+ auditCursor=d.nextBefore&&d.nextBeforeId?{before:d.nextBefore,id:d.nextBeforeId}:null;
+ $("loadMoreAuditBtn").disabled=!auditCursor||(d.events||[]).length===0;
+ $("auditStatus").textContent=$("auditList").children.length+" رویداد بارگذاری‌شده";
+}catch(e){$("auditStatus").textContent=e.message}finally{auditLoading=false}}
+$("loadAuditBtn").onclick=()=>loadAuditEvents(false);
+$("loadMoreAuditBtn").onclick=()=>loadAuditEvents(true);
 async function loadPremiumPlans(){try{
  const d=await call("/v1/admin/premium/plans");
  $("premiumPlanList").replaceChildren();
