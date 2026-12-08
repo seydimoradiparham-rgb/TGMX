@@ -30,6 +30,10 @@ MANIFEST = ROOT / "apps/telegram-android-adapter/src/main/AndroidManifest.xml"
 MODULE_GRADLE = ROOT / "apps/telegram-android-adapter/build.gradle.kts"
 UPSTREAM_RLOTTIE = ROOT / "vendor/telegram-android/TMessagesProj/src/main/java/org/telegram/ui/Components/RLottieDrawable.java"
 UPSTREAM_RLOTTIE_VIEW = ROOT / "vendor/telegram-android/TMessagesProj/src/main/java/org/telegram/ui/Components/RLottieImageView.java"
+APP_MANIFEST = ROOT / "apps/zxergram-telegram-app/src/main/AndroidManifest.xml"
+APP_GRADLE = ROOT / "apps/zxergram-telegram-app/build.gradle"
+APP_APPLICATION = ROOT / "apps/zxergram-telegram-app/src/main/java/com/zxergram/app/ZxergramApplication.java"
+BUILD_WIRING = ROOT / "scripts/prepare-zxergram-telegram-build.py"
 
 
 def require(condition: bool, message: str) -> None:
@@ -57,6 +61,10 @@ def main() -> int:
         "adapter Gradle module": MODULE_GRADLE,
         "pinned Telegram RLottie drawable": UPSTREAM_RLOTTIE,
         "pinned Telegram RLottie image view": UPSTREAM_RLOTTIE_VIEW,
+        "ZXERGRAM launcher manifest": APP_MANIFEST,
+        "ZXERGRAM app Gradle module": APP_GRADLE,
+        "ZXERGRAM application class": APP_APPLICATION,
+        "Telegram Gradle wiring script": BUILD_WIRING,
     }
     missing = [f"{name}: {path}" for name, path in sources.items() if not path.is_file()]
     require(not missing, "Missing source files:\n" + "\n".join(missing))
@@ -79,6 +87,10 @@ def main() -> int:
     module_gradle = MODULE_GRADLE.read_text(encoding="utf-8")
     upstream_rlottie = UPSTREAM_RLOTTIE.read_text(encoding="utf-8")
     upstream_rlottie_view = UPSTREAM_RLOTTIE_VIEW.read_text(encoding="utf-8")
+    app_manifest = APP_MANIFEST.read_text(encoding="utf-8")
+    app_gradle = APP_GRADLE.read_text(encoding="utf-8")
+    app_application = APP_APPLICATION.read_text(encoding="utf-8")
+    build_wiring = BUILD_WIRING.read_text(encoding="utf-8")
 
     auth_routes = [
         "/v1/auth/verify-code",
@@ -314,6 +326,22 @@ def main() -> int:
         require(fragment in profile, f"Profile gateway contract missing: {fragment}")
     require("username_already_taken" in profile_api,
             "Profile API must return a conflict for a duplicate username")
+    require("implementation project(':zxergram-adapter')" in app_gradle and
+            "compileSdk 36" in app_gradle and
+            "minSdk 23" in app_gradle,
+            "ZXERGRAM launcher app must depend on the adapter and match the pinned Telegram SDK")
+    require('android:name="com.zxergram.adapter.host.ZxergramNativeHostActivity"' in app_manifest and
+            'android:name=".ZxergramApplication"' in app_manifest and
+            '<activity-alias tools:node="removeAll" />' in app_manifest and
+            'android:name="android.intent.action.MAIN"' in app_manifest and
+            'android:name="android.intent.category.LAUNCHER"' in app_manifest,
+            "ZXERGRAM APK must launch its own host and remove Telegram launcher aliases")
+    require("extends Application" in app_application and
+            "include ':zxergram-adapter'" in build_wiring and
+            "include ':zxergram-app'" in build_wiring and
+            "project(':zxergram-adapter').projectDir" in build_wiring and
+            "project(':zxergram-app').projectDir" in build_wiring,
+            "Pinned upstream Gradle build must include the ZXERGRAM app and adapter modules")
     require("org.telegram.ui.ActionBar.ActionBar" in host and "telegramActionBar(" in host,
             "Native host must reuse Telegram Android ActionBar")
     require('menu.addItem(1, "جست‌وجو")' in host and
