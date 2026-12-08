@@ -19,7 +19,6 @@ PLATFORM = ROOT / "apps/api/src/routes/platform.ts"
 WALLET = ROOT / "apps/api/src/routes/wallet.ts"
 WALLET_MIGRATION = ROOT / "apps/api/db/migrations/025_stars_store_catalog.sql"
 SESSION_GATEWAY = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/auth/ZxergramSessionManagementGateway.kt"
-SESSION_HOST = NATIVE_HOST
 MIGRATOR = ROOT / "apps/api/src/scripts/migrate.ts"
 WALLET_GATEWAY = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/wallet/ZxergramWalletGateway.kt"
 NATIVE_HOST = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/host/ZxergramNativeHostActivity.kt"
