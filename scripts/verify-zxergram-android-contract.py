@@ -86,8 +86,12 @@ def main() -> int:
             "Boolean(before) !== Boolean(beforeId)" in api,
             "Message history must use a validated composite timestamp/UUID cursor")
     require('append("&beforeId=")' in messaging and
-            'adapter.items.firstOrNull()?.id' in host,
-            "Android pagination must send the ID paired with the oldest message timestamp")
+            'var beforeId: String? = null' in host and
+            host.count('beforeId = items.firstOrNull()?.id') == 2 and
+            'val cursorId = adapter.beforeId ?: return' in host and
+            '                    cursorId' in host and
+            'adapter.items.firstOrNull()?.id' not in host,
+            "Android pagination must capture the timestamp/UUID cursor together before background I/O")
 
     gateway_routes = [
         "/v1/users/search",
