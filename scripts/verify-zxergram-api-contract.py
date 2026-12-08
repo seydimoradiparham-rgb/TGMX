@@ -330,6 +330,9 @@ for fragment in [
     "sid: next.rows[0]!.id",
     "s.id = $2 AND s.revoked_at IS NULL AND s.expires_at > now()",
     '(id = $2::uuid) AS "isCurrent"',
+    "const liveSocketsBySession = new Map<string, Set<LiveSocket>>()",
+    'socket.close(1008, "session_revoked")',
+    'socket.close(1008, "sessions_revoked")',
 ]:
     if fragment not in server:
         fail(f"Session-bound access-token contract missing: {fragment}")
