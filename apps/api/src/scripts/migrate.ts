@@ -32,7 +32,8 @@ const migrations = [
   { id: "022_emoji_packs", file: new URL("../../db/migrations/022_emoji_packs.sql", import.meta.url) },
   { id: "023_user_scoped_activation_codes", file: new URL("../../db/migrations/023_user_scoped_activation_codes.sql", import.meta.url) },
   { id: "024_privileged_store_actions", file: new URL("../../db/migrations/024_privileged_store_actions.sql", import.meta.url) },
-  { id: "025_stars_store_catalog", file: new URL("../../db/migrations/025_stars_store_catalog.sql", import.meta.url) }
+  { id: "025_stars_store_catalog", file: new URL("../../db/migrations/025_stars_store_catalog.sql", import.meta.url) },
+  { id: "026_user_safety_moderation", file: new URL("../../db/migrations/026_user_safety_moderation.sql", import.meta.url) }
 ];
 
 try {
