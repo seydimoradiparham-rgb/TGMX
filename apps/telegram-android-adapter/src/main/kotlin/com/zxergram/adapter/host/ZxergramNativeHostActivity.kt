@@ -577,6 +577,16 @@ class ZxergramNativeHostActivity : Activity() {
             notifyDataSetChanged()
         }
 
+        fun updateReadCounts(serverMessages: List<com.zxergram.adapter.messaging.ZxergramMessage>) {
+            val counts = serverMessages.associate { it.id to it.readByCount }
+            if (counts.isEmpty()) return
+            items = items.map { current ->
+                val count = counts[current.id] ?: return@map current
+                if (count == current.readByCount) current else current.copy(readByCount = count)
+            }
+            notifyDataSetChanged()
+        }
+
         override fun getItemCount(): Int = if (items.isEmpty()) 1 else items.size
 
         override fun isEnabled(holder: RecyclerView.ViewHolder): Boolean = items.isNotEmpty()
@@ -652,8 +662,9 @@ class ZxergramNativeHostActivity : Activity() {
                     }
                     addView(content, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
                     val footer = TextView(this@ZxergramNativeHostActivity).apply {
-                        text = Regex("T(\\d{2}:\\d{2})").find(message.createdAt)
+                        val time = Regex("T(\\d{2}:\\d{2})").find(message.createdAt)
                             ?.groupValues?.getOrNull(1).orEmpty()
+                        text = if (mine) "$time  ${if (message.readByCount > 0) "✓✓" else "✓"}" else time
                         textSize = 11f
                         setTextColor(0xFFB9C8D8.toInt())
                         gravity = Gravity.END
@@ -821,6 +832,32 @@ class ZxergramNativeHostActivity : Activity() {
                         error.message ?: "خطا در دریافت پیام‌ها",
                         android.widget.Toast.LENGTH_LONG
                     ).show()
+                }
+            }
+        }
+    }
+
+    private fun refreshReadReceipts(
+        conversationId: String,
+        adapter: MessageAdapter,
+        list: RecyclerListView
+    ) {
+        worker.execute {
+            runCatching {
+                gateway.messages(
+                    sessions.validAccessToken() ?: error("نشست معتبر نیست"),
+                    conversationId,
+                    null,
+                    50
+                )
+            }.onSuccess { page ->
+                main.post {
+                    if (activeConversationId != conversationId ||
+                        activeMessageAdapter !== adapter ||
+                        activeMessageList !== list ||
+                        isFinishing || isDestroyed
+                    ) return@post
+                    adapter.updateReadCounts(page.messages)
                 }
             }
         }
@@ -1468,7 +1505,13 @@ worker.execute {
                 }
             }
             "conversation.read" -> {
-                if (activeConversationId == null) showInbox()
+                if (conversationId != null && conversationId == activeConversationId) {
+                    val adapter = activeMessageAdapter
+                    val list = activeMessageList
+                    if (adapter != null && list != null) refreshReadReceipts(conversationId, adapter, list)
+                } else if (activeConversationId == null) {
+                    showInbox()
+                }
             }
         }
     }
