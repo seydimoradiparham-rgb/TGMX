@@ -110,18 +110,18 @@ class ZxergramMediaGateway(
         conversationId: String,
         file: java.io.File,
         filename: String,
-        contentType: String
+        mimeType: String
     ): ZxergramAttachment {
         val safeName = filename.replace(Regex("[\\\\/\\u0000-\\u001f]"), "_").take(180).ifBlank { "voice.m4a" }
         val size = file.length()
         require(file.isFile && size in 1..(25L * 1024 * 1024)) { "Recorded audio is missing or exceeds 25 MB" }
-        require(contentType in setOf("audio/mp4", "audio/mpeg", "audio/ogg", "audio/webm", "audio/wav")) {
+        require(mimeType in setOf("audio/mp4", "audio/mpeg", "audio/ogg", "audio/webm", "audio/wav")) {
             "Unsupported audio format"
         }
         val intent = apiRequest(
             "POST", "/v1/media/upload-intents", accessToken,
             JSONObject().put("conversationId", conversationId).put("filename", safeName)
-                .put("contentType", contentType).put("sizeBytes", size)
+                .put("contentType", mimeType).put("sizeBytes", size)
         )
         val mediaId = intent.optString("mediaId")
         val uploadUrl = intent.optString("uploadUrl")
@@ -129,7 +129,7 @@ class ZxergramMediaGateway(
             throw IOException("ZXERGRAM API returned an invalid private upload intent")
         }
         val body = object : RequestBody() {
-            override fun contentType(): MediaType = contentType.toMediaType()
+            override fun contentType(): MediaType = mimeType.toMediaType()
             override fun contentLength(): Long = size
             override fun writeTo(sink: BufferedSink) {
                 file.inputStream().source().use { source ->
@@ -145,7 +145,7 @@ class ZxergramMediaGateway(
             if (!response.isSuccessful) throw IOException("Private audio upload failed (HTTP ${response.code})")
         }
         apiRequest("POST", "/v1/media/$mediaId/complete", accessToken, JSONObject())
-        return ZxergramAttachment(mediaId, safeName, contentType, size)
+        return ZxergramAttachment(mediaId, safeName, mimeType, size)
     }
 
     fun attachToMessage(
