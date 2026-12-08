@@ -65,7 +65,6 @@ def main() -> int:
     messaging = MESSAGING.read_text(encoding="utf-8")
     realtime = REALTIME.read_text(encoding="utf-8")
     profile = PROFILE.read_text(encoding="utf-8")
-    profile_api = PROFILE_API.read_text(encoding="utf-8")
     notifications = NOTIFICATIONS.read_text(encoding="utf-8")
     events = EVENTS.read_text(encoding="utf-8")
     stickers = STICKERS.read_text(encoding="utf-8")
