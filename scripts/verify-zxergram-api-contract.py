@@ -310,6 +310,23 @@ for fragment in [
 ]:
     if fragment not in session_gateway:
         fail(f"Session management Android gateway missing: {fragment}")
+
+# Access JWTs are bound to a concrete refresh-session row. Revoking a device
+# therefore invalidates its access token immediately, not only at next refresh.
+for fragment in [
+    "type JwtUser = { sub: string; role: Role; sid: string }",
+    "sid: session.rows[0]!.id",
+    "sid: next.rows[0]!.id",
+    "s.id = $2 AND s.revoked_at IS NULL AND s.expires_at > now()",
+    '(id = $2::uuid) AS "isCurrent"',
+]:
+    if fragment not in server:
+        fail(f"Session-bound access-token contract missing: {fragment}")
+for fragment in ['isCurrent = row.optBoolean("isCurrent")', "val isCurrent: Boolean"]:
+    if fragment not in session_gateway:
+        fail(f"Current-device session metadata missing: {fragment}")
+if 'if (device.isCurrent) logout() else showSessions()' not in native_host:
+    fail("Revoking the current device must complete local logout")
 for fragment in [
     "ZxergramSessionManagementGateway",
     'action("مدیریت نشست‌های فعال")',
