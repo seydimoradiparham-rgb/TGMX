@@ -18,6 +18,7 @@ DIALOG_ROW = ADAPTER / "host/ZxergramDialogRow.kt"
 AUTH = ADAPTER / "auth/ZxergramAuthGateway.kt"
 MESSAGING = ADAPTER / "messaging/ZxergramMessagingGateway.kt"
 REALTIME = ADAPTER / "messaging/ZxergramRealtimeGateway.kt"
+PROFILE = ADAPTER / "profile/ZxergramProfileGateway.kt"
 STICKERS = ADAPTER / "messaging/ZxergramStickerGateway.kt"
 MEDIA = ADAPTER / "messaging/ZxergramMediaGateway.kt"
 MANIFEST = ROOT / "apps/telegram-android-adapter/src/main/AndroidManifest.xml"
@@ -39,6 +40,7 @@ def main() -> int:
         "auth gateway": AUTH,
         "messaging gateway": MESSAGING,
         "realtime gateway": REALTIME,
+        "profile gateway": PROFILE,
         "sticker gateway": STICKERS,
         "private media gateway": MEDIA,
         "adapter manifest": MANIFEST,
@@ -55,6 +57,7 @@ def main() -> int:
     auth = AUTH.read_text(encoding="utf-8")
     messaging = MESSAGING.read_text(encoding="utf-8")
     realtime = REALTIME.read_text(encoding="utf-8")
+    profile = PROFILE.read_text(encoding="utf-8")
     stickers = STICKERS.read_text(encoding="utf-8")
     media = MEDIA.read_text(encoding="utf-8")
     manifest = MANIFEST.read_text(encoding="utf-8")
@@ -184,6 +187,11 @@ def main() -> int:
             "Configured ZXERGRAM API base URL must persist across launches")
     require("initializeGateways(candidate)" in host and "EXTRA_API_BASE_URL, serverBaseUrl" in host,
             "Login and messaging gateways must use the configured ZXERGRAM API URL")
+    require('menu.addItem(5, "حساب کاربری")' in host and "showProfile()" in host and
+            "profileGateway.get(" in host and "profileGateway.update(" in host,
+            "Native inbox must expose a working ZXERGRAM account profile screen")
+    for fragment in ('"/v1/me/profile"', '"displayName"', '"username"', "username_already_taken"):
+        require(fragment in profile, f"Profile gateway contract missing: {fragment}")
     require("org.telegram.ui.ActionBar.ActionBar" in host and "telegramActionBar(" in host,
             "Native host must reuse Telegram Android ActionBar")
     require('menu.addItem(1, "جست‌وجو")' in host and
