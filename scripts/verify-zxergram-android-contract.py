@@ -157,7 +157,7 @@ def main() -> int:
             "Native inbox/chat must use Telegram's native RecyclerListView infrastructure")
     require("org.telegram.ui.Components.EditTextBoldCursor" in host and
             "EditTextBoldCursor(this)" in host,
-            "Native chat composer must use Telegram's cursor-aware input widget")
+            "Native chat must pass the stable cursor to the ZXERGRAM gateway")
     require("private inner class ConversationAdapter" in host and
             "private inner class MessageAdapter" in host,
             "Inbox and message history must bind ZXERGRAM models through native list adapters")
