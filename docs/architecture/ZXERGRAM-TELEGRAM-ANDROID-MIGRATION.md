@@ -231,3 +231,12 @@ These additions have source-level contract checks. They have not yet passed a co
 ## Native event center and personal reminders
 
 The native host now includes an events screen backed by the existing ZXERGRAM platform event API. Signed-in users can review upcoming events and set or remove a personal reminder for an event. Reminder changes are scoped to the authenticated account and use the server's event start time by default. This is wired to the existing event/reminder endpoints; delivery still depends on the reminder-dispatch worker being deployed and scheduled in the production environment.
+
+
+## Pinned messages and navigation race protection
+
+The native conversation screen now loads the conversation's pinned message, displays a compact pinned-message banner, and offers pin/unpin actions from a message's long-press menu. Pin and unpin realtime events refresh the banner for open conversations.
+
+A follow-up contract review also found and removed a duplicate Fastify registration for the message-forward endpoint. The remaining endpoint is the destination-scoped implementation: the caller must be a member of both the source and destination conversations, and destination channel posting permission is checked before insertion. The Android gateway now matches that exact request shape. A static contract guard requires the forward endpoint to be registered exactly once.
+
+Profile, event and notification screens now carry a navigation generation token. An API response that returns after the user has navigated elsewhere is ignored instead of replacing the newer screen.
