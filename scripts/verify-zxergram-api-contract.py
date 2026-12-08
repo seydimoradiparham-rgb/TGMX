@@ -272,6 +272,17 @@ for fragment in [
 ]:
     if fragment not in wallet:
         fail(f"Privileged store authorization/idempotency missing: {fragment}")
+
+for fragment in [
+    "stars.package_created",
+    "stars.package_updated",
+    "premium.plan_created",
+    "premium.plan_updated",
+    "BEGIN",
+    "COMMIT",
+]:
+    if fragment not in wallet:
+        fail(f"Admin catalog audit/transaction contract missing: {fragment}")
 for migration_id in ["024_privileged_store_actions", "025_stars_store_catalog"]:
     if migration_id not in migrator:
         fail(f"Database migration is not registered: {migration_id}")
