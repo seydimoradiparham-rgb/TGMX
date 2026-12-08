@@ -65,6 +65,74 @@ export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { poo
     return reply.code(201).send({ plan: result.rows[0] });
   });
 
+  app.get("/v1/admin/stars/packages", { preHandler: authenticate }, async (request, reply) => {
+    const actor = await pool.query<{ role: string; status: string }>(
+      "SELECT role, status FROM users WHERE id = $1", [request.user.sub]
+    );
+    if (!actor.rowCount || actor.rows[0]!.status !== "active" || !["owner", "admin"].includes(actor.rows[0]!.role)) {
+      return reply.code(403).send({ error: "forbidden" });
+    }
+    const result = await pool.query(
+      "SELECT id, code, title, amount, price_minor, currency, is_active FROM stars_packages ORDER BY amount ASC"
+    );
+    return { packages: result.rows };
+  });
+
+  app.patch<{ Params: { id: string }; Body: { title?: string; amount?: number; priceMinor?: number; isActive?: boolean } }>("/v1/admin/stars/packages/:id", {
+    preHandler: authenticate,
+    schema: { params: { type: "object", required: ["id"], properties: { id: { type: "string", format: "uuid" } } },
+      body: { type: "object", additionalProperties: false, minProperties: 1, properties: {
+        title: { type: "string", minLength: 1, maxLength: 80 },
+        amount: { type: "integer", minimum: 1, maximum: 1000000000 },
+        priceMinor: { type: "integer", minimum: 0, maximum: 1000000000 },
+        isActive: { type: "boolean" }
+      } } }
+  }, async (request, reply) => {
+    const actor = await pool.query<{ role: string; status: string }>("SELECT role, status FROM users WHERE id = $1", [request.user.sub]);
+    if (!actor.rowCount || actor.rows[0]!.status !== "active" || !["owner", "admin"].includes(actor.rows[0]!.role)) return reply.code(403).send({ error: "forbidden" });
+    const result = await pool.query(
+      `UPDATE stars_packages SET title = COALESCE($2, title), amount = COALESCE($3, amount),
+       price_minor = COALESCE($4, price_minor), is_active = COALESCE($5, is_active), updated_at = now()
+       WHERE id = $1 RETURNING id, code, title, amount, price_minor, currency, is_active`,
+      [request.params.id, request.body.title?.trim() ?? null, request.body.amount ?? null, request.body.priceMinor ?? null, request.body.isActive ?? null]
+    );
+    if (!result.rowCount) return reply.code(404).send({ error: "stars_package_not_found" });
+    return { package: result.rows[0] };
+  });
+
+  app.get("/v1/admin/premium/plans", { preHandler: authenticate }, async (request, reply) => {
+    const actor = await pool.query<{ role: string; status: string }>("SELECT role, status FROM users WHERE id = $1", [request.user.sub]);
+    if (!actor.rowCount || actor.rows[0]!.status !== "active" || !["owner", "admin"].includes(actor.rows[0]!.role)) return reply.code(403).send({ error: "forbidden" });
+    const result = await pool.query("SELECT id, code, title, description, price_minor, currency, duration_days, features, is_active FROM premium_plans ORDER BY price_minor");
+    return { plans: result.rows };
+  });
+
+  app.patch<{ Params: { id: string }; Body: { title?: string; description?: string; priceMinor?: number; durationDays?: number; features?: string[]; isActive?: boolean } }>("/v1/admin/premium/plans/:id", {
+    preHandler: authenticate,
+    schema: { params: { type: "object", required: ["id"], properties: { id: { type: "string", format: "uuid" } } },
+      body: { type: "object", additionalProperties: false, minProperties: 1, properties: {
+        title: { type: "string", minLength: 1, maxLength: 80 },
+        description: { type: "string", maxLength: 1000 },
+        priceMinor: { type: "integer", minimum: 0, maximum: 1000000000 },
+        durationDays: { type: "integer", minimum: 1, maximum: 3650 },
+        features: { type: "array", maxItems: 30, items: { type: "string", maxLength: 160 } },
+        isActive: { type: "boolean" }
+      } } }
+  }, async (request, reply) => {
+    const actor = await pool.query<{ role: string; status: string }>("SELECT role, status FROM users WHERE id = $1", [request.user.sub]);
+    if (!actor.rowCount || actor.rows[0]!.status !== "active" || !["owner", "admin"].includes(actor.rows[0]!.role)) return reply.code(403).send({ error: "forbidden" });
+    const result = await pool.query(
+      `UPDATE premium_plans SET title = COALESCE($2, title), description = COALESCE($3, description),
+       price_minor = COALESCE($4, price_minor), duration_days = COALESCE($5, duration_days),
+       features = COALESCE($6::jsonb, features), is_active = COALESCE($7, is_active)
+       WHERE id = $1 RETURNING id, code, title, description, price_minor, currency, duration_days, features, is_active`,
+      [request.params.id, request.body.title?.trim() ?? null, request.body.description ?? null, request.body.priceMinor ?? null,
+       request.body.durationDays ?? null, request.body.features ? JSON.stringify(request.body.features) : null, request.body.isActive ?? null]
+    );
+    if (!result.rowCount) return reply.code(404).send({ error: "premium_plan_not_found" });
+    return { plan: result.rows[0] };
+  });
+
   app.post<{ Body: { packageId: string; idempotencyKey: string } }>("/v1/me/stars/purchase", {
     preHandler: authenticate,
     config: { rateLimit: { max: 20, timeWindow: "1 hour" } },
