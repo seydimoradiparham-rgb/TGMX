@@ -21,6 +21,7 @@ MESSAGING = ADAPTER / "messaging/ZxergramMessagingGateway.kt"
 REALTIME = ADAPTER / "messaging/ZxergramRealtimeGateway.kt"
 PROFILE = ADAPTER / "profile/ZxergramProfileGateway.kt"
 NOTIFICATIONS = ADAPTER / "notifications/ZxergramNotificationGateway.kt"
+EVENTS = ADAPTER / "events/ZxergramEventGateway.kt"
 STICKERS = ADAPTER / "messaging/ZxergramStickerGateway.kt"
 MEDIA = ADAPTER / "messaging/ZxergramMediaGateway.kt"
 MANIFEST = ROOT / "apps/telegram-android-adapter/src/main/AndroidManifest.xml"
@@ -45,6 +46,7 @@ def main() -> int:
         "realtime gateway": REALTIME,
         "profile gateway": PROFILE,
         "notification gateway": NOTIFICATIONS,
+        "events gateway": EVENTS,
         "sticker gateway": STICKERS,
         "private media gateway": MEDIA,
         "adapter manifest": MANIFEST,
@@ -64,6 +66,7 @@ def main() -> int:
     realtime = REALTIME.read_text(encoding="utf-8")
     profile = PROFILE.read_text(encoding="utf-8")
     notifications = NOTIFICATIONS.read_text(encoding="utf-8")
+    events = EVENTS.read_text(encoding="utf-8")
     stickers = STICKERS.read_text(encoding="utf-8")
     media = MEDIA.read_text(encoding="utf-8")
     manifest = MANIFEST.read_text(encoding="utf-8")
@@ -206,6 +209,15 @@ def main() -> int:
     require('"/v1/me/notifications?limit=' in notifications and
             '"/v1/me/notifications/$notificationId/read"' in notifications,
             "Notification gateway routes must match the ZXERGRAM notification API")
+    require('menu.addItem(7, "رویدادها")' in host and
+            "showEvents()" in host and
+            "eventGateway.list(" in host and
+            "eventGateway.setReminder(" in host and
+            "eventGateway.removeReminder(" in host,
+            "Native host must display upcoming events and manage per-user reminders")
+    require('"/v1/events"' in events and
+            '"/v1/events/$eventId/reminder"' in events,
+            "Events gateway must call ZXERGRAM event and reminder APIs")
     require("fun forwardMessage(" in messaging and
             '"/v1/conversations/$destinationConversationId/forward"' in messaging and
             'menu.menu.add(0, 5, 2, "فوروارد")' in host and
