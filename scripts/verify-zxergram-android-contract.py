@@ -145,6 +145,11 @@ def main() -> int:
             "main.removeCallbacks(typingStopRunnable)" in host,
             "Typing and realtime callbacks must share one correctly merged Activity lifecycle cleanup")
 
+    require("refreshReadReceipts(conversationId, adapter, list)" in host and
+            "adapter.updateReadCounts(page.messages)" in host and
+            "message.readByCount > 0" in host,
+            "Conversation read events must refresh message receipt counts and render outgoing delivery ticks")
+
     require("inboxLoadGeneration" in host and
             "val loadGeneration = ++inboxLoadGeneration" in host and
             "loadGeneration != inboxLoadGeneration" in host and
