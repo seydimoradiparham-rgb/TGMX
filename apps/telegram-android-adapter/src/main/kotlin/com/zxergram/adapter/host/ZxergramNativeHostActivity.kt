@@ -1813,16 +1813,24 @@ worker.execute {
                     starsCard.addView(label(wallet.starBalance(), 26f, true, Color.WHITE), matchWrap(bottom = 4))
                     starsCard.addView(label("واحد اختصاصی: ZXERGRAM STARS", 11f, false, MUTED), matchWrap(bottom = 8))
                     val canPurchase = wallet.canPurchase()
-                    listOf(100L to 99L, 500L to 499L, 1000L to 899L, 5000L to 3999L).forEach { (amount, priceCents) ->
-                        val priceLabel = "$" + (priceCents / 100) + "." + (priceCents % 100).toString().padStart(2, '0') + " USD"
+                    val packageArray = wallet.starPackages.optJSONArray("packages")
+                    if (packageArray == null || packageArray.length() == 0) {
+                        starsCard.addView(label("بسته‌ای برای استارز تعریف نشده است.", 12f, false, MUTED), matchWrap(bottom = 6))
+                    } else for (index in 0 until packageArray.length()) {
+                        val pack = packageArray.optJSONObject(index) ?: continue
+                        val packageId = pack.optString("id")
+                        val amount = pack.optLong("amount")
+                        val priceMinor = pack.optLong("price_minor")
+                        val currency = pack.optString("currency", "USD")
+                        val priceLabel = if (currency == "USD") "$" + (priceMinor / 100) + "." + (priceMinor % 100).toString().padStart(2, '0') + " USD" else "$priceMinor $currency"
                         starsCard.addView(action(
                             if (canPurchase) "$amount ⭐ · $priceLabel · دریافت فوری" else "$amount ⭐ · $priceLabel · خرید غیرفعال"
                         ) {
-                            if (!canPurchase) return@action
+                            if (!canPurchase || packageId.isBlank()) return@action
                             worker.execute {
                                 runCatching {
                                     val token = sessions.validAccessToken() ?: error("نشست معتبر نیست")
-                                    walletGateway.purchaseStars(token, amount, java.util.UUID.randomUUID().toString())
+                                    walletGateway.purchaseStars(token, packageId, java.util.UUID.randomUUID().toString())
                                 }.onSuccess {
                                     main.post {
                                         if (screenGeneration != auxiliaryScreenGeneration || isFinishing || isDestroyed) return@post
