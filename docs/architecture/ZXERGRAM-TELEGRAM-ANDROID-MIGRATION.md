@@ -292,3 +292,12 @@ The wallet and marketplace are read/request surfaces only. No live payment gatew
 - Static API contract checks now assert session-bound JWTs, current-device metadata, realtime socket closure and atomic catalog audit events.
 
 These are committed source changes. The latest GitHub Actions runner issue still prevents compile/runtime verification; no passing build or release APK is claimed.
+
+
+## Direct-chat block enforcement hardening (2026-12-08)
+
+- Blocking a user now applies consistently to direct-message edits and new reactions as well as message sends, forwards, sticker sends, and typing events.
+- Direct-call block state is rechecked when accepting a call and before relaying every WebRTC signaling message, so a call cannot continue negotiating after either participant blocks the other.
+- Call accept/close/signaling routes now validate call IDs as UUIDs instead of allowing malformed IDs to reach SQL casts.
+- The API contract verifier asserts the additional message/reaction and call-lifecycle guards.
+- This remains signaling-level call protection; actual audio/video media transport still requires a deployed STUN/TURN/WebRTC client and was not validated by these changes.
