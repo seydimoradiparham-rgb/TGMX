@@ -13,6 +13,7 @@ import okio.BufferedSink
 import okio.source
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -170,7 +171,23 @@ class ZxergramStickerGateway(
             val body = response.body ?: throw IOException("Sticker download returned no body")
             val declaredLength = body.contentLength()
             if (declaredLength > maxStickerBytes) throw IOException("Sticker exceeds the 5 MB limit")
-            val bytes = body.bytes()
+            // Do not trust Content-Length: stream into a bounded buffer so a
+            // malformed or chunked object cannot exhaust app memory.
+            val output = ByteArrayOutputStream(minOf(maxStickerBytes.toInt(), 64 * 1024))
+            val buffer = ByteArray(8 * 1024)
+            var total = 0
+            body.byteStream().use { input ->
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    if (total > maxStickerBytes.toInt()) {
+                        throw IOException("Sticker exceeds the 5 MB limit")
+                    }
+                    output.write(buffer, 0, count)
+                }
+            }
+            val bytes = output.toByteArray()
             if (bytes.size !in 18..maxStickerBytes.toInt() ||
                 bytes[0] != 0x1f.toByte() || bytes[1] != 0x8b.toByte()
             ) {
