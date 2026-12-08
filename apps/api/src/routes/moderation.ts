@@ -88,7 +88,7 @@ export const moderationRoutes: FastifyPluginAsync<Options> = async (app, { pool,
   });
 
   app.patch<{ Params: { id: string }; Body: { status: "reviewed" | "actioned" | "dismissed" } }>("/v1/admin/user-reports/:id", {
-    preHandler: [authenticate, requireAdmin],
+    preHandler: requireAdmin,
     schema: {
       params: { type: "object", required: ["id"], properties: { id: { type: "string", format: "uuid" } } },
       body: { type: "object", additionalProperties: false, required: ["status"], properties: {
