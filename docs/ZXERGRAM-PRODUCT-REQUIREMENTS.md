@@ -161,3 +161,28 @@ Do not call the project complete or distribute an APK as a working independent m
 - The host supports cursor pagination with scroll restoration, in-place realtime refresh, reply, reactions, editing, deletion, and private image/video/audio attachment upload/download through short-lived HTTPS object-storage URLs and Android DownloadManager.
 - Attachment inline previews/playback, retry/progress, Telegram `ChatMessageCell`-level visual parity, full `ChatActivity` navigation/gestures/animations, and actual Telegram controller replacement remain incomplete.
 - Static contract checks are source-level checks only. Android compilation and device/runtime behavior remain unverified while the current GitHub Actions runs terminate without a runner or step logs.
+
+
+## 13. Owner/admin-only Stars and Premium purchase surface (clarified 2026-12-08)
+
+The Stars and Premium purchase UI must reproduce the familiar Telegram-style store entry points and price presentation, including USD-denominated package labels where configured. This is a presentation/catalog experience only for ordinary members: **ordinary users must never be able to complete a Stars top-up or activate Premium by tapping those purchase controls.** Do not connect this UI to a real payment processor, card checkout, app-store billing, or cash collection.
+
+For accounts whose server-verified role is `owner` or `admin`:
+- The same Stars purchase cards/buttons are enabled.
+- Selecting a Stars package immediately grants the configured Stars amount to the signed-in privileged account inside the ZXERGRAM ledger; no external payment is initiated.
+- Selecting a Premium plan immediately grants/activates that plan for the signed-in privileged account; no external payment is initiated.
+- The UI must refresh the balance/entitlement immediately and show a success/failure result.
+
+For accounts whose role is `user`:
+- Show the same store-style catalog, package quantities, and configured USD prices, and show the insufficient-Stars purchase entry point where appropriate.
+- Purchase actions are disabled or return a clear unavailable-for-members response; no Stars balance change, Premium entitlement, pending payment, or marketplace order may be created by that action.
+
+Security and accounting:
+- The API, not the Android UI, is authoritative for role checks. A user-role account must receive 403 from every privileged instant-grant route, including manually constructed requests.
+- Only `owner` and `admin` can invoke self-service instant grant routes. Existing owner-only operations that adjust another user's balance or privileged settings remain owner-only.
+- Stars grants must use an atomic transaction, immutable ledger entry, audit event, and idempotency key to prevent double grants on retries.
+- Premium activation must validate an active configured plan, use a transaction and audit event, and be idempotent; repeated taps must not create duplicate active subscriptions or extend entitlements unintentionally.
+- USD values are display labels/catalog metadata only, not payment amounts collected from users. No payment gateway or real purchase is part of this design.
+- The owner/admin privilege must come from the authenticated server-side account role, never a client-supplied role flag.
+
+Implementation status: the current wallet gateway is read-only and the existing owner Stars adjustment endpoint is for administrative adjustment, not the requested purchase-button flow. The UI/API instant-grant actions and member-side disabled behavior are still to be implemented and tested; do not mark this requirement complete until both UI and API enforcement exist.
