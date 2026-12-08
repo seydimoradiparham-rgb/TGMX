@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
-import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -87,10 +86,6 @@ internal class ZxergramDialogRow(
             topMargin = dp(4)
         })
         addView(texts, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-
-        addView(View(context).apply {
-            setBackgroundColor(0x1FFFFFFF)
-        }, LayoutParams(LayoutParams.MATCH_PARENT, dp(1)))
     }
 
     private fun clockText(value: String): String {
