@@ -44,6 +44,14 @@ button{border:0;border-radius:11px;background:var(--teal);color:#06201d;font-wei
 <label>قیمت نمایشی (سنت USD)</label><input id="starsPackagePrice" type="number" min="0" max="1000000000" step="1" placeholder="مثلاً 299">
 <button id="createStarsPackageBtn">ایجاد بسته</button><div id="starsPackageStatus" class="status"></div><div id="starsPackageList"></div>
 </article>
+<article class="card"><h2>مدیریت طرح‌های Premium</h2><p class="hint">طرح و قیمت نمایشی دلاری تعریف کن. فعال‌سازی واقعی بدون پرداخت خارجی فقط برای مالک و ادمین ممکن است.</p>
+<label>کد یکتا</label><input id="premiumPlanCode" maxlength="48" placeholder="premium_monthly">
+<label>عنوان طرح</label><input id="premiumPlanTitle" maxlength="80" placeholder="Premium ماهانه">
+<label>مدت اعتبار (روز)</label><input id="premiumPlanDays" type="number" min="1" max="3650" step="1">
+<label>قیمت نمایشی (سنت USD)</label><input id="premiumPlanPrice" type="number" min="0" max="1000000000" step="1">
+<label>ویژگی‌ها (هر خط یک ویژگی)</label><input id="premiumPlanFeatures" maxlength="2000" placeholder="نشان Premium">
+<button id="createPremiumPlanBtn">ایجاد طرح Premium</button><div id="premiumPlanStatus" class="status"></div>
+</article>
 <article class="card"><h2>ساخت رویداد و یادآور</h2><p class="hint">رویداد در اپ نمایش داده می‌شود و برای کاربران اعلان داخل برنامه ثبت می‌شود.</p>
 <label>عنوان رویداد</label><input id="eventTitle" maxlength="100">
 <label>توضیحات</label><input id="eventBody" maxlength="2000">
@@ -182,6 +190,13 @@ async function loadStarsPackages(){try{
   row.append(label);$("starsPackageList").append(row);
  }
 }catch(e){$("starsPackageStatus").textContent=e.message}}
+$("createPremiumPlanBtn").onclick=async()=>{try{
+ const payload={code:$("premiumPlanCode").value.trim(),title:$("premiumPlanTitle").value.trim(),durationDays:Number($("premiumPlanDays").value),priceMinor:Number($("premiumPlanPrice").value),features:$("premiumPlanFeatures").value.split("\n").map(x=>x.trim()).filter(Boolean)};
+ if(!payload.code||!payload.title||!Number.isSafeInteger(payload.durationDays)||payload.durationDays<1||!Number.isSafeInteger(payload.priceMinor)||payload.priceMinor<0)throw new Error("اطلاعات طرح را کامل و معتبر وارد کن.");
+ await call("/v1/admin/premium/plans",{method:"POST",body:JSON.stringify(payload)});
+ $("premiumPlanStatus").textContent="طرح Premium ایجاد شد.";
+ $("premiumPlanCode").value="";$("premiumPlanTitle").value="";$("premiumPlanDays").value="";$("premiumPlanPrice").value="";$("premiumPlanFeatures").value="";
+}catch(e){$("premiumPlanStatus").textContent=e.message}};
 $("createEventBtn").onclick=async()=>{try{await call("/v1/admin/events",{method:"POST",body:JSON.stringify({title:$("eventTitle").value.trim(),body:$("eventBody").value.trim(),startsAt:$("eventStarts").value.trim()})});$("eventStatus").textContent="رویداد منتشر شد."}catch(e){$("eventStatus").textContent=e.message}};
 $("officialBtn").onclick=async()=>{if(!ownerOnly()){ $("officialStatus").textContent="فقط مالک مجاز است.";return}try{await call("/v1/owner/channels/"+$("officialChannelId").value.trim()+"/official",{method:"POST",body:"{}"});$("officialStatus").textContent="کانال رسمی تنظیم شد."}catch(e){$("officialStatus").textContent=e.message}};
 $("assignUsernameBtn").onclick=async()=>{if(!ownerOnly()){ $("usernameStatus").textContent="فقط مالک مجاز است.";return}try{await call("/v1/owner/usernames/assign",{method:"POST",body:JSON.stringify({username:$("reservedUsername").value.trim(),userId:$("reservedUserId").value.trim()})});$("usernameStatus").textContent="شناسه اختصاص داده شد."}catch(e){$("usernameStatus").textContent=e.message}};
