@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 API = ROOT / "apps/api/src/server.ts"
 PROFILE_API = ROOT / "apps/api/src/routes/profile.ts"
 PLATFORM_API = ROOT / "apps/api/src/routes/platform.ts"
+MEDIA_API = ROOT / "apps/api/src/routes/media.ts"
 ADAPTER = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter"
 HOST = ADAPTER / "host/ZxergramNativeHostActivity.kt"
 DIALOG_ROW = ADAPTER / "host/ZxergramDialogRow.kt"
@@ -46,6 +47,7 @@ def main() -> int:
         "Fastify API": API,
         "profile API": PROFILE_API,
         "platform API": PLATFORM_API,
+        "private media API": MEDIA_API,
         "native host": HOST,
         "ZXERGRAM dialog row": DIALOG_ROW,
         "auth gateway": AUTH,
@@ -72,6 +74,7 @@ def main() -> int:
     api = API.read_text(encoding="utf-8")
     profile_api = PROFILE_API.read_text(encoding="utf-8")
     platform_api = PLATFORM_API.read_text(encoding="utf-8")
+    media_api = MEDIA_API.read_text(encoding="utf-8")
     host = HOST.read_text(encoding="utf-8")
     dialog_row = DIALOG_ROW.read_text(encoding="utf-8")
     auth = AUTH.read_text(encoding="utf-8")
@@ -411,7 +414,7 @@ def main() -> int:
     for route in media_routes:
         require(route in media, f"Private media gateway route missing: {route}")
     for route in api_media_routes:
-        require(route in api, f"Private media API route missing: {route}")
+        require(route in media_api, f"Private media API route missing: {route}")
     require("ZxergramMediaGateway" in host and "Intent.ACTION_OPEN_DOCUMENT" in host and
             "uploadSelectedAttachment(" in host,
             "Native chat must expose a document picker for private attachments")
