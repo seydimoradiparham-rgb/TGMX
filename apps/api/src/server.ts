@@ -294,6 +294,37 @@ app.post<{ Body: { refreshToken: string } }>("/v1/auth/logout", {
   return { loggedOut: true };
 });
 
+app.get("/v1/me/sessions", { preHandler: authenticate }, async (request) => {
+  const result = await pool.query(
+    `SELECT id, created_at AS "createdAt", expires_at AS "expiresAt",
+            revoked_at AS "revokedAt", user_agent AS "userAgent", host(ip_address) AS "ipAddress"
+     FROM refresh_sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
+     ORDER BY created_at DESC LIMIT 50`,
+    [request.user.sub]
+  );
+  return { sessions: result.rows };
+});
+
+app.delete<{ Params: { id: string } }>("/v1/me/sessions/:id", {
+  preHandler: authenticate,
+  schema: { params: { type: "object", required: ["id"], properties: { id: { type: "string", format: "uuid" } } } }
+}, async (request, reply) => {
+  const result = await pool.query(
+    "UPDATE refresh_sessions SET revoked_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id",
+    [request.params.id, request.user.sub]
+  );
+  if (!result.rowCount) return reply.code(404).send({ error: "session_not_found" });
+  return { revoked: true, sessionId: request.params.id };
+});
+
+app.post("/v1/me/sessions/revoke-all", { preHandler: authenticate }, async (request) => {
+  const result = await pool.query(
+    "UPDATE refresh_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL RETURNING id",
+    [request.user.sub]
+  );
+  return { revokedCount: result.rowCount ?? 0 };
+});
+
 app.get("/v1/me", { preHandler: authenticate }, async (request, reply) => {
   const result = await pool.query<{
     id: string; phone_e164: string; display_name: string; role: Role; status: string; level: number;
