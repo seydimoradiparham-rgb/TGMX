@@ -4,13 +4,6 @@ import type { Pool } from "pg";
 type WalletOptions = { pool: Pool; authenticate: preHandlerHookHandler };
 
 export const walletRoutes: FastifyPluginAsync<WalletOptions> = async (app, { pool, authenticate }) => {
-  const privilegedRole = async (userId: string) => {
-    const result = await pool.query<{ role: string; status: string }>(
-      "SELECT role, status FROM users WHERE id = $1", [userId]
-    );
-    return result.rows[0];
-  };
-
   app.post<{ Body: { amount: number; idempotencyKey: string } }>("/v1/me/stars/purchase", {
     preHandler: authenticate,
     config: { rateLimit: { max: 20, timeWindow: "1 hour" } },
