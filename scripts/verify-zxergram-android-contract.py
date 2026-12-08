@@ -127,6 +127,11 @@ require("inboxLoadGeneration" in host and
         "activeConversationId != null || isFinishing || isDestroyed" in host,
         "Stale inbox responses must not overwrite a newer navigation or inbox refresh")
 
+require(host.count("activeMessageAdapter !== adapter") >= 4 and
+        host.count("activeMessageList !== list") >= 4 and
+        "Stale chat history responses must not update a screen after navigation" not in host,
+        "Chat history responses must be scoped to the currently displayed adapter and list")
+
     require('"/v1/realtime"' in realtime, "Realtime gateway endpoint is missing")
     require("scheduleRealtimeReconnect()" in host and
             "main.postDelayed(realtimeReconnect, delayMs)" in host and
