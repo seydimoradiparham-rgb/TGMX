@@ -61,20 +61,24 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Install Telegram Android SDK and native toolchain
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.11.1"
-      - name: Assemble standalone ZXERGRAM Compose prototype (adapter integration pending)
-        working-directory: apps/android-tgmx
-        env:
-          ZXERGRAM_API_BASE_URL: https://api.example.invalid/
-        run: gradle --no-daemon :app:assembleDebug
-      - name: Verify debug APK
-        run: test -s apps/android-tgmx/app/build/outputs/apk/debug/app-debug.apk
-      - name: Upload debug APK
+          gradle-version: "9.9.2"
+      - name: Wire ZXERGRAM modules into the pinned Telegram Android build
+        run: python3 scripts/prepare-zxergram-telegram-build.py
+      - name: Assemble ZXERGRAM using Telegram Android UI source
+        working-directory: vendor/telegram-android
+        run: gradle --no-daemon :zxergram-app:assembleDebug
+      - name: Verify integrated ZXERGRAM APK
+        run: test -s vendor/telegram-android/apps/zxergram-telegram-app/build/outputs/apk/debug/zxergram-app-debug.apk
+      - name: Upload integrated ZXERGRAM APK
         uses: actions/upload-artifact@v4
         with:
-          name: zxergram-compose-prototype-with-adapter
-          path: apps/android-tgmx/app/build/outputs/apk/debug/app-debug.apk
+          name: zxergram-telegram-ui-debug
+          path: vendor/telegram-android/apps/zxergram-telegram-app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
