@@ -503,6 +503,7 @@ class ZxergramNativeHostActivity : Activity() {
             items = page.messages + items
             hasMore = page.hasMore
             before = items.firstOrNull()?.createdAt
+            beforeId = items.firstOrNull()?.id
             loadingOlder = false
             notifyDataSetChanged()
         }
