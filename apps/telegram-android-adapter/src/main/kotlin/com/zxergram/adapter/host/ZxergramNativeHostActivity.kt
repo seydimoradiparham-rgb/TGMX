@@ -457,14 +457,20 @@ class ZxergramNativeHostActivity : Activity() {
                             body,
                             replyToId
                         )
-                    }.onSuccess {
+                    }.onSuccess { sentMessage ->
                         main.post {
+                            if (activeConversationId != conversationId ||
+                                activeMessageAdapter !== adapter ||
+                                activeMessageList !== messages ||
+                                isFinishing || isDestroyed
+                            ) return@post
                             if (input.text.toString() == body) input.setText("")
                             if (activeReplyTarget?.id == replyToId) {
                                 activeReplyTarget = null
                                 activeReplyPreview?.visibility = View.GONE
                             }
-                            renderMessages(conversationId, adapter, messages)
+                            adapter.upsertRealtime(sentMessage)
+                            messages.scrollToPosition(adapter.itemCount - 1)
                         }
                     }.onFailure { error ->
                         main.post {
@@ -517,6 +523,23 @@ class ZxergramNativeHostActivity : Activity() {
             before = items.firstOrNull()?.createdAt
             beforeId = items.firstOrNull()?.id
             loadingOlder = false
+            notifyDataSetChanged()
+        }
+
+        fun upsertRealtime(message: com.zxergram.adapter.messaging.ZxergramMessage) {
+            items = (items.filterNot { it.id == message.id } + message)
+                .sortedWith(compareBy<com.zxergram.adapter.messaging.ZxergramMessage> { it.createdAt }.thenBy { it.id })
+            before = items.firstOrNull()?.createdAt
+            beforeId = items.firstOrNull()?.id
+            notifyDataSetChanged()
+        }
+
+        fun removeRealtime(messageId: String) {
+            val updated = items.filterNot { it.id == messageId }
+            if (updated.size == items.size) return
+            items = updated
+            before = items.firstOrNull()?.createdAt
+            beforeId = items.firstOrNull()?.id
             notifyDataSetChanged()
         }
 
@@ -880,9 +903,11 @@ class ZxergramNativeHostActivity : Activity() {
                                         message.id,
                                         updated
                                     )
-                                }.onSuccess { main.post {
-                                    val list = root.findViewById<RecyclerListView>(CHAT_LIST_ID)
-                                    if (list != null) renderMessages(conversationId, adapter, list)
+                                }.onSuccess { updatedMessage -> main.post {
+                                    if (activeConversationId == conversationId &&
+                                        activeMessageAdapter === adapter &&
+                                        !isFinishing && !isDestroyed
+                                    ) adapter.upsertRealtime(updatedMessage)
                                 } }.onFailure { error -> main.post {
                                     android.widget.Toast.makeText(this, error.message ?: "ویرایش پیام ناموفق بود", android.widget.Toast.LENGTH_LONG).show()
                                 } }
@@ -903,8 +928,10 @@ class ZxergramNativeHostActivity : Activity() {
                                     message.id
                                 )
                             }.onSuccess { main.post {
-                                val list = root.findViewById<RecyclerListView>(CHAT_LIST_ID)
-                                if (list != null) renderMessages(conversationId, adapter, list)
+                                if (activeConversationId == conversationId &&
+                                    activeMessageAdapter === adapter &&
+                                    !isFinishing && !isDestroyed
+                                ) adapter.removeRealtime(message.id)
                             } }.onFailure { error -> main.post {
                                 android.widget.Toast.makeText(this, error.message ?: "حذف پیام ناموفق بود", android.widget.Toast.LENGTH_LONG).show()
                             } }
@@ -1371,7 +1398,27 @@ worker.execute {
                     val adapter = activeMessageAdapter
                     val list = activeMessageList
                     if (adapter != null && list != null) {
-                        renderMessages(conversationId, adapter, list)
+                        when (type) {
+                            "message.new", "message.updated" -> {
+                                val parsed = message?.let { runCatching { gateway.parseRealtimeMessage(it) }.getOrNull() }
+                                if (parsed != null) {
+                                    val layout = list.layoutManager as? LinearLayoutManager
+                                    val wasNearBottom = layout == null ||
+                                        layout.findLastVisibleItemPosition() >= adapter.itemCount - 3
+                                    adapter.upsertRealtime(parsed)
+                                    if (type == "message.new" && wasNearBottom) {
+                                        list.scrollToPosition(adapter.itemCount - 1)
+                                    }
+                                } else {
+                                    renderMessages(conversationId, adapter, list)
+                                }
+                            }
+                            "message.deleted" -> {
+                                val messageId = event.optString("messageId")
+                                if (messageId.isNotBlank()) adapter.removeRealtime(messageId)
+                                else renderMessages(conversationId, adapter, list)
+                            }
+                        }
                     }
                 } else if (activeConversationId == null) {
                     showInbox()

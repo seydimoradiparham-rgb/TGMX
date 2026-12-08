@@ -303,6 +303,9 @@ class ZxergramMessagingGateway(
         )
     }
 
+    /** Parse the snake_case message payload broadcast by the ZXERGRAM realtime API. */
+    fun parseRealtimeMessage(payload: JSONObject): ZxergramMessage = payload.toMessage()
+
     private fun JSONObject.toMessage(): ZxergramMessage {
         val attachmentJson = optJSONArray("attachments") ?: JSONArray()
         val attachments = (0 until attachmentJson.length()).mapNotNull { index ->
