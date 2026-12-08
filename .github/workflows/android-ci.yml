@@ -8,7 +8,6 @@ on:
       - "apps/android-tgmx/**"
       - "apps/telegram-android-adapter/**"
       - "scripts/verify-zxergram-android-contract.py"
-      - "scripts/verify-zxergram-android-contract.py"
       - ".github/workflows/android-ci.yml"
   pull_request:
     paths:
