@@ -226,3 +226,8 @@ The inbox menu also opens a notification center backed by the existing per-user 
 Message context actions now include forwarding to another conversation. The API verifies that the sender can view the source message, belongs to the destination conversation, and has permission to post in a destination channel before inserting a new message with `forwarded_from_message_id`. The current first pass forwards text content; media/sticker forwarding and original-sender attribution in the UI remain future work.
 
 These additions have source-level contract checks. They have not yet passed a complete Android Gradle build or device test, and the repository's latest GitHub Actions attempts returned failure without retrievable job logs. They must not be described as a verified release.
+
+
+## Native event center and personal reminders
+
+The native host now includes an events screen backed by the existing ZXERGRAM platform event API. Signed-in users can review upcoming events and set or remove a personal reminder for an event. Reminder changes are scoped to the authenticated account and use the server's event start time by default. This is wired to the existing event/reminder endpoints; delivery still depends on the reminder-dispatch worker being deployed and scheduled in the production environment.
