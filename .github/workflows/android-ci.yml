@@ -1,11 +1,13 @@
 name: Android checks
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - "apps/android/**"
       - "apps/android-tgmx/**"
       - "apps/telegram-android-adapter/**"
+      - "scripts/verify-zxergram-android-contract.py"
       - "scripts/verify-zxergram-android-contract.py"
       - ".github/workflows/android-ci.yml"
   pull_request:
@@ -13,6 +15,7 @@ on:
       - "apps/android/**"
       - "apps/android-tgmx/**"
       - "apps/telegram-android-adapter/**"
+      - "scripts/verify-zxergram-android-contract.py"
       - ".github/workflows/android-ci.yml"
 
 permissions:
