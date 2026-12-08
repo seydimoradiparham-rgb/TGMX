@@ -234,7 +234,8 @@ for fragment in [
 for method, route in [
     ("GET", "/v1/me/access"),
     ("POST", "/v1/me/stars/purchase"),
-    ("POST", "/v1/me/premium/purchase"),\n    ("POST", "/v1/admin/premium/plans"),
+    ("POST", "/v1/me/premium/purchase"),
+    ("POST", "/v1/admin/premium/plans"),
 ]:
     pattern = rf'app\.{method.lower()}(?:<.*?>)?\s*\(\s*["\']{re.escape(route)}["\']'
     if not re.search(pattern, wallet, re.DOTALL):
