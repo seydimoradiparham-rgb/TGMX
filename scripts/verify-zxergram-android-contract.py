@@ -181,6 +181,14 @@ def main() -> int:
             'text = if (unreadCount > 99) "99+" else unreadCount.toString()' in dialog_row,
             "Native conversation rows must display per-account unread message counts")
 
+    require('"/v1/me/progression"' in profile and
+            "fun progression(accessToken: String)" in profile and
+            "data class ZxergramProgression(" in profile and
+            "profileGateway.progression(token)" in host and
+            "progress.xpRemaining" in host and
+            "progress.totalXp" in host,
+            "Native account profile must display server-backed XP and next-level progress")
+
     require("private fun showNewConversation()" in host and
             "val screenGeneration = ++auxiliaryScreenGeneration" in host and
             "screenGeneration != auxiliaryScreenGeneration" in host and
