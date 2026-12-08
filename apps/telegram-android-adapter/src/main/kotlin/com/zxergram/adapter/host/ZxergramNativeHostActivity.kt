@@ -2226,7 +2226,7 @@ worker.execute {
         root.addView(telegramActionBar("نشست‌های فعال", ::showProfile), matchWrap(height = dp(56), bottom = 10))
         root.addView(label("دستگاه‌هایی که با حساب تو وارد شده‌اند", 13f, false, MUTED), matchWrap(bottom = 8))
         root.addView(label("در صورت مشاهدهٔ دستگاه ناشناس، می‌توانی همان نشست یا همهٔ نشست‌ها را باطل کنی.", 12f, false, MUTED), matchWrap(bottom = 8))
-        root.addView(label("باطل‌کردن نشست، تمدید ورود آن دستگاه را متوقف می‌کند؛ توکن دسترسیِ از قبل صادرشده ممکن است تا پایان اعتبار کوتاهش فعال بماند.", 11f, false, MUTED), matchWrap(bottom = 12))
+        root.addView(label("باطل‌کردن نشست، دسترسی API آن دستگاه را فوراً لغو و اتصال زنده‌اش را قطع می‌کند؛ برای استفادهٔ دوباره باید مجدداً وارد حساب شود.", 11f, false, MUTED), matchWrap(bottom = 12))
         root.addView(action("خروج از همهٔ دستگاه‌ها") {
             android.app.AlertDialog.Builder(this)
                 .setTitle("باطل‌کردن همهٔ نشست‌ها")
