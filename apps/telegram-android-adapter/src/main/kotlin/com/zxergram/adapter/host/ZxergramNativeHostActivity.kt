@@ -553,20 +553,34 @@ class ZxergramNativeHostActivity : Activity() {
                 )
                 loadStickerAnimation(stickerId, animation)
             } else {
-                val bubble = TextView(this@ZxergramNativeHostActivity).apply {
-                    text = buildString {
-                        append(message.body)
-                        message.attachments.forEach { append("\\n📎 ").append(it.filename) }
-                    }
-                    textSize = 15f
-                    setTextColor(Color.WHITE)
-                    setPadding(dp(14), dp(10), dp(14), dp(10))
-                    maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
+                val bubble = LinearLayout(this@ZxergramNativeHostActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(12), dp(9), dp(12), dp(6))
                     background = GradientDrawable().apply {
                         setColor(if (mine) BLUE_DARK else CARD)
                         cornerRadius = dp(16).toFloat()
                     }
                     foreground = Theme.createSelectorDrawable(0x20FFFFFF)
+                    val content = TextView(this@ZxergramNativeHostActivity).apply {
+                        text = buildString {
+                            append(message.body)
+                            message.attachments.forEach { append("\\n📎 ").append(it.filename) }
+                        }
+                        textSize = 15f
+                        setTextColor(Color.WHITE)
+                        maxWidth = (resources.displayMetrics.widthPixels * 0.76f).toInt()
+                        setLineSpacing(dp(1).toFloat(), 1.0f)
+                    }
+                    addView(content, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+                    val footer = TextView(this@ZxergramNativeHostActivity).apply {
+                        text = Regex("T(\\d{2}:\\d{2})").find(message.createdAt)
+                            ?.groupValues?.getOrNull(1).orEmpty()
+                        textSize = 11f
+                        setTextColor(0xFFB9C8D8.toInt())
+                        gravity = Gravity.END
+                        setPadding(dp(18), dp(2), 0, 0)
+                    }
+                    addView(footer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
                     if (message.attachments.isNotEmpty()) {
                         isClickable = true
                         setOnClickListener {
