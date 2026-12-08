@@ -45,6 +45,7 @@ import com.zxergram.adapter.messaging.ZxergramRealtimeGateway
 import com.zxergram.adapter.profile.ZxergramProfileGateway
 import com.zxergram.adapter.notifications.ZxergramNotificationGateway
 import com.zxergram.adapter.events.ZxergramEventGateway
+import com.zxergram.adapter.wallet.ZxergramWalletGateway
 import okhttp3.WebSocket
 import org.json.JSONObject
 import org.telegram.ui.Components.RecyclerListView
@@ -71,6 +72,7 @@ class ZxergramNativeHostActivity : Activity() {
     private lateinit var profileGateway: ZxergramProfileGateway
     private lateinit var notificationGateway: ZxergramNotificationGateway
     private lateinit var eventGateway: ZxergramEventGateway
+    private lateinit var walletGateway: ZxergramWalletGateway
     private var stickerUploadPackId: String? = null
     private var realtimeSocket: WebSocket? = null
     private var realtimeConnecting = false
@@ -138,6 +140,7 @@ class ZxergramNativeHostActivity : Activity() {
         profileGateway = ZxergramProfileGateway(baseUrl)
         notificationGateway = ZxergramNotificationGateway(baseUrl)
         eventGateway = ZxergramEventGateway(baseUrl)
+        walletGateway = ZxergramWalletGateway(baseUrl)
         val account = sessions.currentAccount()
         if (account == null) openLogin() else {
             accountId = account.id
@@ -280,6 +283,7 @@ class ZxergramNativeHostActivity : Activity() {
         menu.addItem(5, "حساب کاربری")
         menu.addItem(6, "اعلان‌ها")
         menu.addItem(7, "رویدادها")
+        menu.addItem(8, "کیف پول و پرمیوم")
         bar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
             override fun onItemClick(id: Int) {
                 when (id) {
@@ -301,6 +305,7 @@ class ZxergramNativeHostActivity : Activity() {
                     5 -> showProfile()
                     6 -> showNotifications()
                     7 -> showEvents()
+                    8 -> showWallet()
                 }
             }
         })
@@ -1685,6 +1690,73 @@ worker.execute {
         val visible = typingUsers.isNotEmpty()
         indicator.text = if (typingUsers.size > 1) "چند نفر در حال نوشتن…" else "در حال نوشتن…"
         indicator.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    private fun showWallet() {
+        val screenGeneration = ++auxiliaryScreenGeneration
+        root = baseRoot()
+        root.addView(telegramActionBar("کیف پول و امکانات", ::showInbox), matchWrap(height = dp(56), bottom = 8))
+        root.addView(label("در حال دریافت موجودی و اشتراک‌ها…", 14f, false, MUTED), matchWrap())
+        setContentView(root)
+        worker.execute {
+            runCatching {
+                walletGateway.snapshot(sessions.validAccessToken() ?: error("نشست معتبر نیست"))
+            }.onSuccess { wallet ->
+                main.post {
+                    if (screenGeneration != auxiliaryScreenGeneration || isFinishing || isDestroyed) return@post
+                    root = baseRoot()
+                    root.addView(telegramActionBar("کیف پول و امکانات", ::showInbox), matchWrap(height = dp(56), bottom = 10))
+                    val starsCard = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(14), dp(12), dp(14), dp(12))
+                        background = rounded(CARD, 14)
+                    }
+                    starsCard.addView(label("⭐ موجودی استارز", 14f, true, MUTED), matchWrap(bottom = 4))
+                    starsCard.addView(label(wallet.starBalance(), 26f, true, Color.WHITE), matchWrap(bottom = 4))
+                    starsCard.addView(label("واحد اختصاصی: TGMX_STARS", 11f, false, MUTED), matchWrap())
+                    root.addView(starsCard, matchWrap(bottom = 10))
+
+                    val premiumCard = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(14), dp(12), dp(14), dp(12))
+                        background = rounded(CARD, 14)
+                    }
+                    premiumCard.addView(label("💎 وضعیت پرمیوم", 14f, true, MUTED), matchWrap(bottom = 4))
+                    premiumCard.addView(label(wallet.premiumTitle(), 18f, true, Color.WHITE), matchWrap(bottom = 4))
+                    wallet.premiumExpiry().takeIf { it.isNotBlank() }?.let {
+                        premiumCard.addView(label(it, 12f, false, MUTED), matchWrap())
+                    }
+                    root.addView(premiumCard, matchWrap(bottom = 10))
+
+                    root.addView(label("🎁 هدایا", 16f, true), matchWrap(bottom = 5))
+                    val gifts = wallet.giftItems()
+                    if (gifts.isEmpty()) root.addView(label("هدیه فعالی در حساب شما نیست.", 12f, false, MUTED), matchWrap(bottom = 10))
+                    else gifts.forEach { root.addView(label(it, 13f, false), matchWrap(bottom = 4)) }
+
+                    root.addView(label("💎 طرح‌های پرمیوم", 16f, true), matchWrap(top = 8, bottom = 5))
+                    val plans = wallet.planItems()
+                    if (plans.isEmpty()) root.addView(label("در حال حاضر طرح فعالی منتشر نشده است.", 12f, false, MUTED), matchWrap(bottom = 8))
+                    else plans.forEach { plan ->
+                        root.addView(label(plan, 13f, false, MUTED), matchWrap(bottom = 8))
+                    }
+
+                    root.addView(label("تراکنش‌های اخیر استارز", 16f, true), matchWrap(top = 8, bottom = 5))
+                    val transactions = wallet.recentTransactions()
+                    if (transactions.isEmpty()) root.addView(label("هنوز تراکنشی ثبت نشده است.", 12f, false, MUTED), matchWrap())
+                    else transactions.forEach { transaction ->
+                        root.addView(label(transaction, 12f, false, MUTED), matchWrap(bottom = 5))
+                    }
+                    root.addView(label("خرید و انتقال وجه هنوز از این صفحه فعال نیست؛ این بخش فقط اطلاعات ثبت‌شدهٔ حساب را نمایش می‌دهد.", 11f, false, MUTED), matchWrap(top = 12))
+                    setContentView(root)
+                }
+            }.onFailure { error ->
+                main.post {
+                    if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) {
+                        showMessage("خطا در کیف پول", error.message ?: "دریافت اطلاعات کیف پول ممکن نشد")
+                    }
+                }
+            }
+        }
     }
 
     private fun showEvents() {
