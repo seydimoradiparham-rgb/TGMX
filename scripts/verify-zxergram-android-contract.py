@@ -45,7 +45,6 @@ def main() -> int:
         "messaging gateway": MESSAGING,
         "realtime gateway": REALTIME,
         "profile gateway": PROFILE,
-        "profile API": PROFILE_API,
         "notification gateway": NOTIFICATIONS,
         "events gateway": EVENTS,
         "sticker gateway": STICKERS,
