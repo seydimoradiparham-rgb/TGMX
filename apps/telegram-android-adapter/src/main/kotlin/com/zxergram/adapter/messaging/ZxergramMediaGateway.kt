@@ -105,6 +105,49 @@ class ZxergramMediaGateway(
         )
     }
 
+    fun uploadFile(
+        accessToken: String,
+        conversationId: String,
+        file: java.io.File,
+        filename: String,
+        contentType: String
+    ): ZxergramAttachment {
+        val safeName = filename.replace(Regex("[\\\\/\\u0000-\\u001f]"), "_").take(180).ifBlank { "voice.m4a" }
+        val size = file.length()
+        require(file.isFile && size in 1..(25L * 1024 * 1024)) { "Recorded audio is missing or exceeds 25 MB" }
+        require(contentType in setOf("audio/mp4", "audio/mpeg", "audio/ogg", "audio/webm", "audio/wav")) {
+            "Unsupported audio format"
+        }
+        val intent = apiRequest(
+            "POST", "/v1/media/upload-intents", accessToken,
+            JSONObject().put("conversationId", conversationId).put("filename", safeName)
+                .put("contentType", contentType).put("sizeBytes", size)
+        )
+        val mediaId = intent.optString("mediaId")
+        val uploadUrl = intent.optString("uploadUrl")
+        if (mediaId.isBlank() || !uploadUrl.startsWith("https://", ignoreCase = true)) {
+            throw IOException("ZXERGRAM API returned an invalid private upload intent")
+        }
+        val body = object : RequestBody() {
+            override fun contentType(): MediaType = contentType.toMediaType()
+            override fun contentLength(): Long = size
+            override fun writeTo(sink: BufferedSink) {
+                file.inputStream().source().use { source ->
+                    if (sink.writeAll(source) != size) throw IOException("Recorded audio changed during upload")
+                }
+            }
+        }
+        val builder = Request.Builder().url(uploadUrl).put(body)
+        intent.optJSONObject("requiredHeaders")?.keys()?.forEach { key ->
+            intent.optJSONObject("requiredHeaders")?.optString(key)?.takeIf { it.isNotBlank() }?.let { builder.header(key, it) }
+        }
+        objectClient.newCall(builder.build()).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("Private audio upload failed (HTTP ${response.code})")
+        }
+        apiRequest("POST", "/v1/media/$mediaId/complete", accessToken, JSONObject())
+        return ZxergramAttachment(mediaId, safeName, contentType, size)
+    }
+
     fun attachToMessage(
         accessToken: String,
         conversationId: String,
