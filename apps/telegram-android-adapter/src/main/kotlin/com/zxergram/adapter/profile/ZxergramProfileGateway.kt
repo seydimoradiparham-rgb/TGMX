@@ -24,6 +24,19 @@ class ZxergramProfileGateway(private val baseUrl: String) {
         request("GET", "/v1/me/profile", accessToken, null)
             .getJSONObject("profile").toProfile()
 
+    fun progression(accessToken: String): ZxergramProgression? {
+        val value = request("GET", "/v1/me/progression", accessToken, null)
+            .optJSONObject("progression") ?: return null
+        return ZxergramProgression(
+            level = value.optInt("level", 1),
+            totalXp = value.optLong("totalXp"),
+            levelLocked = value.optBoolean("levelLocked"),
+            xpInLevel = value.optLong("xpInLevel"),
+            xpForNextLevel = value.optLong("xpForNextLevel"),
+            xpRemaining = value.optLong("xpRemaining")
+        )
+    }
+
     fun update(accessToken: String, displayName: String, username: String): ZxergramProfile {
         val name = displayName.trim()
         val handle = username.trim().removePrefix("@")
@@ -69,6 +82,15 @@ class ZxergramProfileGateway(private val baseUrl: String) {
         level = optInt("level", 1)
     )
 }
+
+data class ZxergramProgression(
+    val level: Int,
+    val totalXp: Long,
+    val levelLocked: Boolean,
+    val xpInLevel: Long,
+    val xpForNextLevel: Long,
+    val xpRemaining: Long
+)
 
 data class ZxergramProfile(
     val id: String,
