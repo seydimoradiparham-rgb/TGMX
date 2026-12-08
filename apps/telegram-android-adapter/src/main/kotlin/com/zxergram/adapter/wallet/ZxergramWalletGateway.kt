@@ -23,7 +23,7 @@ class ZxergramWalletGateway(private val baseUrl: String) {
     fun snapshot(accessToken: String): ZxergramWalletSnapshot {
         require(accessToken.isNotBlank())
         return ZxergramWalletSnapshot(
-            stars = get("/v1/me/stars", accessToken),
+            stars = get("/v1/me/stars", accessToken),\n            starPackages = get("/v1/me/stars/packages", accessToken),
             premium = get("/v1/me/premium", accessToken),
             gifts = get("/v1/me/gifts", accessToken),
             plans = get("/v1/premium/plans", accessToken),
