@@ -1769,6 +1769,38 @@ worker.execute {
                         root.addView(telegramActionBar("اعلان‌ها", ::showInbox), matchWrap(height = dp(56), bottom = 8))
                         val unread = notifications.count { it.readAt == null }
                         root.addView(label("همه: ${notifications.size}   •   خوانده‌نشده: $unread", 13f, false, MUTED), matchWrap(bottom = 10))
+                        if (unread > 0) {
+                            root.addView(action("خوانده‌شدن همه اعلان‌ها") {
+                                worker.execute {
+                                    runCatching {
+                                        notificationGateway.markAllRead(
+                                            sessions.validAccessToken() ?: error("نشست معتبر نیست")
+                                        )
+                                    }.onSuccess { marked ->
+                                        main.post {
+                                            if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) {
+                                                android.widget.Toast.makeText(
+                                                    this@ZxergramNativeHostActivity,
+                                                    "$marked اعلان خوانده‌شده علامت خورد",
+                                                    android.widget.Toast.LENGTH_SHORT
+                                                ).show()
+                                                showNotifications()
+                                            }
+                                        }
+                                    }.onFailure { error ->
+                                        main.post {
+                                            if (screenGeneration == auxiliaryScreenGeneration && !isFinishing && !isDestroyed) {
+                                                android.widget.Toast.makeText(
+                                                    this@ZxergramNativeHostActivity,
+                                                    error.message ?: "علامت‌گذاری اعلان‌ها ناموفق بود",
+                                                    android.widget.Toast.LENGTH_LONG
+                                                ).show()
+                                            }
+                                        }
+                                    }
+                                }
+                            }, matchWrap(height = 46, bottom = 10))
+                        }
                         if (notifications.isEmpty()) {
                             root.addView(label("هنوز اعلانی ندارید.", 14f, false, MUTED), matchWrap())
                         } else {
