@@ -88,6 +88,8 @@ class ZxergramNativeHostActivity : Activity() {
     private var activeMessageAdapter: MessageAdapter? = null
     private var activeMessageList: RecyclerListView? = null
     private var activeReplyTarget: com.zxergram.adapter.messaging.ZxergramMessage? = null
+    private var activePinnedMessageId: String? = null
+    private var activePinnedBanner: TextView? = null
     private var activeReplyPreview: TextView? = null
     private var activeTypingIndicator: TextView? = null
     private val typingUsers = mutableSetOf<String>()
@@ -418,6 +420,25 @@ class ZxergramNativeHostActivity : Activity() {
         }
         activeTypingIndicator = typingIndicator
         root.addView(typingIndicator, matchWrap(height = dp(24)))
+        val pinnedBanner = label("", 12f, true, BLUE).apply {
+            visibility = View.GONE
+            setPadding(dp(14), dp(7), dp(14), dp(7))
+            background = rounded(CARD, 10)
+        }
+        activePinnedBanner = pinnedBanner
+        activePinnedMessageId = null
+        root.addView(pinnedBanner, matchWrap(bottom = 4))
+        worker.execute {
+            runCatching { gateway.pinnedMessage(sessions.validAccessToken() ?: error("نشست معتبر نیست"), conversationId) }
+                .onSuccess { pin ->
+                    main.post {
+                        if (activeConversationId != conversationId || activePinnedBanner !== pinnedBanner || isFinishing || isDestroyed) return@post
+                        activePinnedMessageId = pin?.messageId
+                        pinnedBanner.text = pin?.let { "📌 پیام سنجاق‌شده: ${it.body.take(110)}" }.orEmpty()
+                        pinnedBanner.visibility = if (pin == null) View.GONE else View.VISIBLE
+                    }
+                }
+        }
         val messages = RecyclerListView(this).apply {
             id = CHAT_LIST_ID
             layoutManager = LinearLayoutManager(this@ZxergramNativeHostActivity).apply {
@@ -940,6 +961,7 @@ class ZxergramNativeHostActivity : Activity() {
         menu.menu.add(0, 1, 0, "واکنش ❤️")
         menu.menu.add(0, 4, 1, "پاسخ")
         menu.menu.add(0, 5, 2, "فوروارد")
+        menu.menu.add(0, 6, 3, if (activePinnedMessageId == message.id) "برداشتن سنجاق" else "سنجاق کردن")
         val mine = message.senderId == accountId
         if (mine) {
             menu.menu.add(0, 2, 1, "ویرایش پیام")
@@ -952,6 +974,32 @@ class ZxergramNativeHostActivity : Activity() {
                     activeReplyPreview?.apply {
                         text = "پاسخ به: ${message.body.take(90)}"
                         visibility = View.VISIBLE
+                    }
+                }
+                6 -> worker.execute {
+                    val removing = activePinnedMessageId == message.id
+                    runCatching {
+                        val token = sessions.validAccessToken() ?: error("نشست معتبر نیست")
+                        if (removing) gateway.unpinMessage(token, conversationId)
+                        else gateway.pinMessage(token, conversationId, message.id)
+                    }.onSuccess {
+                        main.post {
+                            if (activeConversationId != conversationId || isFinishing || isDestroyed) return@post
+                            activePinnedMessageId = if (removing) null else message.id
+                            activePinnedBanner?.apply {
+                                text = if (removing) "" else "📌 پیام سنجاق‌شده: ${message.body.take(110)}"
+                                visibility = if (removing) View.GONE else View.VISIBLE
+                            }
+                            android.widget.Toast.makeText(
+                                this@ZxergramNativeHostActivity,
+                                if (removing) "سنجاق برداشته شد" else "پیام سنجاق شد",
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }.onFailure { error ->
+                        main.post {
+                            android.widget.Toast.makeText(this@ZxergramNativeHostActivity, error.message ?: "تغییر پیام سنجاق‌شده ناموفق بود", android.widget.Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
                 5 -> worker.execute {
