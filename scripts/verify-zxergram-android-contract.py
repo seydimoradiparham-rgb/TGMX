@@ -17,7 +17,6 @@ PLATFORM_API = ROOT / "apps/api/src/routes/platform.ts"
 MEDIA_API = ROOT / "apps/api/src/routes/media.ts"
 ADAPTER = ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter"
 HOST = ADAPTER / "host/ZxergramNativeHostActivity.kt"
-DIALOG_ROW = ADAPTER / "host/ZxergramDialogRow.kt"
 AUTH = ADAPTER / "auth/ZxergramAuthGateway.kt"
 MESSAGING = ADAPTER / "messaging/ZxergramMessagingGateway.kt"
 REALTIME = ADAPTER / "messaging/ZxergramRealtimeGateway.kt"
@@ -49,7 +48,6 @@ def main() -> int:
         "platform API": PLATFORM_API,
         "private media API": MEDIA_API,
         "native host": HOST,
-        "ZXERGRAM dialog row": DIALOG_ROW,
         "auth gateway": AUTH,
         "messaging gateway": MESSAGING,
         "realtime gateway": REALTIME,
@@ -76,7 +74,6 @@ def main() -> int:
     platform_api = PLATFORM_API.read_text(encoding="utf-8")
     media_api = MEDIA_API.read_text(encoding="utf-8")
     host = HOST.read_text(encoding="utf-8")
-    dialog_row = DIALOG_ROW.read_text(encoding="utf-8")
     auth = AUTH.read_text(encoding="utf-8")
     messaging = MESSAGING.read_text(encoding="utf-8")
     realtime = REALTIME.read_text(encoding="utf-8")
@@ -198,8 +195,8 @@ def main() -> int:
     require('unreadCount = optInt("unread_count")' in messaging and
             "val unreadCount: Int" in messaging and
             "conversation.unreadCount" in host and
-            "unreadCount: Int = 0" in dialog_row and
-            'text = if (unreadCount > 99) "99+" else unreadCount.toString()' in dialog_row,
+            "unread_count = conversation.unreadCount.coerceAtLeast(0)" in host and
+            "cell.setDialog(dialog)" in host,
             "Native conversation rows must display per-account unread message counts")
 
     require('"/v1/me/progression"' in profile and
@@ -468,8 +465,8 @@ def main() -> int:
             "MAX_TGS_JSON_BYTES = 2 * 1024 * 1024" in host,
             "Native chat must render bounded TGS animations inline using Telegram RLottie")
     require("val isBlocked: Boolean" in messaging and 'isBlocked = optBoolean("is_blocked")' in messaging and
-            "conversation.isBlocked" in host and "blocked: Boolean = false" in dialog_row and
-            "گفتگوی مستقیم مسدود شده" in dialog_row,
+            "conversation.isBlocked" in host and
+            'message = if (conversation.isBlocked) "گفتگوی مستقیم مسدود شده" else preview' in host,
             "Blocked direct conversation state must flow from API DTO to the inbox row")
     require(re.search(r'android:name="com\.zxergram\.adapter\.host\.ZxergramNativeHostActivity"[\s\S]*?android:exported="false"', manifest) is not None,
             "ZXERGRAM host must not be directly exported to other apps")
