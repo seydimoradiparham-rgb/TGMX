@@ -54,6 +54,7 @@ import com.zxergram.adapter.wallet.ZxergramWalletGateway
 import com.zxergram.adapter.moderation.ZxergramModerationGateway
 import okhttp3.WebSocket
 import org.json.JSONObject
+import org.telegram.ui.Cells.DialogCell
 import org.telegram.ui.Components.RecyclerListView
 import org.telegram.ui.Components.EditTextBoldCursor
 import org.telegram.ui.Components.RLottieDrawable
@@ -378,6 +379,11 @@ class ZxergramNativeHostActivity : Activity() {
      * used by native Telegram screens) while binding only ZXERGRAM API models.
      * No DialogCell, TLRPC object, or Telegram account state is fabricated.
      */
+    /**
+     * Uses Telegram's actual DialogCell renderer with its documented CustomDialog
+     * input. This keeps the ZXERGRAM API model independent: no TLRPC.Dialog,
+     * fabricated Telegram user/chat, MessagesController cache, or MTProto session.
+     */
     private inner class ConversationAdapter : RecyclerListView.SelectionAdapter() {
         var items: List<com.zxergram.adapter.messaging.ZxergramConversation> = emptyList()
             private set
@@ -392,46 +398,67 @@ class ZxergramNativeHostActivity : Activity() {
         override fun isEnabled(holder: RecyclerView.ViewHolder): Boolean = items.isNotEmpty()
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-            val frame = FrameLayout(this@ZxergramNativeHostActivity)
-            return object : RecyclerView.ViewHolder(frame) {}
+            val cell = DialogCell(
+                null,
+                this@ZxergramNativeHostActivity,
+                false,
+                false
+            ).apply {
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                setWillNotDraw(false)
+            }
+            return object : RecyclerView.ViewHolder(cell) {}
         }
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            val frame = holder.itemView as FrameLayout
-            frame.removeAllViews()
+            val cell = holder.itemView as DialogCell
             if (items.isEmpty()) {
-                frame.addView(
-                    label("هنوز گفتگویی ندارید.", 14f, false, MUTED).apply {
-                        gravity = Gravity.CENTER
-                    },
-                    FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(76)
-                    )
+                cell.visibility = View.INVISIBLE
+                cell.layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(70)
                 )
                 return
             }
+
+            cell.visibility = View.VISIBLE
             val conversation = items[position]
             val title = conversation.title
                 ?: conversation.members.firstOrNull { it.id != accountId }?.displayName
                 ?: "گفتگو"
             val preview = conversation.lastMessage?.body ?: "شروع گفتگو"
-            frame.addView(
-                ZxergramDialogRow(
-                    this@ZxergramNativeHostActivity,
-                    title,
-                    preview,
-                    conversation.id,
-                    conversation.lastMessage?.createdAt,
-                    conversation.unreadCount,
-                    conversation.isBlocked
-                ),
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    dp(76)
-                )
+
+            // DialogCell.CustomDialog is Telegram's supported custom-content path;
+            // it renders Telegram's native row without requiring a Telegram dialog.
+            val dialog = DialogCell.CustomDialog().apply {
+                name = title
+                message = if (conversation.isBlocked) "گفتگوی مستقیم مسدود شده" else preview
+                id = conversation.id.hashCode()
+                unread_count = conversation.unreadCount.coerceAtLeast(0)
+                date = telegramDialogDate(conversation.lastMessage?.createdAt)
+                type = 0
+                pinned = false
+                muted = false
+                verified = false
+                isMedia = false
+                sent = -1
+            }
+            cell.useSeparator = position < items.lastIndex
+            cell.setDialog(dialog)
+            cell.layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(72)
             )
         }
+    }
+
+    private fun telegramDialogDate(value: String?): Int {
+        if (value.isNullOrBlank()) return 0
+        return runCatching {
+            val parser = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US)
+            parser.timeZone = java.util.TimeZone.getTimeZone("UTC")
+            ((parser.parse(value)?.time ?: 0L) / 1000L).toInt()
+        }.getOrDefault(0)
     }
 
     private fun openChat(conversationId: String, title: String) {
