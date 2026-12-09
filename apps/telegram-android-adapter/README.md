@@ -62,7 +62,7 @@ The administrator provisions the phone and code in the management panel. The use
 - User search and direct/group conversation creation.
 - Sending, editing, and deleting the signed-in user's messages.
 - Read receipts.
-- Fetching, adding, and removing message reactions through authenticated API routes.
+- Fetching, adding, and removing message reactions through authenticated API routes; the chat now renders reaction counts and lets the signed-in user remove their own reaction from the inline summary.
 - Loading installed sticker packs in the native chat picker and sending a sticker message through a server-authorized endpoint; the API verifies that the sticker is ready and the sender owns, installed, or can access its published public pack.
 
 Sticker messages currently render as a tappable placeholder in chat. Tapping requests a short-lived signed sticker URL; native animated TGS playback and inline previews are not implemented yet.
@@ -92,11 +92,11 @@ Sticker messages render inline using Telegram Android's native `RLottieImageView
 
 ## What remains incomplete
 
-- The new login Activity is not yet the launcher and has not been runtime-tested on a device.
-- The host reuses Telegram's `ActionBar`, `RecyclerListView`, `SelectionAdapter`, `EditTextBoldCursor`, `AvatarDrawable`, and selector primitives. The bubble rendering, native chat menus, gesture details, and full navigation still need migration; this host is not yet a pixel-faithful replacement for Telegram's `ChatActivity`.
+- The launcher alias and login routing are wired in the integrated app manifest, but still need verification in a built APK and on a physical device.
+- The host reuses Telegram's `ActionBar`, `RecyclerListView`, `SelectionAdapter`, `EditTextBoldCursor`, `AvatarDrawable`, `RLottieImageView`, and selector primitives. The bubble rendering, native chat menus, gesture details, and full navigation still need migration; this host is not yet a pixel-faithful replacement for Telegram's `ChatActivity`.
 - Telegram-bound traffic elsewhere in upstream must be replaced and runtime network-isolation tested.
-- Android compilation is not yet verified because hosted CI runners have not been assigned.
+- The standalone Compose APK job has passed; the integrated Telegram-root build is being compiled in hosted CI and is not yet verified.
 - This module is not a production-ready standalone messenger or release APK.
 
 
-The native host also opens the authenticated ZXERGRAM WebSocket after login. Incoming message-created, message-edited, message-deleted and read-receipt events refresh the active chat or inbox. The socket is closed on logout and Activity destruction. This uses the current API's process-local realtime fan-out; it is not durable multi-instance delivery.
+Message rows now fetch and display per-message reaction summaries on demand, support all eight server-allowed emoji reactions, and allow removing the user's own reaction by tapping the summary. Audio recording, playback, temporary files, and media players are also released on Activity destruction.\n\nThe native host also opens the authenticated ZXERGRAM WebSocket after login. Incoming message-created, message-edited, message-deleted and read-receipt events refresh the active chat or inbox. The socket is closed on logout and Activity destruction. This uses the current API's process-local realtime fan-out; it is not durable multi-instance delivery.
