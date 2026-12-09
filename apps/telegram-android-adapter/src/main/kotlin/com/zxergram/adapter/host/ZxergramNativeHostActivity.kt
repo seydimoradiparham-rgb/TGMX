@@ -603,6 +603,33 @@ class ZxergramNativeHostActivity : Activity() {
         var beforeId: String? = null
             private set
         var loadingOlder: Boolean = false
+        private val reactionsLoaded = mutableSetOf<String>()
+        private val reactionsByMessage = mutableMapOf<String, List<com.zxergram.adapter.messaging.ZxergramReaction>>()
+
+        fun updateReactions(messageId: String, reactions: List<com.zxergram.adapter.messaging.ZxergramReaction>) {
+            reactionsLoaded.add(messageId)
+            reactionsByMessage[messageId] = reactions
+            val index = items.indexOfFirst { it.id == messageId }
+            if (index >= 0) notifyItemChanged(index)
+        }
+
+        private fun loadReactions(messageId: String) {
+            if (!reactionsLoaded.add(messageId)) return
+            worker.execute {
+                runCatching {
+                    gateway.reactions(sessions.validAccessToken() ?: error("نشست معتبر نیست"), messageId)
+                }.onSuccess { reactions ->
+                    main.post {
+                        if (activeMessageAdapter === this && items.any { it.id == messageId } &&
+                            activeConversationId == items.firstOrNull { it.id == messageId }?.conversationId &&
+                            !isFinishing && !isDestroyed
+                        ) updateReactions(messageId, reactions)
+                    }
+                }.onFailure {
+                    reactionsLoaded.remove(messageId)
+                }
+            }
+        }
 
         fun submitInitial(page: com.zxergram.adapter.messaging.ZxergramMessagePage) {
             items = page.messages.toList()
@@ -677,6 +704,7 @@ class ZxergramNativeHostActivity : Activity() {
                 return
             }
             val message = items[position]
+            loadReactions(message.id)
             val mine = message.senderId == accountId
             val line = LinearLayout(this@ZxergramNativeHostActivity).apply {
                 gravity = if (mine) Gravity.END else Gravity.START
@@ -737,6 +765,33 @@ class ZxergramNativeHostActivity : Activity() {
                         setPadding(dp(18), dp(2), 0, 0)
                     }
                     addView(footer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+                    val reactions = reactionsByMessage[message.id].orEmpty()
+                    if (reactions.isNotEmpty()) {
+                        val reactionSummary = TextView(this@ZxergramNativeHostActivity).apply {
+                            text = reactions.joinToString("   ") { reaction ->
+                                "${reaction.emoji} ${reaction.count}"
+                            }
+                            textSize = 12f
+                            setTextColor(0xFFE5EDF8.toInt())
+                            setPadding(dp(6), dp(4), dp(6), 0)
+                            isClickable = true
+                            setOnClickListener {
+                                val mineReaction = reactions.firstOrNull { it.reactedByMe }
+                                if (mineReaction != null) worker.execute {
+                                    runCatching {
+                                        val token = sessions.validAccessToken() ?: error("نشست معتبر نیست")
+                                        gateway.removeReaction(token, message.id, mineReaction.emoji)
+                                        gateway.reactions(token, message.id)
+                                    }.onSuccess { updated ->
+                                        main.post {
+                                            if (activeMessageAdapter === this@MessageAdapter) updateReactions(message.id, updated)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        addView(reactionSummary, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+                    }
                     val audioAttachment = message.attachments.firstOrNull { it.contentType.startsWith("audio/") }
                     if (audioAttachment != null) {
                         addView(action("▶  پخش پیام صوتی") {
@@ -1135,8 +1190,10 @@ class ZxergramNativeHostActivity : Activity() {
         anchor: View
     ) {
         val menu = android.widget.PopupMenu(this, anchor)
-        menu.menu.add(0, 1, 0, "واکنش ❤️")
-        menu.menu.add(0, 4, 1, "پاسخ")
+        REACTION_OPTIONS.forEachIndexed { index, emoji ->
+            menu.menu.add(0, REACTION_MENU_BASE + index, index, "واکنش ${emoji}")
+        }
+        menu.menu.add(0, 4, 20, "پاسخ")
         menu.menu.add(0, 5, 2, "فوروارد")
         menu.menu.add(0, 6, 3, if (activePinnedMessageId == message.id) "برداشتن سنجاق" else "سنجاق کردن")
         val mine = message.senderId == accountId
@@ -1225,21 +1282,24 @@ class ZxergramNativeHostActivity : Activity() {
                         }
                     }
                 }
-                1 -> worker.execute {
-                    runCatching {
-                        gateway.addReaction(
-                            sessions.validAccessToken() ?: error("نشست معتبر نیست"),
-                            message.id,
-                            "❤️"
-                        )
-                    }.onSuccess {
-                        main.post {
-                            val list = root.findViewById<RecyclerListView>(CHAT_LIST_ID)
-                            if (list != null) renderMessages(conversationId, adapter, list)
-                        }
-                    }.onFailure { error -> main.post {
-                        android.widget.Toast.makeText(this, error.message ?: "ثبت واکنش ناموفق بود", android.widget.Toast.LENGTH_LONG).show()
-                    } }
+                in REACTION_MENU_BASE until (REACTION_MENU_BASE + REACTION_OPTIONS.size) -> {
+                    val emoji = REACTION_OPTIONS[item.itemId - REACTION_MENU_BASE]
+                    worker.execute {
+                        runCatching {
+                            val token = sessions.validAccessToken() ?: error("نشست معتبر نیست")
+                            gateway.addReaction(token, message.id, emoji)
+                            gateway.reactions(token, message.id)
+                        }.onSuccess { reactions ->
+                            main.post {
+                                if (activeConversationId == conversationId &&
+                                    activeMessageAdapter === adapter &&
+                                    !isFinishing && !isDestroyed
+                                ) adapter.updateReactions(message.id, reactions)
+                            }
+                        }.onFailure { error -> main.post {
+                            android.widget.Toast.makeText(this, error.message ?: "ثبت واکنش ناموفق بود", android.widget.Toast.LENGTH_LONG).show()
+                        } }
+                    }
                 }
                 2 -> {
                     val editor = EditText(this).apply {
@@ -2566,12 +2626,24 @@ worker.execute {
         realtimeReconnectScheduled = false
         realtimeSocket?.close(1000, "host_destroyed")
         realtimeSocket = null
+        runCatching { voiceRecorder?.stop() }
+        runCatching { voiceRecorder?.release() }
+        voiceRecorder = null
+        runCatching { audioPlayer?.stop() }
+        runCatching { audioPlayer?.release() }
+        audioPlayer = null
+        voiceRecordingFile?.delete()
+        voiceRecordingFile = null
+        voiceRecordingConversationId = null
+        pendingVoiceConversationId = null
         worker.shutdownNow()
         super.onDestroy()
     }
 
     companion object {
         private val STICKER_MESSAGE = Regex("^\\[\\[ZXERGRAM_STICKER:([0-9a-fA-F-]{36})]]$")
+        private val REACTION_OPTIONS = listOf("👍", "❤️", "😂", "😮", "😢", "🔥", "👏", "🎉")
+        private const val REACTION_MENU_BASE = 20
         private const val LOGIN_REQUEST = 701
         private const val MEDIA_REQUEST = 702
         private const val STICKER_REQUEST = 703
