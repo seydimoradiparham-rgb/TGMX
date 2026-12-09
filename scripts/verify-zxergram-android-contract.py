@@ -391,7 +391,7 @@ def main() -> int:
             "Adapter must compile against the pinned Telegram Android UI module")
     require('androidx.recyclerview:recyclerview:' in module_gradle,
             "Adapter must declare AndroidX RecyclerView types exposed by Telegram RecyclerListView")
-    host_code = re.sub(r"/\\*[\\s\\S]*?\\*/|//[^\\n]*", "", host)
+    host_code = re.sub(r"/\*[\s\S]*?\*/|//[^\n]*", "", host)
     require("TLRPC." not in host_code and "ConnectionsManager" not in host_code,
             "ZXERGRAM host must not create Telegram account or protocol objects")
     require("return@execute" not in host, "Ambiguous nested execute return label in native host")
