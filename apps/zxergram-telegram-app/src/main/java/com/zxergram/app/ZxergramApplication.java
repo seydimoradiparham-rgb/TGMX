@@ -10,8 +10,8 @@ import org.telegram.messenger.ApplicationLoader;
 /**
  * Minimal context bootstrap for the Telegram UI widgets reused by ZXERGRAM.
  *
- * Deliberately does not run Telegram's ApplicationLoader.onCreate(): that
- * would initialize Telegram account/session and MTProto services.
+ * Deliberately skips Telegram's full application bootstrap, which would
+ * initialize Telegram account/session and MTProto services.
  */
 public final class ZxergramApplication extends Application {
     @Override
