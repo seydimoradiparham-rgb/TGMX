@@ -5,10 +5,6 @@ plugins {
     id("com.android.library")
 }
 
-// The Telegram root build supplies the Kotlin Android plugin; apply it imperatively
-// to avoid resolving a second plugin version in the included build.
-apply(plugin = "org.jetbrains.kotlin.android")
-
 android {
     namespace = "com.zxergram.adapter"
     compileSdk = 36
