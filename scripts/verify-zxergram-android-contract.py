@@ -356,7 +356,7 @@ def main() -> int:
             "telegramActionBar(title) { showInbox() }" in host,
             "Telegram-native chat toolbar must use the upstream back arrow and return to the inbox")
     require("import org.telegram.ui.Cells.DialogCell" in host and
-            "DialogCell(null," in host and "DialogCell.CustomDialog()" in host and
+            re.search(r"DialogCell\\s*\\(\\s*null\\s*,", host) and "DialogCell.CustomDialog()" in host and
             "cell.setDialog(dialog)" in host and "telegramDialogDate(" in host,
             "ZXERGRAM inbox must render with Telegram DialogCell's native CustomDialog path")
     require("Regex(\"T(" in host and "footer" in host and "message.createdAt" in host,
