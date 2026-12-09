@@ -175,7 +175,7 @@ for fragment in [
 host = (ROOT / "apps/telegram-android-adapter/src/main/kotlin/com/zxergram/adapter/host/ZxergramNativeHostActivity.kt").read_text(encoding="utf-8")
 for label, fragment in [
     ("host timestamp cursor", "before = items.firstOrNull()?.createdAt"),
-    ("host UUID cursor", "adapter.items.firstOrNull()?.id"),
+    ("host UUID cursor", "beforeId = items.firstOrNull()?.id"),
     ("host cursor gateway call", "gateway.messages("),
 ]:
     if fragment not in host:
