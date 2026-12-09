@@ -355,8 +355,10 @@ def main() -> int:
     require("setBackButtonImage(R.drawable.ic_ab_back)" in host and
             "telegramActionBar(title) { showInbox() }" in host,
             "Telegram-native chat toolbar must use the upstream back arrow and return to the inbox")
-    require("lastMessageAt" in dialog_row and "clockText(" in dialog_row,
-            "Telegram-style inbox rows must display the last-message time")
+    require("import org.telegram.ui.Cells.DialogCell" in host and
+            "DialogCell(null," in host and "DialogCell.CustomDialog()" in host and
+            "cell.setDialog(dialog)" in host and "telegramDialogDate(" in host,
+            "ZXERGRAM inbox must render with Telegram DialogCell's native CustomDialog path")
     require("Regex(\"T(" in host and "footer" in host and "message.createdAt" in host,
             "Native message bubbles must show their message timestamp")
     require("org.telegram.ui.Components.RecyclerListView" in host and
@@ -378,12 +380,9 @@ def main() -> int:
     require("findFirstVisibleItemPosition()" in host and
             "scrollToPositionWithOffset(firstVisible + added, topOffset)" in host,
             "Loading older messages must preserve the reader's scroll position")
-    require("ZxergramDialogRow(" in host and "AvatarDrawable" in dialog_row,
-            "Inbox must render ZXERGRAM rows with Telegram's native avatar drawable")
-    require("Theme.createSelectorDrawable" in dialog_row,
-            "Inbox row must use Telegram's pressed-state selector")
-    require("TLRPC." not in dialog_row and "org.telegram.tgnet" not in dialog_row,
-            "ZXERGRAM dialog row must not depend on Telegram protocol models")
+    require("DialogCell.CustomDialog" in host and
+            "conversation.id.hashCode()" in host and "conversation.unreadCount" in host,
+            "Telegram DialogCell must receive ZXERGRAM conversation fields through CustomDialog")
     require('implementation(project(":TMessagesProj"))' in module_gradle,
             "Adapter must compile against the pinned Telegram Android UI module")
     require('androidx.recyclerview:recyclerview:' in module_gradle,
