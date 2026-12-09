@@ -2649,9 +2649,9 @@ worker.execute {
      */
     private fun telegramActionBar(title: String, onBack: (() -> Unit)? = null): ActionBar = ActionBar(this, null).apply {
         setTitle(title)
-        setTitleColor(Color.WHITE)
-        setBackgroundColor(0xFF17202B.toInt())
-        setItemsColor(Color.WHITE, false)
+        setTitleColor(Theme.getColor(Theme.key_actionBarDefaultTitle))
+        setBackgroundColor(Theme.getColor(Theme.key_actionBarDefault))
+        setItemsColor(Theme.getColor(Theme.key_actionBarDefaultIcon), false)
         if (onBack == null) {
             setBackButtonImage(0)
         } else {
