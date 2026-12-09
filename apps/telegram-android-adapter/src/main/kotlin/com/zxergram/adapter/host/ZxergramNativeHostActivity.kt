@@ -69,6 +69,7 @@ import java.util.concurrent.Executors
  */
 class ZxergramNativeHostActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
+    private val reactionWorker = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
     private lateinit var sessions: ZxergramSessionCoordinator
     private lateinit var sessionManagementGateway: ZxergramSessionManagementGateway
@@ -441,7 +442,8 @@ class ZxergramNativeHostActivity : Activity() {
         activeConversationId = conversationId
         activeConversationTitle = title
         root = baseRoot().apply { setPadding(0, 0, 0, 0) }
-        root.addView(telegramActionBar(title) { showInbox() }, matchWrap(height = dp(56)))
+        val chatBar = telegramActionBar(title) { showInbox() }
+        root.addView(chatBar, matchWrap(height = dp(56)))
         val typingIndicator = label("", 12f, false, MUTED).apply {
             gravity = Gravity.CENTER_VERTICAL
             visibility = View.GONE
@@ -481,6 +483,37 @@ class ZxergramNativeHostActivity : Activity() {
         messages.adapter = adapter
         activeMessageAdapter = adapter
         activeMessageList = messages
+        val chatMenu = chatBar.createMenu()
+        chatMenu.addItem(1, "جست‌وجو در گفتگو")
+        chatBar.setActionBarMenuOnItemClick(object : ActionBar.ActionBarMenuOnItemClick() {
+            override fun onItemClick(id: Int) {
+                if (id == 1) {
+                    val queryField = EditText(this@ZxergramNativeHostActivity).apply {
+                        hint = "عبارت مورد جست‌وجو"
+                        setSingleLine(true)
+                        setTextColor(Color.WHITE)
+                        setHintTextColor(MUTED)
+                    }
+                    android.app.AlertDialog.Builder(this@ZxergramNativeHostActivity)
+                        .setTitle("جست‌وجو در پیام‌های دریافت‌شده")
+                        .setView(queryField)
+                        .setNegativeButton("بستن", null)
+                        .setPositiveButton("جست‌وجو") { _, _ ->
+                            val query = queryField.text.toString().trim()
+                            if (query.isNotEmpty()) {
+                                val found = adapter.items.indexOfLast { it.body.contains(query, ignoreCase = true) }
+                                if (found >= 0) messages.scrollToPosition(found)
+                                else android.widget.Toast.makeText(
+                                    this@ZxergramNativeHostActivity,
+                                    "در پیام‌های بارگذاری‌شده نتیجه‌ای پیدا نشد.",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                        .show()
+                }
+            }
+        })
         messages.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 val manager = recyclerView.layoutManager as? LinearLayoutManager ?: return
@@ -615,7 +648,7 @@ class ZxergramNativeHostActivity : Activity() {
 
         private fun loadReactions(messageId: String) {
             if (!reactionsLoaded.add(messageId)) return
-            worker.execute {
+            reactionWorker.execute {
                 runCatching {
                     gateway.reactions(sessions.validAccessToken() ?: error("نشست معتبر نیست"), messageId)
                 }.onSuccess { reactions ->
@@ -2637,6 +2670,7 @@ worker.execute {
         voiceRecordingConversationId = null
         pendingVoiceConversationId = null
         worker.shutdownNow()
+        reactionWorker.shutdownNow()
         super.onDestroy()
     }
 
