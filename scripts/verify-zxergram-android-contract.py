@@ -122,7 +122,7 @@ def main() -> int:
             'var beforeId: String? = null' in host and
             host.count('beforeId = items.firstOrNull()?.id') == 4 and
             'val cursorId = adapter.beforeId ?: return' in host and
-            '                    cursorId' in host and
+            re.search(r'gateway\.messages\([\s\S]{0,500}\bcursorId\b', host) and
             'adapter.items.firstOrNull()?.id' not in host and
             '.distinctBy { it.id }' in host and
             'sortedWith(compareBy<com.zxergram.adapter.messaging.ZxergramMessage>' in host,
