@@ -35,7 +35,6 @@ import java.util.zip.GZIPInputStream
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.zxergram.adapter.auth.AndroidKeystoreSessionStore
-import com.zxergram.adapter.host.ZxergramDialogRow
 import org.telegram.ui.ActionBar.ActionBar
 import org.telegram.messenger.R
 import org.telegram.ui.ActionBar.Theme
