@@ -267,6 +267,13 @@ def main() -> int:
             "Native realtime session must reconnect with bounded backoff and cancel on logout/destroy")
     require("ZxergramLoginActivity" in manifest and "ZxergramNativeHostActivity" in manifest,
             "Login and native host Activities must be registered")
+    require("ApplicationLoader.applicationContext = getApplicationContext();" in app_application and
+            "ApplicationLoader.applicationHandler = new Handler(Looper.getMainLooper());" in app_application and
+            "ApplicationLoader.onCreate()" not in app_application and
+            "ConnectionsManager" not in app_application and
+            "LoginActivity" not in app_manifest and
+            "LaunchActivity" not in app_manifest,
+            "ZXERGRAM may bootstrap Telegram UI resources but must not start Telegram account/MTProto login services")
     require(re.search(r'android:name="com\.zxergram\.adapter\.host\.ZxergramNativeHostActivity"[\s\S]*?android:exported="false"', manifest) is not None,
             "Native host must remain non-exported; only the app's own launcher alias may expose the entry point")
     require("Redirected {alias_count} Telegram icon aliases" in
