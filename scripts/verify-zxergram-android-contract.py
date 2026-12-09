@@ -432,6 +432,16 @@ def main() -> int:
             "player.prepareAsync()" in host and
             "audioPlayer?.release()" in host,
             "In-chat voice messages must record, privately upload, play inline from signed HTTPS URLs, and release playback resources")
+    require("REACTION_OPTIONS = listOf(" in host and
+            "gateway.reactions(" in host and "gateway.addReaction(" in host and
+            "gateway.removeReaction(" in host and "updateReactions(" in host and
+            "reactionWorker = Executors.newFixedThreadPool(3)" in host and
+            "جست‌وجو در گفتگو" in host and "indexOfLast { it.body.contains(query, ignoreCase = true) }" in host,
+            "Native chat must load/display/remove message reactions, isolate reaction requests, and search loaded messages")
+    require("runCatching { voiceRecorder?.release() }" in host and
+            "runCatching { audioPlayer?.release() }" in host and
+            "reactionWorker.shutdownNow()" in host,
+            "Native host must release recorder, player, and reaction workers on Activity destruction")
     sticker_routes = [
         "/v1/sticker-packs",
         "/v1/me/sticker-packs",
