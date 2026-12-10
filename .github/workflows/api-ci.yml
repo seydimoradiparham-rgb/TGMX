@@ -1,14 +1,17 @@
 name: API checks
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - "apps/api/**"
+      - "scripts/verify-zxergram-api-contract.py"
       - ".github/workflows/api-ci.yml"
       - ".env.example"
   pull_request:
     paths:
       - "apps/api/**"
+      - "scripts/verify-zxergram-api-contract.py"
       - ".github/workflows/api-ci.yml"
       - ".env.example"
 
@@ -54,5 +57,6 @@ jobs:
           node -e "const a=require('./audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities || {})) console.log(name + ': ' + v.severity + ', fix=' + JSON.stringify(v.fixAvailable));"
       - name: Apply all database migrations to PostgreSQL
         run: npm run db:migrate
+      - run: npm run test
       - run: npm run typecheck
       - run: npm run build

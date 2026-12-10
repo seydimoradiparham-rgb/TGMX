@@ -1,0 +1,108 @@
+name: ZXERGRAM Telegram UI baseline validation
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".gitmodules"
+      - "vendor/telegram-android"
+      - "apps/telegram-android-adapter/**"
+      - "scripts/**"
+      - ".github/workflows/zxergram-upstream-audit.yml"
+  pull_request:
+    paths:
+      - ".gitmodules"
+      - "vendor/telegram-android"
+      - "apps/telegram-android-adapter/**"
+      - "scripts/**"
+      - ".github/workflows/zxergram-upstream-audit.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zxergram-ui-baseline-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-and-ui-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Initialize and verify pinned Telegram Android source
+        run: |
+          git submodule sync --recursive
+          git submodule update --init --recursive
+          git submodule status --recursive
+          test -e vendor/telegram-android/.git
+          git -C vendor/telegram-android rev-parse HEAD
+          bash scripts/verify-android-upstream.sh
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate migration tooling
+        run: |
+          python3 -m py_compile scripts/audit-telegram-coupling.py scripts/apply-zxergram-android-branding.py scripts/verify-zxergram-android-contract.py scripts/verify-zxergram-api-contract.py
+
+      - name: Verify ZXERGRAM Android/API contracts
+        run: python3 scripts/verify-zxergram-android-contract.py
+
+      - name: Verify ZXERGRAM Android/API route contracts
+        run: python3 scripts/verify-zxergram-api-contract.py
+
+      - name: Inventory Telegram service coupling
+        run: python3 scripts/audit-telegram-coupling.py
+
+      - name: Apply ZXERGRAM product identity in the CI checkout
+        run: python3 scripts/apply-zxergram-android-branding.py
+
+      - name: Provide CI-only Google Services config
+        working-directory: vendor/telegram-android
+        run: |
+          cat > ci-google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "zxergram-ci",
+              "storage_bucket": "zxergram-ci.appspot.com"
+            },
+            "client": [{
+              "client_info": {
+                "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+                "android_client_info": { "package_name": "com.zxergram.app.beta" }
+              },
+              "api_key": [{ "current_key": "ci-placeholder-not-a-real-key" }]
+            }],
+            "configuration_version": "1"
+          }
+          JSON
+          cp ci-google-services.json TMessagesProj/google-services.json
+          cp ci-google-services.json TMessagesProj_App/google-services.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android build toolchain
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+          yes | sdkmanager --licenses >/dev/null
+
+      - name: Build Telegram UI baseline (compile validation only)
+        working-directory: vendor/telegram-android
+        run: ./gradlew --no-daemon :TMessagesProj_App:assembleAfatDebug
+
+      - name: Confirm APK was produced (do not publish)
+        run: |
+          find vendor/telegram-android/TMessagesProj_App/build/outputs/apk -type f -name '*.apk' -size +0c -print -quit | grep .
+          echo "Compile-only baseline. Telegram transport is still present; no APK artifact is published."

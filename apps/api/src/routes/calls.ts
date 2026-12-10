@@ -45,6 +45,19 @@ export const callRoutes: FastifyPluginAsync<CallOptions> = async (app, { pool, a
           await client.query("ROLLBACK");
           return reply.code(404).send({ error: "conversation_not_found" });
         }
+        if (conversation.rows[0]!.kind === "direct") {
+          const blocked = await client.query(
+            `SELECT 1 FROM conversation_members other_member
+             JOIN user_blocks b ON (b.blocker_id = $2 AND b.blocked_id = other_member.user_id)
+               OR (b.blocker_id = other_member.user_id AND b.blocked_id = $2)
+             WHERE other_member.conversation_id = $1 AND other_member.user_id <> $2 LIMIT 1`,
+            [request.params.conversationId, request.user.sub]
+          );
+          if (blocked.rowCount) {
+            await client.query("ROLLBACK");
+            return reply.code(403).send({ error: "direct_calls_unavailable" });
+          }
+        }
         const recipients = await client.query<{ user_id: string }>(
           "SELECT user_id FROM conversation_members WHERE conversation_id = $1 AND user_id <> $2",
           [request.params.conversationId, request.user.sub]
@@ -82,7 +95,10 @@ export const callRoutes: FastifyPluginAsync<CallOptions> = async (app, { pool, a
     }
   );
 
-  app.post<{ Params: { id: string } }>("/v1/calls/:id/accept", { preHandler: authenticate }, async (request, reply) => {
+  app.post<{ Params: { id: string } }>("/v1/calls/:id/accept", {
+    preHandler: authenticate,
+    schema: { params: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", format: "uuid" } } } }
+  }, async (request, reply) => {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -96,6 +112,18 @@ export const callRoutes: FastifyPluginAsync<CallOptions> = async (app, { pool, a
       if (!item || item.caller_id === request.user.sub) {
         await client.query("ROLLBACK");
         return reply.code(404).send({ error: "call_not_found" });
+      }
+      const blocked = await client.query(
+        `SELECT 1 FROM conversations c
+         JOIN conversation_members peer ON peer.conversation_id = c.id AND peer.user_id <> $2
+         JOIN user_blocks b ON (b.blocker_id = $2 AND b.blocked_id = peer.user_id)
+           OR (b.blocker_id = peer.user_id AND b.blocked_id = $2)
+         WHERE c.id = $1 AND c.kind = 'direct' LIMIT 1`,
+        [item.conversation_id, request.user.sub]
+      );
+      if (blocked.rowCount) {
+        await client.query("ROLLBACK");
+        return reply.code(403).send({ error: "direct_calls_unavailable" });
       }
       if (item.state !== "ringing") {
         await client.query("ROLLBACK");
@@ -119,7 +147,10 @@ export const callRoutes: FastifyPluginAsync<CallOptions> = async (app, { pool, a
 
   app.post<{ Params: { id: string }; Body: { reason?: "rejected" | "ended" } }>("/v1/calls/:id/close", {
     preHandler: authenticate,
-    schema: { body: { type: "object", additionalProperties: false, properties: { reason: { type: "string", enum: ["rejected", "ended"] } } } }
+    schema: {
+      params: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", format: "uuid" } } },
+      body: { type: "object", additionalProperties: false, properties: { reason: { type: "string", enum: ["rejected", "ended"] } } }
+    }
   }, async (request, reply) => {
     const reason = request.body?.reason ?? "ended";
     const client = await pool.connect();
@@ -154,17 +185,31 @@ export const callRoutes: FastifyPluginAsync<CallOptions> = async (app, { pool, a
     {
       preHandler: authenticate,
       config: { rateLimit: { max: 120, timeWindow: "1 minute" } },
-      schema: { body: { type: "object", additionalProperties: false, required: ["signalType", "payload"], properties: {
-        signalType: { type: "string", enum: ["offer", "answer", "ice"] },
-        payload: { type: "object", maxProperties: 24 }
-      } } }
+      schema: {
+        params: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", format: "uuid" } } },
+        body: { type: "object", additionalProperties: false, required: ["signalType", "payload"], properties: {
+          signalType: { type: "string", enum: ["offer", "answer", "ice"] },
+          payload: { type: "object", maxProperties: 24 }
+        } }
+      }
     },
     async (request, reply) => {
-      const call = await pool.query<{ state: string }>(
-        "SELECT cs.state FROM call_sessions cs JOIN call_participants cp ON cp.call_id = cs.id AND cp.user_id = $2 WHERE cs.id = $1",
+      const call = await pool.query<{ state: string; blocked: boolean }>(
+        `SELECT cs.state,
+                (c.kind = 'direct' AND EXISTS (
+                  SELECT 1 FROM conversation_members peer
+                  JOIN user_blocks b ON (b.blocker_id = $2 AND b.blocked_id = peer.user_id)
+                    OR (b.blocker_id = peer.user_id AND b.blocked_id = $2)
+                  WHERE peer.conversation_id = c.id AND peer.user_id <> $2
+                )) AS blocked
+         FROM call_sessions cs
+         JOIN call_participants cp ON cp.call_id = cs.id AND cp.user_id = $2
+         JOIN conversations c ON c.id = cs.conversation_id
+         WHERE cs.id = $1`,
         [request.params.id, request.user.sub]
       );
       if (!call.rowCount || call.rows[0]!.state !== "active") return reply.code(404).send({ error: "active_call_not_found" });
+      if (call.rows[0]!.blocked) return reply.code(403).send({ error: "direct_calls_unavailable" });
       const recipients = await pool.query<{ user_id: string }>(
         "SELECT user_id FROM call_participants WHERE call_id = $1 AND user_id <> $2 AND left_at IS NULL",
         [request.params.id, request.user.sub]

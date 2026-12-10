@@ -1,13 +1,24 @@
 name: Android checks
 
 on:
+  workflow_dispatch:
   push:
     paths:
       - "apps/android/**"
+      - "apps/android-tgmx/**"
+      - "apps/telegram-android-adapter/**"
+      - "apps/zxergram-telegram-app/**"
+      - "scripts/prepare-zxergram-telegram-build.py"
+      - "scripts/verify-zxergram-android-contract.py"
       - ".github/workflows/android-ci.yml"
   pull_request:
     paths:
       - "apps/android/**"
+      - "apps/android-tgmx/**"
+      - "apps/telegram-android-adapter/**"
+      - "apps/zxergram-telegram-app/**"
+      - "scripts/prepare-zxergram-telegram-build.py"
+      - "scripts/verify-zxergram-android-contract.py"
       - ".github/workflows/android-ci.yml"
 
 permissions:
@@ -35,5 +46,45 @@ jobs:
         with:
           name: tgmx-debug-apk
           path: ${{ github.workspace }}/apps/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  zxergram-prototype-and-adapter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify ZXERGRAM Android/API contracts
+        run: python3 scripts/verify-zxergram-android-contract.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Telegram Android SDK and native toolchain
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.9.2"
+      - name: Wire ZXERGRAM modules into the pinned Telegram Android build
+        run: python3 scripts/prepare-zxergram-telegram-build.py
+      - name: Assemble ZXERGRAM using Telegram Android UI source
+        working-directory: vendor/telegram-android
+        run: gradle --no-daemon :zxergram-app:assembleDebug
+      - name: Verify integrated ZXERGRAM APK
+        run: test -s apps/zxergram-telegram-app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload integrated ZXERGRAM APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: zxergram-telegram-ui-debug
+          path: apps/zxergram-telegram-app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7

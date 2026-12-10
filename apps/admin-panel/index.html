@@ -17,25 +17,44 @@ button{border:0;border-radius:11px;background:var(--teal);color:#06201d;font-wei
 <section id="login" class="card">
 <h2>ورود مدیر</h2><p class="hint">با حساب مدیریتی ZXERGRAM وارد شو. رمز عبور فقط برای ورود مدیر استفاده می‌شود.</p>
 <label>آدرس API</label><input id="api" type="url" placeholder="https://api.your-domain.tld" autocomplete="url">
+<div class="row"><button id="checkApiBtn" class="secondary">بررسی اتصال API</button><span id="apiStatus" class="status"></span></div>
 <label>شماره مدیر</label><input id="adminPhone" type="tel" placeholder="+98912..." dir="ltr">
 <label>رمز عبور</label><input id="adminPassword" type="password" autocomplete="current-password">
 <button id="loginBtn">ورود به پنل</button><div id="loginStatus" class="status"></div>
 </section>
 <section id="dashboard" class="hidden">
 <div class="grid">
-<article class="card"><h2>ساخت حساب کاربر</h2><p class="hint">شماره را در فهرست مجاز قرار بده. کاربر بعداً از اپ درخواست کد می‌کند.</p>
-<label>شماره تلفن کاربر</label><input id="newPhone" type="tel" placeholder="+98912..." dir="ltr">
+<article class="card"><h2>ساخت حساب و تعیین کد ورود</h2><p class="hint">شماره و کد فعال‌سازی را خودت تعیین می‌کنی. بعد از ساخت حساب، همین دو مورد را به صاحب حساب می‌دهی؛ کاربر نیازی به درخواست کد یا پیامک ندارد.</p>
+<label>شماره تلفن کاربر</label><input id="newPhone" type="tel" placeholder="+98912..." dir="ltr" autocomplete="off">
+<label>کد ورود ۸ رقمی</label><input id="newActivationCode" type="text" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="مثلاً 12345678" dir="ltr" autocomplete="off">
 <label>نام نمایشی (اختیاری)</label><input id="newName" type="text" maxlength="60" placeholder="نام کاربر">
-<button id="createBtn">ایجاد حساب</button><div id="createStatus" class="status"></div>
+<label>اعتبار کد</label><select id="codeExpiry"><option value="24">۲۴ ساعت</option><option value="48">۴۸ ساعت</option><option value="72">۳ روز</option><option value="168">۷ روز</option></select>
+<button id="createBtn">ساخت حساب و ثبت کد</button><div id="createStatus" class="status"></div>
 </article>
-<article class="card"><h2>درخواست‌های ورود</h2><p class="hint">با دریافت درخواست‌ها، کدها فقط یک‌بار نمایش داده می‌شوند. آن‌ها را فقط به صاحب همان شماره بده.</p>
-<div class="row"><button id="loadBtn">نمایش درخواست‌های جدید</button><button class="secondary" id="logoutBtn">خروج</button></div><div id="queueStatus" class="status"></div>
+<article class="card"><h2>نشست مدیریت</h2><p class="hint">ورود مدیر با حساب امن پنل انجام می‌شود. از اشتراک‌گذاری رمز مدیر خودداری کن.</p>
+<div class="row"><button class="secondary" id="logoutBtn">خروج از پنل</button></div>
 </article>
-<article class="card wide"><h2>کدهای آماده تحویل</h2><div id="requests"><p class="hint">هنوز درخواستی دریافت نشده است.</p></div></article>
 <article class="card"><h2>مدیریت سطح و نقش کاربران</h2><p class="hint">با شماره یا نام نمایشی جست‌وجو کن؛ سطح را تنظیم کن و در صورت مالک بودن، مدیر جدید بساز.</p>
 <label>جست‌وجوی کاربر</label><input id="userQuery" placeholder="شماره یا نام نمایشی">
 <button id="searchUsersBtn">جست‌وجو</button><div id="userResults"></div><div id="usersStatus" class="status"></div>
 </article>
+<article class="card"><h2>مدیریت بسته‌های Stars</h2><p class="hint">بسته‌ها و قیمت نمایشی USD را تعریف کن. هیچ درگاه پرداختی فعال نیست؛ اعطای فوری فقط برای مالک و ادمین انجام می‌شود.</p>
+<label>کد یکتا</label><input id="starsPackageCode" maxlength="48" placeholder="stars_100">
+<label>عنوان بسته</label><input id="starsPackageTitle" maxlength="80" placeholder="بسته ۱۰۰ ستاره">
+<label>مقدار Stars</label><input id="starsPackageAmount" type="number" min="1" max="1000000000" step="1">
+<label>قیمت نمایشی (سنت USD)</label><input id="starsPackagePrice" type="number" min="0" max="1000000000" step="1" placeholder="مثلاً 299">
+<button id="createStarsPackageBtn">ایجاد بسته</button><div id="starsPackageStatus" class="status"></div><div id="starsPackageList"></div>
+</article>
+<article class="card"><h2>مدیریت طرح‌های Premium</h2><p class="hint">طرح و قیمت نمایشی دلاری تعریف کن. فعال‌سازی واقعی بدون پرداخت خارجی فقط برای مالک و ادمین ممکن است.</p>
+<label>کد یکتا</label><input id="premiumPlanCode" maxlength="48" placeholder="premium_monthly">
+<label>عنوان طرح</label><input id="premiumPlanTitle" maxlength="80" placeholder="Premium ماهانه">
+<label>مدت اعتبار (روز)</label><input id="premiumPlanDays" type="number" min="1" max="3650" step="1">
+<label>قیمت نمایشی (سنت USD)</label><input id="premiumPlanPrice" type="number" min="0" max="1000000000" step="1">
+<label>ویژگی‌ها (هر خط یک ویژگی)</label><input id="premiumPlanFeatures" maxlength="2000" placeholder="نشان Premium">
+<button id="createPremiumPlanBtn">ایجاد طرح Premium</button><div id="premiumPlanStatus" class="status"></div><div id="premiumPlanList"></div>
+</article>
+<article class="card wide"><h2>گزارش‌های کاربران</h2><p class="hint">گزارش‌های هرزنامه، مزاحمت، جعل هویت و کلاهبرداری را بررسی و تعیین‌تکلیف کن.</p><div class="row"><button id="loadReportsBtn" class="secondary">بارگذاری گزارش‌ها</button><span id="reportsStatus" class="status"></span></div><div id="reportsList"></div></article>
+<article class="card wide"><h2>گزارش فعالیت‌های مدیریتی</h2><p class="hint">آخرین تغییرات حساس مانند اعطای Stars، فعال‌سازی Premium و تغییرات مدیریتی.</p><div class="row"><button id="loadAuditBtn" class="secondary">به‌روزرسانی گزارش</button><button id="loadMoreAuditBtn" class="secondary" disabled>رویدادهای قدیمی‌تر</button><span id="auditStatus" class="status"></span></div><div id="auditList"></div></article>
 <article class="card"><h2>ساخت رویداد و یادآور</h2><p class="hint">رویداد در اپ نمایش داده می‌شود و برای کاربران اعلان داخل برنامه ثبت می‌شود.</p>
 <label>عنوان رویداد</label><input id="eventTitle" maxlength="100">
 <label>توضیحات</label><input id="eventBody" maxlength="2000">
@@ -56,6 +75,20 @@ button{border:0;border-radius:11px;background:var(--teal);color:#06201d;font-wei
 <script>
 const $=id=>document.getElementById(id);let token=sessionStorage.getItem("tgmx_admin_token")||"";let refreshToken=sessionStorage.getItem("tgmx_admin_refresh")||"";let base=sessionStorage.getItem("tgmx_admin_api")||location.origin;
 $("api").value=base;
+$("checkApiBtn").onclick=async()=>{
+ base=$("api").value.trim().replace(/\/$/,"");
+ $("apiStatus").textContent="در حال بررسی اتصال...";
+ try{
+  if(!base)throw new Error("آدرس API را وارد کن.");
+  const healthResponse=await fetch(base+"/healthz",{headers:{Accept:"application/json"}});
+  const health=await healthResponse.json().catch(()=>({}));
+  if(!healthResponse.ok)throw new Error("API در دسترس نیست ("+healthResponse.status+").");
+  const readyResponse=await fetch(base+"/readyz",{headers:{Accept:"application/json"}});
+  const ready=await readyResponse.json().catch(()=>({}));
+  if(!readyResponse.ok)throw new Error("API روشن است، اما دیتابیس آماده نیست ("+(ready.database||readyResponse.status)+").");
+  $("apiStatus").textContent="API فعال · PostgreSQL متصل · "+(ready.migrationsApplied??0)+" مهاجرت اعمال‌شده";
+ }catch(e){$("apiStatus").textContent=e.message}
+};
 async function call(path,options={}){
  const url=base.replace(/\/$/,"")+path;
  const send=auth=>fetch(url,{...options,headers:{"Content-Type":"application/json",...(auth?{Authorization:"Bearer "+auth}:{}),...(options.headers||{})}});
@@ -76,18 +109,23 @@ async function call(path,options={}){
  return data;
 }
 
-function showDashboard(){ $("login").classList.toggle("hidden",!!token);$("dashboard").classList.toggle("hidden",!token)}
-$("loginBtn").onclick=async()=>{base=$("api").value.trim().replace(/\/$/,"");$("loginStatus").textContent="در حال ورود...";try{const d=await call("/v1/auth/login",{method:"POST",body:JSON.stringify({phone:$("adminPhone").value.trim(),password:$("adminPassword").value})});if(!["admin","owner"].includes(d.user?.role))throw new Error("این حساب دسترسی مدیر ندارد.");currentRole=d.user.role;token=d.accessToken;refreshToken=d.refreshToken||"";sessionStorage.setItem("tgmx_admin_token",token);sessionStorage.setItem("tgmx_admin_refresh",refreshToken);sessionStorage.setItem("tgmx_admin_api",base);showDashboard();$("loginStatus").textContent=""}catch(e){$("loginStatus").textContent=e.message}};
-$("createBtn").onclick=async()=>{ $("createStatus").textContent="در حال ایجاد حساب...";try{const d=await call("/v1/admin/users",{method:"POST",body:JSON.stringify({phone:$("newPhone").value.trim(),displayName:$("newName").value.trim()})});$("createStatus").textContent="حساب ساخته شد: "+d.user.phone+" · اکنون کاربر می‌تواند درخواست کد بدهد.";$("newPhone").value="";$("newName").value=""}catch(e){$("createStatus").textContent=e.message}};
-let queueBusy=false;
-async function loadRequests(manual=false){
- if(!token||queueBusy)return;
- if(manual&&!confirm("کدهای جدید فقط همین یک‌بار نمایش داده می‌شوند. ادامه می‌دهی؟"))return;
- queueBusy=true;$("queueStatus").textContent="در حال بررسی درخواست‌ها...";
- try{const d=await call("/v1/admin/activation-requests");if(d.requests?.length){for(const item of d.requests){const box=document.createElement("div");box.className="request";const details=document.createElement("div");const phone=document.createElement("div");phone.className="phone";phone.textContent=item.phone;const meta=document.createElement("div");meta.className="tag";meta.textContent=(item.displayName||"بدون نام")+" · اعتبار تا "+new Date(item.expiresAt).toLocaleTimeString("fa-IR");details.append(phone,meta);const code=document.createElement("div");code.className="code";code.textContent=item.code;box.append(details,code);const remaining=new Date(item.expiresAt).getTime()-Date.now();if(remaining>0)setTimeout(()=>{code.textContent="منقضی شد";code.classList.remove("code")},remaining);$("requests").prepend(box)}}$("queueStatus").textContent=d.requests.length?d.requests.length+" درخواست جدید دریافت شد.":"درخواست جدیدی وجود ندارد."}
- catch(e){$("queueStatus").textContent=e.message}
- finally{queueBusy=false}
+async function showDashboard(){
+ $("login").classList.toggle("hidden",!!token);$("dashboard").classList.toggle("hidden",!token);
+ if(token){try{const d=await call("/v1/me/access");currentRole=d.access?.role||"user";}catch(e){currentRole="user";}
+  await Promise.all([loadStarsPackages(),loadPremiumPlans(),loadAuditEvents(),loadUserReports()]);
+ }
 }
+$("loginBtn").onclick=async()=>{base=$("api").value.trim().replace(/\/$/,"");$("loginStatus").textContent="در حال ورود...";try{const d=await call("/v1/auth/login",{method:"POST",body:JSON.stringify({phone:$("adminPhone").value.trim(),password:$("adminPassword").value})});if(!["admin","owner"].includes(d.user?.role))throw new Error("این حساب دسترسی مدیر ندارد.");currentRole=d.user.role;token=d.accessToken;refreshToken=d.refreshToken||"";sessionStorage.setItem("tgmx_admin_token",token);sessionStorage.setItem("tgmx_admin_refresh",refreshToken);sessionStorage.setItem("tgmx_admin_api",base);showDashboard();$("loginStatus").textContent=""}catch(e){$("loginStatus").textContent=e.message}};
+$("createBtn").onclick=async()=>{
+ $("createStatus").textContent="در حال ساخت حساب و ثبت کد...";
+ const phone=$("newPhone").value.trim();
+ const activationCode=$("newActivationCode").value.trim();
+ try{
+  const d=await call("/v1/admin/users",{method:"POST",body:JSON.stringify({phone,activationCode,displayName:$("newName").value.trim(),expiresInHours:Number($("codeExpiry").value)})});
+  $("createStatus").textContent="حساب ساخته شد: "+d.user.phone+" · کد ورود: "+activationCode+" · این کد را فقط به صاحب شماره تحویل بده.";
+  $("newPhone").value="";$("newActivationCode").value="";$("newName").value="";
+ }catch(e){$("createStatus").textContent=e.message}
+};
 
 let currentRole="user";
 const ownerOnly=()=>currentRole==="owner";
@@ -105,6 +143,16 @@ async function findUsers(){
    const level=document.createElement("input");level.type="number";level.min="1";level.max="1000";level.value="1";level.style.width="82px";level.title="سطح کاربر";
    const save=document.createElement("button");save.textContent="ثبت سطح";save.onclick=async()=>{try{await call("/v1/admin/users/"+u.id+"/level",{method:"PATCH",body:JSON.stringify({level:Number(level.value)})});$("usersStatus").textContent="سطح کاربر ذخیره شد."}catch(e){$("usersStatus").textContent=e.message}};
    actions.append(level,save);
+   const resetCode=document.createElement("input");resetCode.type="text";resetCode.inputMode="numeric";resetCode.maxLength=8;resetCode.placeholder="کد ورود جدید ۸ رقمی";resetCode.style.width="150px";resetCode.autocomplete="off";
+   const resetExpiry=document.createElement("select");resetExpiry.innerHTML="<option value='24'>۲۴ ساعت</option><option value='72'>۳ روز</option><option value='168'>۷ روز</option>";resetExpiry.style.width="100px";
+   const resetButton=document.createElement("button");resetButton.className="secondary";resetButton.textContent="تغییر کد ورود";
+   resetButton.onclick=async()=>{const issuedCode=resetCode.value.trim();try{await call("/v1/admin/users/"+u.id+"/activation-code",{method:"POST",body:JSON.stringify({activationCode:issuedCode,expiresInHours:Number(resetExpiry.value)})});$("usersStatus").textContent="کد جدید: "+issuedCode+" · آن را به صاحب حساب تحویل بده. نشست‌های قبلی او باطل شدند.";resetCode.value=""}catch(e){$("usersStatus").textContent=e.message}};
+   actions.append(resetCode,resetExpiry,resetButton);
+   if(u.status!=="pending_activation"){
+    const statusButton=document.createElement("button");statusButton.className="secondary";statusButton.textContent=u.status==="suspended"?"فعال‌سازی حساب":"تعلیق حساب";
+    statusButton.onclick=async()=>{const nextStatus=u.status==="suspended"?"active":"suspended";try{await call("/v1/admin/users/"+u.id+"/status",{method:"PATCH",body:JSON.stringify({status:nextStatus})});$("usersStatus").textContent=nextStatus==="suspended"?"حساب کاربر تعلیق شد.":"حساب کاربر دوباره فعال شد.";findUsers()}catch(e){$("usersStatus").textContent=e.message}};
+    actions.append(statusButton);
+   }
    const xp=document.createElement("input");xp.type="number";xp.min="1";xp.max="100000";xp.placeholder="XP +";xp.style.width="82px";
    const grantXp=document.createElement("button");grantXp.className="secondary";grantXp.textContent="افزودن XP";
    grantXp.onclick=async()=>{try{const result=await call("/v1/admin/users/"+u.id+"/xp",{method:"POST",body:JSON.stringify({amount:Number(xp.value),reason:"Admin XP adjustment"})});$("usersStatus").textContent="XP ثبت شد؛ مجموع: "+result.totalXp;findUsers()}catch(e){$("usersStatus").textContent=e.message}};
@@ -147,12 +195,96 @@ async function findUsers(){
  }catch(e){$("usersStatus").textContent=e.message}
 }
 $("searchUsersBtn").onclick=findUsers;
+$("createStarsPackageBtn").onclick=async()=>{try{
+ const payload={code:$("starsPackageCode").value.trim(),title:$("starsPackageTitle").value.trim(),amount:Number($("starsPackageAmount").value),priceMinor:Number($("starsPackagePrice").value)};
+ if(!payload.code||!payload.title||!Number.isSafeInteger(payload.amount)||payload.amount<1||!Number.isSafeInteger(payload.priceMinor)||payload.priceMinor<0)throw new Error("اطلاعات بسته را کامل و معتبر وارد کن.");
+ await call("/v1/admin/stars/packages",{method:"POST",body:JSON.stringify(payload)});
+ $("starsPackageStatus").textContent="بسته ایجاد شد.";
+ $("starsPackageCode").value="";$("starsPackageTitle").value="";$("starsPackageAmount").value="";$("starsPackagePrice").value="";
+ loadStarsPackages();
+}catch(e){$("starsPackageStatus").textContent=e.message}};
+async function loadStarsPackages(){try{
+ const d=await call("/v1/admin/stars/packages");
+ $("starsPackageList").replaceChildren();
+ for(const p of d.packages||[]){
+  const row=document.createElement("div");row.className="request";
+  const title=document.createElement("input");title.value=p.title;title.style.width="160px";title.setAttribute("aria-label","عنوان بسته");
+  const amount=document.createElement("input");amount.type="number";amount.min="1";amount.value=p.amount;amount.style.width="100px";amount.setAttribute("aria-label","مقدار Stars");
+  const price=document.createElement("input");price.type="number";price.min="0";price.value=p.price_minor;price.style.width="110px";price.setAttribute("aria-label","قیمت به سنت USD");
+  const save=document.createElement("button");save.textContent="ذخیره";save.onclick=async()=>{try{await call("/v1/admin/stars/packages/"+p.id,{method:"PATCH",body:JSON.stringify({title:title.value.trim(),amount:Number(amount.value),priceMinor:Number(price.value)})});$("starsPackageStatus").textContent="بسته به‌روزرسانی شد.";loadStarsPackages()}catch(e){$("starsPackageStatus").textContent=e.message}};
+  const toggle=document.createElement("button");toggle.className="secondary";toggle.textContent=p.is_active?"غیرفعال‌کردن":"فعال‌کردن";
+  toggle.onclick=async()=>{try{await call("/v1/admin/stars/packages/"+p.id,{method:"PATCH",body:JSON.stringify({isActive:!p.is_active})});loadStarsPackages()}catch(e){$("starsPackageStatus").textContent=e.message}};
+  row.append(title,amount,price,save,toggle);$("starsPackageList").append(row);
+ }
+}catch(e){$("starsPackageStatus").textContent=e.message}}
+async function loadUserReports(){try{
+ const d=await call("/v1/admin/user-reports?status=pending&limit=100");
+ $("reportsList").replaceChildren();
+ for(const report of d.reports||[]){
+  const row=document.createElement("div");row.className="request";
+  const info=document.createElement("div");
+  const title=document.createElement("strong");title.textContent=(report.reportedUserName||"کاربر")+" · "+report.reason;
+  const meta=document.createElement("div");meta.className="tag";meta.textContent="گزارش‌دهنده: "+(report.reporterName||"نامشخص")+" · "+new Date(report.createdAt).toLocaleString("fa-IR");
+  const detail=document.createElement("p");detail.textContent=report.details||"بدون توضیحات تکمیلی";
+  info.append(title,meta,detail);
+  const actions=document.createElement("div");actions.className="row";
+  for(const [status,label] of [["reviewed","بررسی شد"],["actioned","اقدام شد"],["dismissed","رد گزارش"]]){
+   const btn=document.createElement("button");btn.className="secondary";btn.textContent=label;
+   btn.onclick=async()=>{try{await call("/v1/admin/user-reports/"+report.id,{method:"PATCH",body:JSON.stringify({status})});loadUserReports()}catch(e){$("reportsStatus").textContent=e.message}};
+   actions.append(btn);
+  }
+  row.append(info,actions);$("reportsList").append(row);
+ }
+ $("reportsStatus").textContent=(d.reports||[]).length+" گزارش در انتظار";
+}catch(e){$("reportsStatus").textContent=e.message}}
+$("loadReportsBtn").onclick=loadUserReports;
+let auditCursor=null,auditLoading=false;
+async function loadAuditEvents(append=false){if(auditLoading)return;auditLoading=true;try{
+ const params=new URLSearchParams({limit:"50"});
+ if(append&&auditCursor){params.set("before",auditCursor.before);params.set("beforeId",auditCursor.id)}
+ const d=await call("/v1/admin/audit-events?"+params.toString());
+ if(!append)$("auditList").replaceChildren();
+ for(const event of d.events||[]){
+  const row=document.createElement("div");row.className="request";
+  const info=document.createElement("div");
+  const title=document.createElement("strong");title.textContent=event.action;
+  const meta=document.createElement("div");meta.className="tag";
+  const date=event.createdAt?new Date(event.createdAt).toLocaleString("fa-IR"):"";
+  meta.textContent=(event.actorName||event.actorUsername||"مدیر")+" · "+(event.subjectType||"")+(event.subjectId?" · "+event.subjectId.slice(0,8):"")+" · "+date;
+  const detail=document.createElement("div");detail.className="tag";detail.textContent=JSON.stringify(event.details||{});
+  info.append(title,meta,detail);row.append(info);$("auditList").append(row);
+ }
+ auditCursor=d.nextBefore&&d.nextBeforeId?{before:d.nextBefore,id:d.nextBeforeId}:null;
+ $("loadMoreAuditBtn").disabled=!auditCursor||(d.events||[]).length===0;
+ $("auditStatus").textContent=$("auditList").children.length+" رویداد بارگذاری‌شده";
+}catch(e){$("auditStatus").textContent=e.message}finally{auditLoading=false}}
+$("loadAuditBtn").onclick=()=>loadAuditEvents(false);
+$("loadMoreAuditBtn").onclick=()=>loadAuditEvents(true);
+async function loadPremiumPlans(){try{
+ const d=await call("/v1/admin/premium/plans");
+ $("premiumPlanList").replaceChildren();
+ for(const p of d.plans||[]){
+  const row=document.createElement("div");row.className="request";
+  const title=document.createElement("input");title.value=p.title;title.style.width="150px";title.setAttribute("aria-label","عنوان طرح");
+  const days=document.createElement("input");days.type="number";days.min="1";days.value=p.duration_days;days.style.width="90px";days.setAttribute("aria-label","مدت روز");
+  const price=document.createElement("input");price.type="number";price.min="0";price.value=p.price_minor;price.style.width="110px";price.setAttribute("aria-label","قیمت به سنت USD");
+  const save=document.createElement("button");save.textContent="ذخیره";save.onclick=async()=>{try{await call("/v1/admin/premium/plans/"+p.id,{method:"PATCH",body:JSON.stringify({title:title.value.trim(),durationDays:Number(days.value),priceMinor:Number(price.value)})});$("premiumPlanStatus").textContent="طرح به‌روزرسانی شد.";loadPremiumPlans()}catch(e){$("premiumPlanStatus").textContent=e.message}};
+  const toggle=document.createElement("button");toggle.className="secondary";toggle.textContent=p.is_active?"غیرفعال‌کردن":"فعال‌کردن";
+  toggle.onclick=async()=>{try{await call("/v1/admin/premium/plans/"+p.id,{method:"PATCH",body:JSON.stringify({isActive:!p.is_active})});loadPremiumPlans()}catch(e){$("premiumPlanStatus").textContent=e.message}};
+  row.append(title,days,price,save,toggle);$("premiumPlanList").append(row);
+ }
+}catch(e){$("premiumPlanStatus").textContent=e.message}}
+$("createPremiumPlanBtn").onclick=async()=>{try{
+ const payload={code:$("premiumPlanCode").value.trim(),title:$("premiumPlanTitle").value.trim(),durationDays:Number($("premiumPlanDays").value),priceMinor:Number($("premiumPlanPrice").value),features:$("premiumPlanFeatures").value.split("\n").map(x=>x.trim()).filter(Boolean)};
+ if(!payload.code||!payload.title||!Number.isSafeInteger(payload.durationDays)||payload.durationDays<1||!Number.isSafeInteger(payload.priceMinor)||payload.priceMinor<0)throw new Error("اطلاعات طرح را کامل و معتبر وارد کن.");
+ await call("/v1/admin/premium/plans",{method:"POST",body:JSON.stringify(payload)});
+ $("premiumPlanStatus").textContent="طرح Premium ایجاد شد.";
+ $("premiumPlanCode").value="";$("premiumPlanTitle").value="";$("premiumPlanDays").value="";$("premiumPlanPrice").value="";$("premiumPlanFeatures").value="";loadPremiumPlans();
+}catch(e){$("premiumPlanStatus").textContent=e.message}};
 $("createEventBtn").onclick=async()=>{try{await call("/v1/admin/events",{method:"POST",body:JSON.stringify({title:$("eventTitle").value.trim(),body:$("eventBody").value.trim(),startsAt:$("eventStarts").value.trim()})});$("eventStatus").textContent="رویداد منتشر شد."}catch(e){$("eventStatus").textContent=e.message}};
 $("officialBtn").onclick=async()=>{if(!ownerOnly()){ $("officialStatus").textContent="فقط مالک مجاز است.";return}try{await call("/v1/owner/channels/"+$("officialChannelId").value.trim()+"/official",{method:"POST",body:"{}"});$("officialStatus").textContent="کانال رسمی تنظیم شد."}catch(e){$("officialStatus").textContent=e.message}};
 $("assignUsernameBtn").onclick=async()=>{if(!ownerOnly()){ $("usernameStatus").textContent="فقط مالک مجاز است.";return}try{await call("/v1/owner/usernames/assign",{method:"POST",body:JSON.stringify({username:$("reservedUsername").value.trim(),userId:$("reservedUserId").value.trim()})});$("usernameStatus").textContent="شناسه اختصاص داده شد."}catch(e){$("usernameStatus").textContent=e.message}};
-$("loadBtn").onclick=()=>loadRequests(true);
 $("logoutBtn").onclick=async()=>{if(refreshToken){try{await fetch(base.replace(/\/$/,"")+"/v1/auth/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({refreshToken})})}catch{}}token="";refreshToken="";sessionStorage.removeItem("tgmx_admin_token");sessionStorage.removeItem("tgmx_admin_refresh");showDashboard()};
 showDashboard();
 if(token){call("/v1/me").then(u=>{currentRole=u.role||"user"}).catch(()=>{});}
-setInterval(()=>loadRequests(false),8000);
 </script></body></html>
