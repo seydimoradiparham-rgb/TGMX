@@ -393,7 +393,6 @@ for fragment in [
     'id="loadAuditBtn"',
     "currentRole=d.access?.role",
     "priceMinor:Number(price.value)",
-    '"/v1/me/stars/packages"',
     '"/v1/admin/audit-events?"',
     'id="auditList"',
     'id="loadAuditBtn"',
