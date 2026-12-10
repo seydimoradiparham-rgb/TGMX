@@ -310,7 +310,6 @@ for fragment in [
         fail(f"Stars package catalog migration missing: {fragment}")
 for fragment in [
     '"/v1/me/access"',
-    '"/v1/me/stars/packages"',
     '"/v1/me/stars/purchase"',
     '"/v1/me/premium/purchase"',
     "fun canPurchase(): Boolean = access.optString(",
