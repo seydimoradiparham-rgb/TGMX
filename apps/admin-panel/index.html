@@ -17,6 +17,7 @@ button{border:0;border-radius:11px;background:var(--teal);color:#06201d;font-wei
 <section id="login" class="card">
 <h2>ورود مدیر</h2><p class="hint">با حساب مدیریتی ZXERGRAM وارد شو. رمز عبور فقط برای ورود مدیر استفاده می‌شود.</p>
 <label>آدرس API</label><input id="api" type="url" placeholder="https://api.your-domain.tld" autocomplete="url">
+<div class="row"><button id="checkApiBtn" class="secondary">بررسی اتصال API</button><span id="apiStatus" class="status"></span></div>
 <label>شماره مدیر</label><input id="adminPhone" type="tel" placeholder="+98912..." dir="ltr">
 <label>رمز عبور</label><input id="adminPassword" type="password" autocomplete="current-password">
 <button id="loginBtn">ورود به پنل</button><div id="loginStatus" class="status"></div>
@@ -74,6 +75,20 @@ button{border:0;border-radius:11px;background:var(--teal);color:#06201d;font-wei
 <script>
 const $=id=>document.getElementById(id);let token=sessionStorage.getItem("tgmx_admin_token")||"";let refreshToken=sessionStorage.getItem("tgmx_admin_refresh")||"";let base=sessionStorage.getItem("tgmx_admin_api")||location.origin;
 $("api").value=base;
+$("checkApiBtn").onclick=async()=>{
+ base=$("api").value.trim().replace(/\/$/,"");
+ $("apiStatus").textContent="در حال بررسی اتصال...";
+ try{
+  if(!base)throw new Error("آدرس API را وارد کن.");
+  const healthResponse=await fetch(base+"/healthz",{headers:{Accept:"application/json"}});
+  const health=await healthResponse.json().catch(()=>({}));
+  if(!healthResponse.ok)throw new Error("API در دسترس نیست ("+healthResponse.status+").");
+  const readyResponse=await fetch(base+"/readyz",{headers:{Accept:"application/json"}});
+  const ready=await readyResponse.json().catch(()=>({}));
+  if(!readyResponse.ok)throw new Error("API روشن است، اما دیتابیس آماده نیست ("+(ready.database||readyResponse.status)+").");
+  $("apiStatus").textContent="API فعال · PostgreSQL متصل · "+(ready.migrationsApplied??0)+" مهاجرت اعمال‌شده";
+ }catch(e){$("apiStatus").textContent=e.message}
+};
 async function call(path,options={}){
  const url=base.replace(/\/$/,"")+path;
  const send=auth=>fetch(url,{...options,headers:{"Content-Type":"application/json",...(auth?{Authorization:"Bearer "+auth}:{}),...(options.headers||{})}});
