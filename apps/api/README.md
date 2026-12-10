@@ -21,7 +21,7 @@ Copy the repository `.env.example` to `apps/api/.env`, then configure:
 
 - `DATABASE_URL`: PostgreSQL connection string
 - `JWT_SECRET`: random secret of at least 32 bytes
-- `PORT` / `HOST`: API listener (default local host is 127.0.0.1)
+- `PORT` / `HOST`: API listener (defaults to `3000` and `0.0.0.0`, suitable for containers)
 - `TGMX_ADMIN_PHONE`, `TGMX_ADMIN_PASSWORD`, `TGMX_ADMIN_NAME`: initial admin bootstrap
 - `OWNER_PHONE_E164`: optional phone of the already-activated account to promote to owner at startup
 - `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE`: private media bucket
@@ -46,6 +46,12 @@ Start the development API:
 ```bash
 npm run dev
 ```
+
+## Production deployment
+
+The `Dockerfile` in this directory builds a Node 22 production image and listens on `0.0.0.0:$PORT`. Set the platform build context/root directory to `apps/api`, configure `/readyz` as the health check, and run `npm run db:migrate:prod` as the pre-deploy migration command. The production image includes compiled migration scripts and SQL migration files; development-only TypeScript tooling is not needed at runtime.
+
+Use `.env.example` as a variable-name reference only. Replace every placeholder in the hosting provider's secret manager; do not commit real credentials.
 
 ## Authentication
 
