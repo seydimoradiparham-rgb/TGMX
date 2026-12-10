@@ -374,6 +374,7 @@ for fragment in [
     if fragment not in native_host:
         fail(f"Native privileged store UI wiring missing: {fragment}")
 
+# Admin panel manages the catalog; the member-facing /v1/me/stars/packages route is checked against the API and Android wallet gateway above.
 for fragment in [
     'id="starsPackageCode"',
     'id="starsPackageAmount"',
