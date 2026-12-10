@@ -9,7 +9,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "admin:create": "tsx src/scripts/create-admin.ts",
+    "admin:create": "tsx src/scripts/bootstrap-admin.ts",
     "db:migrate": "tsx src/scripts/migrate.ts",
     "events:dispatch": "tsx src/scripts/dispatch-reminders.ts",
     "push:dispatch": "tsx src/scripts/dispatch-push.ts",
