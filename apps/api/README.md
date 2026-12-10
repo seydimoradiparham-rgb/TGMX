@@ -17,7 +17,7 @@ From `apps/api`:
 npm install
 ```
 
-Copy the repository `.env.example` to `apps/api/.env`, then configure:
+Copy this directory's `.env.example` to `.env`, then configure:
 
 - `DATABASE_URL`: PostgreSQL connection string
 - `JWT_SECRET`: random secret of at least 32 bytes
