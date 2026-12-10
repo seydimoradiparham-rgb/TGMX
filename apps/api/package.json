@@ -15,7 +15,8 @@
     "push:dispatch": "tsx src/scripts/dispatch-push.ts",
     "media:cleanup": "tsx src/scripts/cleanup-media.ts",
     "admin:bootstrap": "tsx src/scripts/bootstrap-admin.ts",
-    "test": "tsx --test src/auth/activation-code.test.ts"
+    "test": "tsx --test src/auth/activation-code.test.ts",
+    "db:migrate:prod": "node dist/scripts/migrate.js"
   },
   "engines": {
     "node": ">=22"
